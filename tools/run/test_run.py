@@ -1,4 +1,4 @@
-"""Tests of the line of waiting runs in run.py, with a stand-in for the port."""
+"""Tests of run.py with a stand-in for the port: the line of waiting runs, and a run's end on every system."""
 
 import importlib.util
 import os
@@ -25,6 +25,7 @@ run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
 run.RUNS = Path(sys.argv[2])
 run.POLL = 0.05
+run.GAME = sys.argv.pop(3)
 sys.argv = ["run.py", *sys.argv[3:]]
 sys.exit(run.main())
 """
@@ -37,6 +38,74 @@ while [ -e "$2/order" ] && [ ! -e "$2/stop-$1" ]; do sleep 0.05; done
 """
 
 
+class EndTest(unittest.TestCase):
+    """The port here is this Python, so these run on Windows too."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.root = Path(self.folder.name)
+        self.addCleanup(self.folder.cleanup)
+
+    def wrapper(self, name, code, *options):
+        return subprocess.Popen([sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.root / "runs"),
+                                 "", "--build", sys.executable, "--name", name, *options, "--window", "--", "-c", code],
+                                stdout=subprocess.PIPE, text=True)
+
+    def port_of(self, name):
+        path, deadline = self.root / "runs" / f"{name}.pid", time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                return int(path.read_text().split()[0])
+            except (OSError, IndexError):
+                time.sleep(0.05)
+        self.fail(f"{name} did not start")
+
+    def gone(self, pid):
+        deadline = time.monotonic() + 10
+        while run.alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return not run.alive(pid)
+
+    def test_the_exit_code_and_the_log_decide(self):
+        for code, status in (("print('fine')", 0), ("raise SystemExit(3)", 1), ("print('[FATAL: skies] no')", 1)):
+            wrapper = self.wrapper("a", code)
+            said, _ = wrapper.communicate(timeout=60)
+            self.assertEqual(wrapper.returncode, status, said)
+
+    def test_a_hung_run_is_killed_at_its_time_limit(self):
+        wrapper = self.wrapper("hung", "import time; time.sleep(120)", "--timeout", "3")
+        port = self.port_of("hung")
+        said, _ = wrapper.communicate(timeout=60)
+        self.assertIn("killed after", said)
+        self.assertTrue(self.gone(port))
+
+    def test_the_next_run_of_a_name_replaces_the_first(self):
+        first = self.wrapper("same", "import time; time.sleep(120)")
+        port = self.port_of("same")
+        second = self.wrapper("same", "print('second')")
+        self.assertIn("killed the earlier run", second.communicate(timeout=60)[0])
+        self.assertTrue(self.gone(port))
+        first.communicate(timeout=60)
+
+    def test_a_killed_wrapper_takes_its_run_along(self):
+        wrapper = self.wrapper("orphan", "import time; time.sleep(120)")
+        port = self.port_of("orphan")
+        wrapper.kill()
+        wrapper.communicate()
+        if not run.WINDOWS:  # there the next wrapper does it
+            self.wrapper("next", "").communicate(timeout=60)
+        self.assertTrue(self.gone(port))
+
+    def test_two_wait_in_line(self):
+        first = self.wrapper("one", "import time; time.sleep(3)", "--max-running", "1")
+        self.port_of("one")
+        second = self.wrapper("two", "print('two')", "--max-running", "1")
+        self.assertIn("waiting: 1 runs live", second.communicate(timeout=60)[0])
+        self.assertEqual((first.wait(), second.returncode), (0, 0))
+        first.stdout.close()
+
+
+@unittest.skipIf(run.WINDOWS, "the stand-in for the port is a shell script")
 class LineTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -61,7 +130,7 @@ class LineTest(unittest.TestCase):
         self.folder.cleanup()
 
     def wrapper(self, name, *options):
-        return [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "--build", str(self.port),
+        return [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "skies-eternal", "--build", str(self.port),
                 "--name", name, *options, "--", name, str(self.root)]
 
     def start(self, name, cap=1, options=()):
@@ -184,7 +253,7 @@ class LineTest(unittest.TestCase):
         script.write_text("".join(f"{shlex.join(self.wrapper(name))}\n" for name in ("one", "two")))
         self.start("a", cap=3)
         timings = subprocess.Popen(
-            [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "--name", "timings",
+            [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "skies-eternal", "--name", "timings",
              "--alone-command", "--", "/bin/sh", str(script)], stdout=subprocess.DEVNULL)
         self.wrappers.append(timings)
         self.wait(self.held)
@@ -198,7 +267,7 @@ class LineTest(unittest.TestCase):
 
     def test_an_alone_command_stops_its_runs_at_its_time_limit(self):
         timings = subprocess.Popen(
-            [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "--name", "timings",
+            [sys.executable, "-c", WRAPPER, str(HERE / "run.py"), str(self.runs), "skies-eternal", "--name", "timings",
              "--timeout", "2", "--alone-command", "--", *self.wrapper("one")], stdout=subprocess.DEVNULL)
         self.wrappers.append(timings)
         self.wait(lambda: self.order() == ["one"])

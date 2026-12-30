@@ -388,6 +388,16 @@ mod tests {
         locked_value(launcher.find("bloom").unwrap(), &base).to_vec()
     }
 
+    /// Live battles left the launcher after 2.0.3 (docs/live-battles.md).
+    #[test]
+    fn a_saved_live_battles_does_nothing() {
+        let (launcher, base) = (launcher(), BaseArgs::default());
+        let mut settings = Settings::default();
+        let without = launcher.settings_args(&settings, &base);
+        settings.read(b"live_battles = on\n");
+        assert_eq!(launcher.settings_args(&settings, &base), without);
+    }
+
     #[test]
     fn a_language_mod_is_a_text_language() {
         let mut launcher = launcher();

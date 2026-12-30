@@ -106,6 +106,7 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--start-scene <me###x>` | Starts a new game straight in that scene of the field, with Vyse in the party and no logos, demo, title or menus. For trying a map or a script out. | [start-scene.md](start-scene.md) |
 | `--load-where-saved` | A loaded save puts the player back where he saved (map, spot, facing, camera and the scene's colour) instead of where the scene puts him after a load, most often its save point. | [saves.md](saves.md#load-where-saved) |
 | `--save-files` | The save and Continue screens skip the memory card question; L and R turn pages of seven, 98 saves in the same folder. | [saves.md](saves.md) |
+| `--auto-save` | Every few minutes, when nobody is steering, saves a state in one of three slots of their own and (with `--save-files`) a save on Continue's Automatic page. Never touches the player's own. | [saves.md](saves.md#automatic-saves) |
 | `--import-card <file>` | Copies the Skies saves on a Dolphin card image (`.raw`, `.gcp`) or a `.gci` into the card folder as the game starts, each into a free file, never over one. | [saves.md](saves.md) |
 | `--no-encounters` | Starts with random battles off on foot and on the world map. L + R + Start opens the cheats menu that turns them back on. | |
 | `--encounters-from <frame>` | Turns random battles on at that frame (for a soak test). | |
@@ -141,6 +142,8 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--touch-style <gamecube\|diamond>` | The touch controls' face buttons: the GameCube's arrangement (the default), or a diamond with A at the bottom, B left, X right and Y on top. The launcher's Arrange... moves them (`touch_layout.txt`). | [controls.md](controls.md#touch-controls) |
 | `--touch-opacity <percent>` | How much the touch controls show over the game, 10 to 100. 60 by default. | [controls.md](controls.md#touch-controls) |
 | `--camera-control[=inverted]` | On foot, the right stick's up and down tilts the follow camera and the D-pad's up and down zooms it (half to 1.6 times the area's distance), so the D-pad no longer walks Vyse there; L + R puts both back. `=inverted` tilts the other way. Fixed and rail cameras are unchanged. Off by default. | [camera-control.md](camera-control.md) |
+| `--mouse-camera[=inverted]` | On foot, the mouse turns the follow camera round Vyse and tilts it, with the pointer held in the window; menus, messages, battles, the world map and losing the window let it go. `=inverted` tilts the other way. Off by default. | [camera-control.md](camera-control.md#the-mouse) |
+| `--mouse-sensitivity <percent>` | How far the mouse camera turns, 10 to 500: a tenth of a degree a count at 100, the default. | [camera-control.md](camera-control.md#the-mouse) |
 | `--retail-card-pacing` | Runs the save menu's card work one step a frame, as retail does, for frame-for-frame comparisons with Dolphin. | [saves.md](saves.md) |
 
 ## Audio
@@ -163,7 +166,7 @@ on parallel runs, FATAL and ASan detection).
 | `--fast` | Runs on a virtual clock: nothing waits for vsync, so scripted runs finish sooner and repeat exactly. | |
 | `--pace` | Holds `--fast`'s clock to real time, so a person can play a session that replays exactly. | |
 | `--retail-disc-polls` | Under `--fast`, a poll of the disc drive moves the clock only when the game spins on it, as on the console, so a streamed song's refills no longer stretch frames (the once-a-second judder in the staff roll). Opt-in: it changes load timing, so recordings made without it replay only without it. play.sh passes it and writes it into `argsN.txt`; it becomes the default once the playthrough recordings and soaks are finished. | [0031](decisions/0031-retail-disc-polls.md) |
-| `--background` | No Dock icon, no focus, errors logged without a dialog (macOS). | |
+| `--background` | No Dock icon (macOS), errors logged without a dialog, and a window that never takes the focus or the keyboard, not even when clicked. | |
 | `--frames <n>` | Stops after n presented frames. | |
 | `--press <frame:buttons[:hold],...>` | Presses buttons on controller 1 at given frames: `A`, `B`, `X`, `Y`, `Z`, `L`, `R`, `START`, `UP`/`DOWN`/`LEFT`/`RIGHT` (the D-pad), `SUP`/`SDOWN`/`SLEFT`/`SRIGHT` (the stick), joined with `+`; `hold` is in frames (4 by default). | |
 | `--capture <frame,...>` | Saves those frames as PNGs: the frame at the window's shape with `--widescreen`, else the 4:3 picture without its black bars. | |

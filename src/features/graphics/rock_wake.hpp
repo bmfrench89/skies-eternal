@@ -170,6 +170,14 @@ struct WakeBox {
     bool has(const float *rows) const {
         return rows[3] > low[0] && rows[3] < high[0] && rows[7] > low[1] && rows[7] < high[1] && rows[11] > low[2] && rows[11] < high[2];
     }
+    bool near(const float *middle, float reach) const { /* whether a ball comes into it, or nearly */
+        for (int r = 0; r < 3; r++) {
+            if (middle[r] + reach <= low[r] || middle[r] - reach >= high[r]) {
+                return false;
+            }
+        }
+        return true;
+    }
 };
 constexpr float WakeReach = 2.6f; /* times `hole` and the stone's size: how far from the ship's way one is still pushed */
 WakeBox wake_box(const std::vector<WakePart> &parts, float largest) {
@@ -198,6 +206,12 @@ float near_share(const float *ship, const SkiesFineRock &rock) {
     }
     const float in = std::min((None - std::sqrt(far2)) / (None - All), 1.0f);
     return in * in * (3.0f - 2.0f * in);
+}
+
+/* Whether no SKIES_ROCK_NEAR stone within `reach` of a place is there, with the ship `nearer` to it too. */
+bool near_none(const float *ship, const float *at, float reach, float nearer) {
+    const float off[3] = {at[0] - ship[0], at[1] - ship[1], at[2] - ship[2]}, none = NearNone + reach + nearer;
+    return off[0] * off[0] + off[1] * off[1] + off[2] * off[2] >= none * none;
 }
 
 /* What a push did to a stone: how long ago the ship was level with it, and how near its middle the stone stood, 1 in it

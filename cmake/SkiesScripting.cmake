@@ -137,10 +137,22 @@ target_compile_definitions(save_import_tests PRIVATE TARGET_PC
   SKIES_SAVE_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/save_import_tests_out")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/save_import_tests_out")
 
+# When an automatic save is made (src/features/saves/auto_save_when.h).
+add_executable(auto_save_tests tests/host/auto_save_tests.c)
+target_include_directories(auto_save_tests PRIVATE src/features/saves)
+
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)
 target_include_directories(battle_buttons_tests PRIVATE src/host src/features/controls extern/aurora/include)
 target_compile_definitions(battle_buttons_tests PRIVATE TARGET_PC)
+
+# The mouse's turn of the camera on foot (src/features/camera/mouse_camera.c).
+add_executable(mouse_camera_tests tests/host/mouse_camera_tests.c)
+target_include_directories(mouse_camera_tests PRIVATE src/host extern/aurora/include)
+target_compile_definitions(mouse_camera_tests PRIVATE TARGET_PC)
+if(UNIX)
+  target_link_libraries(mouse_camera_tests PRIVATE m)
+endif()
 
 # Made-up programs, scripts and records only: nothing from a disc. (After skies_tables:
 # the enemies' stats go through the tables codec.)

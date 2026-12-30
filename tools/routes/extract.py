@@ -190,6 +190,8 @@ def main() -> int:
                         help="a save point's menu: save there (default), leave it out or play the session's keys")
     parser.add_argument("--save-file", type=int, default=0, help="the file `save` lines write, 0 the first (default)")
     parser.add_argument("--stop-at-ship-battle", action="store_true", help="end the route where the first ship battle starts")
+    parser.add_argument("--heights", action="store_true",
+                        help="give every walk its floor's height, for a map with floors above each other")
     parser.add_argument("--pad-path", help="the pad file's path as the route names it (default --pad)")
     args = parser.parse_args()
     s = Session(args)
@@ -475,7 +477,8 @@ def main() -> int:
                     note(f"sail {x:.1f} {z:.1f} {y:.1f}    # {f}")
                     count("sail")
                 else:
-                    note(f"walk {x:.1f} {z:.1f}    # {f}")
+                    height = f" 8 {y:.1f}" if args.heights else ""
+                    note(f"walk {x:.1f} {z:.1f}{height}    # {f}")
                     count("walk")
         if following is None or b >= last:
             continue

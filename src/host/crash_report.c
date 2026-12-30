@@ -15,6 +15,12 @@
  *   goes on to Windows Error Reporting as before.
  * - abort() (an assert, aurora's or the port's FATAL, std::terminate) logs the stack it
  *   was called from before the CRT ends the process.
+ * - Either one also goes in a file of its own, skies-eternal-crash.txt in the same folder,
+ *   whatever the log is: a program that runs the game may take its output, and then there
+ *   is no log file (issue #5: on a PS5, through Playden, a crash left an empty .dmp and no
+ *   log). Players post it, so it holds nothing of theirs: no folder, no user name and none
+ *   of the log's other lines. It is written a line at a time, the plainest first and the
+ *   .dmp last, so what stops the report halfway leaves the lines before it.
  * - A watchdog thread logs the game thread's stack when the game has not reached the end
  *   of a frame (VIWaitForRetrace) for 10 seconds, so a hang behind a black window says
  *   where it is; and for the first two minutes it logs a heartbeat every 10 seconds, so a
@@ -45,24 +51,29 @@
 #define STALL_SECONDS 10
 #define HEARTBEAT_UNTIL_SECONDS 120
 
+extern const char skies_version[]; /* generated/skies_version.c */
+
 static char dump_path[1024];
+static char report_path[1024];
+static char system_name[96]; /* the Windows version, and Wine's where it runs the game */
+static HANDLE report_file = INVALID_HANDLE_VALUE; /* skies-eternal-crash.txt, once there is a crash */
 static HANDLE game_thread;
 static DWORD game_thread_id;
 static volatile LONG heartbeats;     /* ends of frames (VIWaitForRetrace) so far */
 static volatile LONG crash_reported; /* the first crash reports; any later one doesn't */
 
+enum { TO_LOG = 1, TO_FILE = 2 };
+
 /* Writes straight to the log's handle: a crash may come while another thread holds the
- * C library's stream lock. */
-static void report(const char *format, ...) {
+ * C library's stream lock. The crash report's own file comes first, since where the log
+ * goes is up to whatever runs the game. */
+static void report_to(int where, const char *format, va_list args) {
     char line[512];
-    va_list args;
     int length;
     HANDLE out = GetStdHandle(STD_ERROR_HANDLE);
     DWORD written;
 
-    va_start(args, format);
     length = vsnprintf(line, sizeof(line) - 1, format, args);
-    va_end(args);
     if (length < 0) {
         return;
     }
@@ -70,6 +81,13 @@ static void report(const char *format, ...) {
         length = (int)sizeof(line) - 2;
     }
     line[length++] = '\n';
+    line[length] = '\0';
+    if ((where & TO_FILE) != 0 && report_file != INVALID_HANDLE_VALUE) {
+        WriteFile(report_file, line, (DWORD)length, &written, NULL);
+    }
+    if ((where & TO_LOG) == 0) {
+        return;
+    }
     if (out != NULL && out != INVALID_HANDLE_VALUE) {
         LARGE_INTEGER zero;
         zero.QuadPart = 0;
@@ -78,6 +96,72 @@ static void report(const char *format, ...) {
         WriteFile(out, line, (DWORD)length, &written, NULL);
     }
     OutputDebugStringA(line);
+}
+
+static void report(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report_to(TO_LOG | TO_FILE, format, args);
+    va_end(args);
+}
+
+/* For a line with a path in it: the crash report's file is posted in public. */
+static void report_log_only(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report_to(TO_LOG, format, args);
+    va_end(args);
+}
+
+static void report_file_only(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    report_to(TO_FILE, format, args);
+    va_end(args);
+}
+
+/* Starts skies-eternal-crash.txt over the last crash's. */
+static void open_report_file(void) {
+    SYSTEMTIME now;
+
+    if (report_path[0] == '\0') {
+        return;
+    }
+    report_file = CreateFileA(report_path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                              NULL);
+    GetSystemTime(&now);
+    report_file_only("Skies Eternal crash report. It holds no names or folders from your computer.");
+    report_file_only("Version %s, %s", skies_version, system_name);
+    report_file_only("%04d-%02d-%02d %02d:%02d:%02d UTC", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                     now.wSecond);
+}
+
+/* "Windows 10.0.26100", and " on Wine 9.0" where that is what runs the game. Asked for at
+ * the start, so a crash needn't. */
+static void find_system_name(void) {
+    typedef LONG(WINAPI * RtlGetVersionFunction)(OSVERSIONINFOW *);
+    typedef const char *(CDECL * WineVersionFunction)(void);
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    RtlGetVersionFunction get_version;
+    WineVersionFunction wine_version;
+    OSVERSIONINFOW version;
+
+    snprintf(system_name, sizeof(system_name), "Windows");
+    if (ntdll == NULL) {
+        return;
+    }
+    memset(&version, 0, sizeof(version));
+    version.dwOSVersionInfoSize = sizeof(version);
+    get_version = (RtlGetVersionFunction)(void *)GetProcAddress(ntdll, "RtlGetVersion");
+    if (get_version != NULL && get_version(&version) == 0) {
+        snprintf(system_name, sizeof(system_name), "Windows %lu.%lu.%lu", (unsigned long)version.dwMajorVersion,
+                 (unsigned long)version.dwMinorVersion, (unsigned long)version.dwBuildNumber);
+    }
+    wine_version = (WineVersionFunction)(void *)GetProcAddress(ntdll, "wine_get_version");
+    if (wine_version != NULL) {
+        size_t used = strlen(system_name);
+        snprintf(system_name + used, sizeof(system_name) - used, " on Wine %.40s", wine_version());
+    }
 }
 
 /* skies-eternal.sym beside the .exe (package.py writes it from the link's map): one
@@ -281,7 +365,8 @@ static void write_dump(EXCEPTION_POINTERS *info) {
     if (write(GetCurrentProcess(), GetCurrentProcessId(), file,
               (MINIDUMP_TYPE)(MiniDumpNormal | MiniDumpWithUnloadedModules | MiniDumpWithThreadInfo), &exception,
               NULL, NULL)) {
-        report("[ERROR: skies::crash] minidump written to %s", dump_path);
+        report_log_only("[ERROR: skies::crash] minidump written to %s", dump_path);
+        report_file_only("minidump written");
     } else {
         report("[ERROR: skies::crash] no minidump: MiniDumpWriteDump failed (error %lu)", (unsigned long)GetLastError());
     }
@@ -295,6 +380,11 @@ static LONG WINAPI unhandled_exception(EXCEPTION_POINTERS *info) {
     if (InterlockedExchange(&crash_reported, 1) != 0) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
+    open_report_file();
+    /* The bare numbers first: finding the function's name reads files and tables. */
+    report_file_only("exception 0x%08lX at 0x%016llX", (unsigned long)record->ExceptionCode,
+                     (unsigned long long)(ULONG_PTR)record->ExceptionAddress);
+    skies_console_crashed();
     describe((DWORD64)(ULONG_PTR)record->ExceptionAddress, where, sizeof(where));
     report("[FATAL: skies::crash] %s (0x%08lX) at %s on the %s thread, %ld frames in", exception_name(record->ExceptionCode),
            (unsigned long)record->ExceptionCode, where, GetCurrentThreadId() == game_thread_id ? "game" : "another",
@@ -317,6 +407,8 @@ static void abort_called(int sig) {
 
     (void)sig;
     if (InterlockedExchange(&crash_reported, 1) == 0) {
+        open_report_file();
+        skies_console_crashed();
         report("[FATAL: skies::crash] abort() on the %s thread, %ld frames in; stack:",
                GetCurrentThreadId() == game_thread_id ? "game" : "another", (long)heartbeats);
         RtlCaptureContext(&context);
@@ -430,10 +522,12 @@ void skies_crash_reports_install(void) {
     /* Room for the report when the exception is a stack overflow. */
     SetThreadStackGuarantee(&guarantee);
     signal(SIGABRT, abort_called);
+    find_system_name();
     folder = skies_kept_folder() != NULL ? SDL_strdup(skies_kept_folder())
                                          : SDL_GetPrefPath(NULL, "Skies Eternal");
     if (folder != NULL) {
         snprintf(dump_path, sizeof(dump_path), "%sskies-eternal.dmp", folder);
+        snprintf(report_path, sizeof(report_path), "%sskies-eternal-crash.txt", folder);
         SDL_free(folder);
     }
     game_thread_id = GetCurrentThreadId();

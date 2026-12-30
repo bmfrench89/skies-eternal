@@ -164,6 +164,8 @@ def cmd_generate(options) -> int:
 
 
 def label_of_checkout() -> str:
+    if not (REPO / ".git").exists():  # a pack (story.py pack)
+        return "unknown"
     head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                           capture_output=True, text=True).stdout.strip() or "unknown"
     dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"],

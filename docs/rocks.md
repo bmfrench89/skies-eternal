@@ -76,6 +76,41 @@ copy of the small rocks. Three were mocked up; the finer stone they share is wha
   not near; and only stones in the wake's box are looked at for a push. The game thread had gone through all of a sheet's stones for every picture: with the
   rocks it had 8 ms more work a tick on an Odin 3 (63ff30d6, in a storm). The stones drawn are the same to the bit where the far plane cuts none (300 pictures of 60 made-up sheets, a ship flying through; a PC took
   1.0 ms a picture for 2.3). On the Odin 3 `submit` was 8.1 ms of the 21 (simpleperf). The pictures replayed from a tick draw the stones the tick's own look found (`Found`), which goes 4% and 20 units past the edges for them; a sheet the ship is parting, a photo and a quick turn are looked at again. Of 5.6 million stones in replayed pictures 0.06% were missing, the ones looked at all specks at the edge of being drawn, and a tick's three looks took 2.7 ms for 6.9. Boulders and small rocks keep their stone instead of making it again at each draw, and `draw` has the near levels first, so that what they hide is not shaded.
+- **Only the loose stones are looked at again for a picture** (2026-12-29). In a dense field no sheet's found stones were ever used again: one stone round the
+  ship, or one it pushes, had its whole sheet gone through for each picture (Odin 3: 0 of about 400 sheets in 50 ticks), and a sheet without a stone in sight was
+  too. `Found` now has the numbers of the loose ones as well, and only those are looked at. The stones of a sheet are also put in the order of cells of up to 48
+  (`skies_fine_rocks_cells`), and a cell out of sight, too far from the ship or too small to be drawn is passed over whole. And a loose stone that
+  can't be in the picture however far it is pushed is left before the push is worked out: at (1290, 1210), with 74 stones in sight, 13,300 were pushed in every
+  look. 300 ticks of 60 made-up sheets have the same stones as before, in place; three looks take 2.3 ms for 3.4 on a PC, and 1.3 for 3.1 with the camera
+  turned from the way ahead. On the Odins f646a2f1, still without that last step, took 1.2 to 2.3 ms for 1.7 to 3.2 (Odin 3) and 2.5 to 4.3 for 3.1 to 5.3
+  (Odin 2).
+- **A sixth level of 20 triangles** for the grit (2026-12-29). In the dense field the rocks' triangles were 55 to 80% of what they cost an Odin (3.2 to 7.0 ms of
+  its scene pass; the same at 480 lines took 2.2 to 4.5), and a stone some 10 pixels wide had 80. A handheld gives one under 0.016 the 20, and a computer
+  has 80 under 0.006, where it had 320: some 40% fewer triangles in the made-up field.
+  At (1510, 1520) that is 1.41 million for 2.22 in two pictures, and 3.3 ms of the scene pass for 4.0 on an Odin 3 and 6.0 for 7.0 on an Odin 2; at (1400, 1365)
+  nothing, for its stones are mid-sized. The grit covers 46.0% of the picture for 47.1%, and shows no other change at its size. A computer gains
+  no GPU time that shows (Mac, 1920x1080: 9.3 million triangles for 10.0 and 12.3 for 12.1; its large stones have most of them), and 11 to 28% of the looks' CPU time
+  (1.09 ms a tick for 1.22, 0.97 for 1.34, and 1.67 for 2.22 at the edge of the field).
+- What they cost an Odin 2 in a storm (0ca8d1bb, held at (1400, 1365), 1.2 million triangles): 7.7 of the scene pass's 10.3 ms. 5.7 of it is their shading (one flat colour leaves 4.6 ms in all), 2.0 drawing
+  the triangles. Coarser ends for every level (0.30, 0.18, 0.10, 0.05, 0.022) are 0.78 million triangles and 1.4 ms less, but the large stones lose pits, so they stay as they are.
+- Of the shading, the grain's three samples are 2.8 ms (the finest alone 1.8) and the sums round them 2.9 (Odin 2, (1400, 1365)). A pixel that ends up as rock was shaded 1.75 times there and 1.48 at (1510, 1520), and
+  no order tried makes that cheaper. Depth first for each sheet costs 1.1 to 1.5 ms. The nearest sheets first, those with nothing of the game's between them as one draw (a677301b, taken out again), leaves 1.73 and 1.49
+  and saves nothing on either Odin: a large sheet reaches 735 units round its middle, so its middle says little of which stones are in front. The largest levels of all sheets first is 1.78 and 1.50, and every stone by its
+  distance 1.53 and 1.41, which drawn one by one took longer.
+- **Rock and ice are two shaders** (`make_module`, 2026-12-30). They were one that asked its group which it is, and a rock paid for the ice's code, which it never ran: likely the
+  registers a chip sets aside for the longer way through, so fewer pixels at once. A picture in a storm with every look on, ms, the branch taken out of the rocks' shader (6b4d2589, `SKIES_ROCK_TRIAL=1`):
+
+  | | Odin 2: (1510, 1520) | (1400, 1365) | flown | Odin 3: (1510, 1520) | (1400, 1365) | flown |
+  |---|---|---|---|---|---|---|
+  | one shader | 26.98 | 27.04 | 25.26 | 9.18 | 9.93 | 8.62 |
+  | without the ice | 25.73 | 24.96 | 23.92 | 7.60 | 7.95 | 7.20 |
+
+  At (1400, 1365) the scene pass went from 8.73 to 6.59 and 4.65 to 2.66. No pixel changes. Tried on top and left out, for they gained nothing: fewer values from corner to pixel, the storm's fixed
+  numbers worked out at the corners and one `normalize` less (0.1 ms slower), and that in half floats (`shader-f16`, on both chips: 0.1 ms less of the scene pass and up to 0.35 more of the next).
+- What they cost a Steam Deck (OLED, 1280x800, db9e8fd9, a storm with every look on): a picture's passes take 6.45 ms at (1510, 1520), 6.54 at (1400, 1365) and 6.63 flown, for 5.47, 5.19 and 5.32
+  with `--no-rocks`. A minute with the governor on held 59.9 pictures a second, 59.2 in the worst second.
+- A handheld takes the grain from the nearest of its levels and doesn't blend two: 0.4 to 1.4 ms less of the scene pass on an Odin 2 in a storm and 0.2 on an Odin 3, with 0.16% of a still's pixels more than 2 of 255 away.
+  In 40 pictures in a row of a slow approach and 40 of a slow turn no line travels over a stone where the level changes (33b9f9a6, Odin 2).
 
 The first run (2026-12-25, `05fbf141`) drew them right at once, but dark, and with 22 to a sheet the field was nearly empty
 (three in view at tick 2560). With 60 it was still too open for a barrier; 400 made a wall of it again, and the grit fills what is between. To do: time it, light it at photo mode's hour, and the effect itself (thick dust, large stones, or streams of gravel).

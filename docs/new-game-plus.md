@@ -132,10 +132,10 @@ The guards' and Antonio's own battles were asked for by the pilot's `fight` from
 
 ## The story, by the bot
 
-What the bot ([bot.md](bot.md)) has played of New Game+ up to 2026-12-28, on a Mac, with random battles off and
+What the bot ([bot.md](bot.md)) has played of New Game+ up to 2026-12-29, on a Mac, with random battles off and
 without easy battles unless a line says so. It has reached the end, and has won every battle it met
 without easy battles but E26, which the story has you lose. With random battles on
-and an ordinary purse it has played sessions 20 to 22, with three tries lost ("Session 20 with an ordinary purse", below). **The party was rich:** its end-of-story save had about 10 million gold, from the port's gold cheat, so
+and an ordinary purse it has played sessions 20 to 44 to the ending, with twelve tries lost ("Session 20 with an ordinary purse", below). **The party was rich:** its end-of-story save had about 10 million gold, from the port's gold cheat, so
 no shopping below was ever a choice between one thing and another. No run crashed; what stopped them were lost battles and the
 bot's own routes. The story is cut at the saves of a recorded playthrough (sessions 21 to 44, the last in
 Soltis). Up to the end of 21 it was one playthrough from the title, in stretches that each began with the
@@ -182,7 +182,7 @@ Read from the saves on 2026-12-28.
 
 **Session 20 with an ordinary purse** (2026-12-28, b38ec0aa's game): the desert and the temple from Maramba's inn, random
 battles on, no hints from earlier tries, 3,442 gold (the bot's own plain game after the Coliseum had that) and that
-game's 21 items; levels, moves and worn gear still from the rich save. The gold bought 35 of item 241. Neither try
+game's 21 items; levels, moves, worn gear and the stock of spare gear still from the rich save, some of it perhaps bought with the cheat's gold. The gold bought 35 of item 241. Neither try
 got through. The first won six random battles and lost the seventh in round 7: Stone Breath turned one member after
 another to stone. The three of item 249 were gone, but all three members knew Curia and could pay for it: `care`
 healed a stone Vyse at 45% instead of freeing them (`free_stopped` in battle_driver.c now does that first). The second
@@ -195,8 +195,72 @@ members freed a round or so later, eleven Curia spells and six of item 249 betwe
 the boss at 27%; the second won it in round 7 with nobody down, all three between 586 and 1,287 HP after round 6,
 and saved with 7,160 gold. Session 21 followed from that save at the first go: its first ship battle ended by itself in turn
 5, the second was won in turn 5, 9,560 gold. Session 22 followed from
-that save, over the south, at the first go: 25 random battles won, nobody down, no ship battle met, 19,272 gold. Four
-tries say little about how often a player would win.
+that save, over the south, at the first go: 25 random battles won, nobody down, no ship battle met, 19,272 gold. Session
+23 (a7ac37cb) went on from there after the part of Horteka's story that 22's route leaves out: 38 random battles won,
+E12 in R4, S509 in T5 and E13 in R9 with Vyse and Aika down and Aika back at 1 HP, all at the first try, 39,923 gold.
+One restart, from the bot's own save in the ruins, was for a route stuck at a lift. Session 24 (2026-12-28 and 29; the first
+try on a7ac37cb, the winning one on b98f7eda with f14c3718's change) needed all three tries. Both losses were to the same
+random group in the dungeon, formation 26: five enemies whose plain attacks turn members to stone faster than the bot
+cures them. It went into the first weakened and out of healing crystals, so it flew back to Horteka and spent about
+20,000 of its own gold; it lost the second nearly at full health. It has beaten that group four times elsewhere, so luck
+decides much of it. The winning try won 50 random battles, E39 in R7, E14 in R22, and the ship battles S514 in T3 and
+S515 in T4 at the first go; only Vyse fell, once in a random battle and once to the boss. 32,801 gold, levels 43 to 46, flag 0xE4.
+Three restarts that aren't counted as losses were the route missing a circling platform. Session 25
+followed at the first go: 13 random battles won, E15 and E16 in R7 each, S518 in T2, 39,555 gold, and Vyse alone at level 47, as the
+story has it there (flag 0x104). Session 28 (26 and 27 hold nothing to play) went at the first go too, 19 random battles
+won, 47,058 gold, flag 0x11E, and so did 29: 12 random battles won, nobody down, Vyse 47 and Gilder 37, 50,225 gold, flag
+0x122. Session 30 (2026-12-29) took four tries, all for event battle 17: lost in R6, R3 and R6 without hints, then won in
+R12 with nobody down, on 2d9fafb3 and with what the lost fights had shown, older test fights included. Everything else in it went at the
+first go: 18 random battles, E40 in R11, E54 in R5, E19 in R9 and E55 in R4. It bought 50 of item 242 for 30,000 of its own gold before E40,
+used 16 of them in E17, and ended with 41,609 gold, levels 39 to 49 and flag 0x154. Session 31 (2d9fafb3) stopped at
+the two shipbuilders, who want 25,000 and 75,000 gold: the bot had 53,115, after some 51,000 spent on healing. By the area's script (me017a,
+entries 3000 and 3001) there is no other way on. So it earned the rest in the sky by their island: 84 random battles, none
+lost, 626 gold each on average, since enemies often run off with theirs, in about 42 minutes. That also raised Vyse from 49 to 54, Aika from 48 to 53, Fina from
+46 to 50 and Enrique from 35 to 40, so what follows is easier than it would have been. The rest went at the first go, without
+hints and with nobody down: 13 other random battles, E59 twice, in R2 and R1, E60 in R5, E61 in R2, E20 in R11 and S519 in T2, 13,300 gold.
+Session 34 (32 and 33 hold nothing to play) went at the first go: S520 in T2, S521 in T4 and S522 in T11, no random battle met, 21,900 gold.
+Session 35 lost nothing either: 37 random battles, E42 in R8, E21 in R8 (Enrique down once), S524 in T5 and S525 in T4, 52,170 gold, levels 44 to 58, flag
+0x17A, with two of item 242 left. One restart, from the bot's own save, was for a route stuck on a ladder, so S525 was won twice.
+Session 36 went at the first go with nobody down: 19 random battles, E43 in R5, E35 in R9 and E22 in R16, 81,894 gold, levels 46 to 61, flag 0x17C.
+So did session 37: two random battles, E56 in R3, E57 in R4, E58 in R3, E38 in R3, E65 in R2, E23 in R4, S530 in T3 and S531 in T7, 103,693 gold.
+And session 38: 22 random battles, nobody down, 112,330 gold, flag 0x19D.
+Session 39, too: 22 random battles and E44 in R5, nobody down, 95,904 gold after 80 of item 242 and 28 of item 241 from Nasrad. Three
+corrections to its route restarted it (no battle had been lost); one takes out a patrol ship that wasn't where the recording met it, so S579 wasn't played.
+Session 40 lost nothing either: 39 random battles, E24 in R8 (Enrique down once), E67 in R2, E68 in R2 and S535, all at the first go, 148,289 gold, levels 54 to
+69, flag 0x1D9. Its last dungeon has narrow doors where the bot must stand just so: several restarts from its own save, so E67 was won four times.
+Session 41, the same: S537 won three times over, S541, S573, E34 in R3 and 7 random battles, nobody down (S540 ends by itself), and shopping in Valua's Lower City
+up to 80 of item 242, 20 each of Sacrulen, Curia and Risan, 12 Riselem and 30 Complete Kits. Session 43 has no battle; Gilder joins. 134,484 gold, levels 45 to 70, flag
+0x20D before session 44, the last. (42 holds nothing to play.)
+Session 44, to the last dungeon, all at the first go and without hints: E27 in R9, E28 in R11, E66 in R5, E51 in R9, S543, S544 and S545 (the Hydra) in T10
+without the special guns of the earlier run, and 15 random battles; Vyse at 72, Gilder at 47, 170,238 gold. **The Banes then won three times** (2026-12-29), the third against
+hints and four Thermo Rings, and it wasn't close: at best 1,420 damage to the leader in six rounds. The area script picks the battle by Vyse's level, and from 56 on it is
+E166, whose leader (enemy 232) has 22,732 HP; the run that won met E162 (11,621 HP) with Vyse at 36.
+The fourth try won, in R22 and at the first go with new moves (2026-12-29, build 371c6404): Fina learned Lunar Light (56, which gives
+the whole party all its HP back, fallen or not) and Vyse Pirates' Wrath (38). They took 13 Moonberries: six the bag held and
+seven from random battles, most in the sky near (5187, 933), whose enemies carry one in about a hundred. Those battles
+also raised Vyse from 72 to 77, and with the party the leader's HP to 23,554. Pirates' Wrath hit the leader 14 times, for about 3,000 each, 770 when they
+guarded; they healed 500 in most rounds and fell in R20, their last two helpers in R21 and R22. It was close: the blow over the whole
+party took 2,950 to 3,460 each, Fina fell four times and Gilder once, and in R16 only Vyse and Aika stood, with 4,000 HP between them. Lunar Light
+in R14 and R17 turned it. 18 other items were used (five of item 243, eight of 242, five of 251).
+**From Ramirez to the title** there is no save: after S547 the menu doesn't open again before E53, so the three battles have to be won in
+one go. The first try (371c6404) beat Ramirez in R13 (33,684 HP, Fina down once, Pirates' Wrath ten times for 2,330 to 4,430) and lost S547
+(Zelos, 240,000 HP) in T18: the four Prototype Cannons, attack 100 each, had taken 110,000, and all 30 Complete Kits, two a turn, and 8
+Deluxe Kits were gone. The ship had come in with 13,270 of 36,000 HP, but one kit in the first turn made that good; it was the guns.
+The second try (6527ebde, `fit` and `repair` in [bot.md](bot.md)) first put on what the bag had held all along: Moon Cannon, X Cannon, Heavy
+Torpedo and 12" Cannon, with Heavy Armor Deck, Spherical Figure and Double Shaft, and three Deluxe Kits took the ship from 36% to full. It won all
+three: Ramirez in R7 (Pirates' Wrath five times for about 6,400, Fina down once; hints for him alone), S547 in T7 with
+11 kits used and the ship never under 14,010, and E53 (36,636 HP) in R16 without hints: Fina and Gilder down twice each, Lunar Light in
+R13, nine raising and healing items, everyone standing at the end with 5,145 to 7,360 HP. The scenes, the credits and the title followed,
+110,389 frames (an hour of play) after the save before Ramirez, no crash; played again from that save, it went the same way to the last line of the trace.
+In S547 the Moon Cannon did 146,520 of the 240,000 in seven shots, the Moonstone Cannon 44,600 in one, the X Cannon 40,100 in four, the 12" Cannon
+8,780, and the torpedo was never fired. In E53 most came from Vyse's S-move 36 (17,627 in ten uses) and Gilder's 48 (10,601 in ten). Before
+Ramirez: Vyse 77, Aika 75, Fina 72, Gilder 52, 253,186 gold.
+The tries are too few to say how often a player would win.
+
+**What won event battle 17** was seeing it coming. Its two enemies (10,914 HP each) have Death Waltz, 2,200 to 2,900 from each of the
+four, which fells most of a party that isn't at full health. A harmless Engage by the same enemy came before all 18 seen. A player reads
+that by the second time; the bot had never guarded and used one Sacrum Crystal in three tries. Now it learns such a tell
+([bot.md](bot.md), `care`): in R5 of the win all four guarded, and the Waltz took 1,100 to 1,300 from each.
 
 **What won Ramirez** was a plan made against a model of him: whoever leads only strikes, and the other three raise, heal
 the party together and keep the leader strengthened (`weather` in battle_driver.c), with 60 and more of item 242 bought

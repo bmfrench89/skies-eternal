@@ -49,7 +49,8 @@ typedef struct GameProgress {
     signed char value_B50;
     unsigned char pad_B51[0x1568 - 0xB51];
     signed char ship_1568;
-    unsigned char pad_1569[0x17];
+    unsigned char pad_1569[0x13];
+    int ship_hp;                         /* the ship's HP; its maximum is ship_stats_maximum_hp's */
     short ship_parts[5];                 /* the ship's fitted parts (the shop and party_data views) */
     short ship_items_158A[3];
     unsigned char pad_1590[0x16A0 - 0x1590];
@@ -61,6 +62,7 @@ _Static_assert(__builtin_offsetof(GameProgress, gold) == 0x34C, "retail +0x34C")
 _Static_assert(__builtin_offsetof(GameProgress, cells_354) == 0x354, "retail +0x354");
 _Static_assert(__builtin_offsetof(GameProgress, cells_AAC) == 0xAAC, "retail +0xAAC");
 _Static_assert(__builtin_offsetof(GameProgress, ship_1568) == 0x1568, "retail +0x1568");
+_Static_assert(__builtin_offsetof(GameProgress, ship_hp) == 0x157C, "retail +0x157C");
 _Static_assert(__builtin_offsetof(GameProgress, ship_parts) == 0x1580, "retail +0x1580");
 
 extern GameProgress game_progress;

@@ -24,6 +24,7 @@ python3 -m unittest discover -s tools/region -p "test_*.py"
 python3 -m unittest discover -s tools/language -p "test_*.py"
 python3 -m unittest discover -s tools/android -p "test_*.py"
 python3 -m unittest discover -s tools/run -p "test_*.py"
+python3 -m unittest discover -s tools/bot -p "test_*.py"
 step "The starter shader cache matches aurora (decision 0052)"
 python3 tools/android/pipeline_seed.py check
 step "The generated SDK bridge is current"
@@ -99,9 +100,17 @@ step "Saves brought in from a memory card, US and European (docs/saves.md)"
 cmake --build --preset units-only --target save_import_tests >/dev/null
 build/units-only/save_import_tests
 
+step "Automatic saves: when one is made (docs/saves.md)"
+cmake --build --preset units-only --target auto_save_tests >/dev/null
+build/units-only/auto_save_tests
+
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
 build/units-only/battle_buttons_tests
+
+step "The mouse camera: which way it turns, its limits, and walls (docs/camera-control.md)"
+cmake --build --preset units-only --target mouse_camera_tests >/dev/null
+build/units-only/mouse_camera_tests
 
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null

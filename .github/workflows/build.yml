@@ -424,6 +424,7 @@ jobs:
           Expand-Archive $zip.FullName -DestinationPath smoke
           $exe = Resolve-Path smoke\SkiesEternal\skies-eternal.exe
           $log = Join-Path $env:APPDATA 'Skies Eternal\skies-eternal.log'
+          $report = Join-Path $env:APPDATA 'Skies Eternal\skies-eternal-crash.txt'
           $expect = @{
             crash = @('access violation', 'writing address 0x0000000000000010', '#00 skies-eternal.exe+0x', ' run_test+0x', 'minidump written');
             abort = @('abort() on the game thread', '#00 ');
@@ -440,6 +441,14 @@ jobs:
             foreach ($line in $expect[$mode]) {
               if (-not $text.Contains($line)) { Write-Host "${mode}: the log lacks '$line'"; $failed = $true }
             }
+            # The report a player posts: each crash writes its own, with no path in it.
+            $posted = if (Test-Path $report) { Get-Content $report -Raw } else { '' }
+            Write-Host $posted
+            foreach ($line in 'Skies Eternal crash report', '#00 ') {
+              if (-not $posted.Contains($line)) { Write-Host "${mode}: skies-eternal-crash.txt lacks '$line'"; $failed = $true }
+            }
+            if ($posted.Contains(':\')) { Write-Host "${mode}: skies-eternal-crash.txt has a path in it"; $failed = $true }
+            Remove-Item $report -ErrorAction SilentlyContinue
           }
           # The portable download (docs/portable.md): the same crash, everything it writes beside
           # it and nothing in AppData.
@@ -448,8 +457,15 @@ jobs:
           $env:SKIES_CRASH_TEST = 'crash'
           $process = Start-Process (Resolve-Path smoke-portable\SkiesEternal\skies-eternal.exe) -PassThru
           if (-not $process.WaitForExit(60000)) { $process.Kill(); Write-Host 'portable: still running after 60 s'; $failed = $true }
-          foreach ($file in 'skies-eternal.log', 'skies-eternal.dmp') {
+          foreach ($file in 'skies-eternal.log', 'skies-eternal-crash.txt', 'skies-eternal.dmp') {
             if (-not (Test-Path "smoke-portable\SkiesEternal\userdata\$file")) { Write-Host "portable: no userdata\$file"; $failed = $true }
           }
           if (Test-Path (Join-Path $env:APPDATA 'Skies Eternal')) { Write-Host 'portable: something went in AppData'; $failed = $true }
+          # current_zone throws where icu.dll is a stub (Wine): the development notes.
+          if (Select-String -Path smoke\SkiesEternal\skies-eternal.sym -SimpleMatch 'current_zone@tzdb' -Quiet) {
+            Write-Host 'skies-eternal.exe asks for the time zone database again'; $failed = $true
+          }
+          if (-not (Select-String -Path smoke\SkiesEternal\skies-eternal.sym -SimpleMatch 'OSTicksToCalendarTime' -Quiet)) {
+            Write-Host 'skies-eternal.sym lacks OSTicksToCalendarTime: the check above saw nothing'; $failed = $true
+          }
           if ($failed) { exit 1 }

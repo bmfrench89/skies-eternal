@@ -79,6 +79,66 @@ cameras are unchanged.
 Not covered: the fixed and rail cameras (rooms framed on purpose, where turning would
 show what the room's designers left out), kind 11, and the world map's ship camera.
 
+## The mouse
+
+`--mouse-camera` (launcher: Gameplay, Mouse camera) turns the follow camera round Vyse with the
+mouse and tilts it, on foot; `=inverted` tilts the other way. `--mouse-sensitivity <percent>`
+(Mouse sensitivity) scales it from a tenth of a degree a count. Off by default. It works with or
+without Camera control: alone, it leaves the right stick and the D-pad as the console has them.
+L + R puts its tilt back as it swings the camera behind him.
+
+**The pointer** is held in the window only while he walks with the follow camera and the player
+has free control, and the window has the keyboard. Messages, menus, scenes, battles, the world
+map, fixed cameras, photo mode, the options page and the save states' slots let it go, and so
+does switching to another window. The code that holds it is
+[controls.md](controls.md#the-mouse)'s.
+
+**Why it isn't only the C-stick.** The turn `camera_input_step` returns is thrown away while the eye
+is more than 22.5 degrees (0x1000) behind where it is heading, and the eye goes a fifth of the way
+a tick, so a quick mouse would lose most of its motion and the rest would trail behind the hand.
+So `camera_follow_step` calls `src/features/camera/mouse_camera.c` twice. Before the probes,
+the mouse's turn joins the stick's, and the player's tilt changes by its pitch. After them, the
+eye goes round by as much of the turn as they let through. Where a wall pulls the point in, the
+eye follows a fifth of the way a tick, as for the stick, up to the stick's own speed (3.8 degrees a
+tick) and half of the rest (with a fifth, the wall of a house still hid him for a picture); a faster turn brings it in sooner, and at once from 9 degrees a
+tick. Until it is in, it falls behind on the turn, as the stick's eye always is, so it doesn't sweep
+through the wall, as it did past a house for up to four frames at the stick's own speed. The camera
+steps every frame and the controller is read every second one, so the wall may pull the point in
+during the step between two readings: that step is answered the same way. (Brought in at once at any speed, it jumped 27 units in a frame where the
+stick's largest step was 5: Mac run, 2026-12-29.)
+
+- **Standing, it takes the stick's own step** (`camera_follow_heading_step`), with the new pitch and
+  distance let in after a turn, and without the side probes' turn (`camera_probe_path_sides`) until he
+  walks. The first version ran the full resolve, as Camera control does after a tilt. Its side
+  probes push the camera back from an obstacle even while the player turns, so by the hideout's save
+  point the view hung at 35 degrees and shook, where the stick goes round, and outdoors the
+  camera slid in from 50 units to 28 when the resolve's 45 ticks ran out (Mac run, 2026-12-29).
+- **The field menu doesn't lock the player's control**, and a shop's fixed view is the follow camera
+  with no input read, so the pointer is let go by the menu's own flag and once the
+  camera's step has read no input for three reads (same run).
+- A tick turns 18 degrees at most, because `--fps` takes more than 20 from a standing camera for
+  a cut and stops blending; the rest of a quicker flick follows in the next ticks, up to 90 degrees.
+- The tilt has Camera control's limits, so it doesn't look up at the sky.
+- The game's own option that reverses the camera is the stick's; the mouse has `=inverted`.
+- The motion is read with the controller, 30 times a second, and `--fps` blends the turn between
+  ticks, so the picture follows the hand a tick or two later.
+- A recording notes each read's turn as `# mouse FRAME YAW PITCH` in the game's angle units
+  (0x10000 a turn), after the sensitivity, and a replay turns the camera by it whatever its options
+  are. The mouse does nothing during a replay or a `--press` script.
+
+### What the world map would take
+
+Not built. The ship's camera is another one (kind 13, `worldmap_flying_camera`), and the
+player has no turn of it to give the mouse to: it stays behind the ship, and the C-stick's up and
+down climb and dive. Two ways to do it:
+
+- **Look around:** a player's angle round the ship, added where the flying camera places its eye, that
+  eases back once the mouse rests. Steering stays as it is. It must also go into the live step
+  (`src/features/graphics/live_step.c`), which runs the flying camera ahead of the tick, and be
+  checked against the weather, the clouds and the minimap, which read the view.
+- **Steer with the mouse:** motion as the stick's turn and the C-stick's climb. Less code, since it
+  goes in at the pad, but the ship turns slowly, so the mouse would feel heavy.
+
 ## Field of view
 
 `--field-of-view <percent>` (launcher: Gameplay, Field of view; the cheats menu's Tools page

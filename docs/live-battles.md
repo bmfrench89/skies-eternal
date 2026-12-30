@@ -8,8 +8,11 @@ nothing in it runs (every hook returns at once), so the classic battle plays as 
 
 No balance work has been done for it yet. Enemies keep the classic battle's numbers and
 scripts, which were tuned for turns, so some fights and enemies are far too easy or too
-hard in real time. Every place the mode is offered says so: the launcher's help line, the
-release README and the site's Prototypes section.
+hard in real time.
+
+The flag is the only way in. The launcher and the game's Options pages offered the mode until 2.0.3;
+it came out for 2.1 (Endymion, 2026-12-29), because it isn't a current focus and players took a
+prototype for more than it is. A `live_battles = on` left in a player's `launcher.ini` does nothing.
 
 The code is in `src/features/live_battle/` (`live_battle.c` runs it, `live_battle_hud.cpp`
 draws its debug panel), reaching the battle through the typed calls of

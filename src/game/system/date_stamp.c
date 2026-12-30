@@ -30,7 +30,7 @@ typedef struct DateStamp {
     u8 reserved;
 } DateStamp;
 
-extern u64 OSGetTime(void);
+extern u64 skies_os_get_date_time(void); /* skies: src/host/os.c */
 extern void fn_8023877C(u64 time, CalendarTime* out);
 
 int date_stamp_now(DateStamp* out);
@@ -39,11 +39,13 @@ int date_stamp_compare(DateStamp* a, DateStamp* b);
 /* --- 0x800073C0: the current time as a date stamp --- */
 
 /* Stores the current OS time as a compact date stamp (year, 1-based month,
-   day, h:m:s, weekday). Always returns 1. */
+   day, h:m:s, weekday). Always returns 1.
+   skies: retail reads OSGetTime, which a loaded save state sets back to its own moment; the
+   stamp is the host's date, or Continue would take later saves for older ones. */
 int date_stamp_now(DateStamp* out) {
     CalendarTime time;
 
-    fn_8023877C(OSGetTime(), &time);
+    fn_8023877C(skies_os_get_date_time(), &time);
     out->year = time.year;
     /* Calendar months are 0-based. */
     out->month = time.month + 1;

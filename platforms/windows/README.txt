@@ -60,6 +60,9 @@ are A B X Y, D is Z, Q and W are L and R, Return is Start.
 - Save anywhere (if switched on): L + R + Z.
 - Save states: F5 saves, F8 loads, and F6 or L + R + X shows all the slots. An update stops
   them loading, so keep saving in the game too.
+- Automatic saves: every few minutes the game saves by itself. The states are in the
+  Automatic column of the slots, the saves on Continue's Automatic page.
+- Mouse camera, for looking around on foot: turn it on under Gameplay in the launcher.
 - Cheats menu: L + R + Start.
 - Quit: L + R + Start, then Quit game at the bottom of the menu.
 
@@ -72,13 +75,17 @@ Where things are
     scripts\                  the enemy scripts and mods
     skies-eternal.log         the log of the last session (and .previous.log, the one
                               before)
+    skies-eternal-crash.txt   what the last crash was, if there has been one
 
 @HOME_OPEN@ Deleting
 this folder resets the game to a fresh start (and deletes your saves).
 
 If something goes wrong
 -----------------------
-The game writes what it does to skies-eternal.log in the folder above; if it stops with
+If the game crashed, look for skies-eternal-crash.txt in the folder above and attach it
+to your report. It holds nothing about you or your folders.
+
+The game also writes what it does to skies-eternal.log there; if it stops with
 an error, the log says why. Please attach it (and skies-eternal.previous.log, if the
 problem was in the session before) to your report, with your Windows version and
 graphics card. The log names the files the game opened, so it holds your user folder's

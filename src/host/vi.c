@@ -48,6 +48,7 @@
  * is due at the display's rate (present_due), the rest are drawn and not shown.
  */
 
+#include "../features/controls/mouse.h"
 #include "../features/options/options.h"
 #include "../features/savestate/save_state.h"
 #include "platform.h"
@@ -220,6 +221,7 @@ int skies_vi_poll_events(void) {
             }
             skies_save_state_event(&event->sdl);
             skies_photo_event(&event->sdl);
+            skies_mouse_event(&event->sdl);
             skies_touch_event(&event->sdl);
             skies_battle_buttons_event(&event->sdl);
             break;

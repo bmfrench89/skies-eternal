@@ -109,6 +109,7 @@ of millions.
   With the weather the clouds give way first: when 8 of the last 30 ticks are late, their march
   goes from 140 lines to 120, then to 100, on a handheld, and by eighths down to half its lines on a computer, and back once
   5 seconds of ticks kept time (`ease_clouds`; not with `govern=0`, so a forced picture's time is always that of all the lines).
+  They don't go back up in the 150 ticks after a try for one more picture, which would then fail on the two together.
   Clouds without the weather do too, a handheld's from 360 lines down to 154. Without `--fps` the clouds give way when the last 30 ticks
   took more than 5% too long together (`skies_frame_rate_plain_tick`).
   With the pictures ahead of the tick (`--fps-lead`, `--quick-controls`) the places count

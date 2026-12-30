@@ -26,6 +26,12 @@ const char *skies_state_blocked(void);
 /* Top of the main loop: does what the keys, the controller or the screen of slots asked for.
  * Returns whether a state was loaded. */
 int skies_state_slots_poll(void);
+/* Reads the slots' files, the first time it is asked. */
+void skies_state_slots_read(void);
+/* One will be asked for in a few seconds: gets the memory for it ready meanwhile. */
+void skies_state_slots_automatic_soon(void);
+/* Asks for a state in the oldest of the automatic slots (src/features/saves/auto_save.h). */
+int skies_state_slots_automatic(void);
 /* For a run without hands: opens the screen of slots and plays `moves` in it (save_state_slots.cpp). */
 void skies_state_slots_script(const char *moves);
 

@@ -2707,6 +2707,7 @@ static void measure_spread(Made *made) {
     memcpy(made->spread.middle, &middle, sizeof(made->spread.middle));
     made->spread.reach = reach;
     made->spread.largest = largest;
+    skies_fine_rocks_cells(made->stones, made->stone_count, &made->spread);
 }
 
 /* The stones that stand for a sheet: strewn over it and to either side, a few large, most small, and grit

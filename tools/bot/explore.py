@@ -37,6 +37,8 @@ import maptour  # noqa: E402  (the starts, the disc and the label)
 OUT = REPO / "build/bot/explore"
 DISC = Path(os.environ.get("SKIES_DISC", Path.home() / "projects/skiesrebuilt-direct/Skies of Arcadia Legends (USA).rvz"))
 FONT = Path(os.environ.get("SKIES_FONT", Path.home() / "projects/skies-eternal/font_western.bin"))
+# Without the font file the port draws with its built-in one.
+DISC_ARGS = ["--disc", str(DISC), *(["--font", str(FONT)] if FONT.is_file() else [])]
 EXPLORE_FROM = 2100
 
 
@@ -54,7 +56,7 @@ def find_start(name: str) -> dict:
 def binary_of(build: str) -> Path:
     binary = Path(build)
     if not binary.is_file():
-        binary = REPO / "build" / build / "skies-eternal"
+        binary = REPO / "build" / build / ("skies-eternal.exe" if os.name == "nt" else "skies-eternal")
     if not binary.is_file():
         sys.exit(f"explore.py: no build at {binary}")
     return binary
@@ -73,7 +75,7 @@ def cmd_run(options) -> int:
                      f"from {EXPLORE_FROM}\n" + (f"battles {options.policy}\n" if options.encounters else "") +
                      f"explore {options.frames} {EXPLORE_FROM}\nstop\n")
     frames = EXPLORE_FROM + options.frames + 600
-    args = ["--disc", str(DISC), "--font", str(FONT), "--fast", "--mute",
+    args = [*DISC_ARGS, "--fast", "--mute",
             "--card-dir", str(out / "card"), "--import-card", str(start["gci"]),
             "--press", maptour.LOAD_ROUTE.read_text().strip(),
             "--route", str(route), "--route-log", str(out / "route-log.txt"),

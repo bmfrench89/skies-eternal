@@ -30,10 +30,12 @@
 
 #include "save_state.h"
 #include "save_state_program.h"
+#include "save_state_room.h"
 #include "save_state_slots.h"
 
 #include "../../formats/retail_data.h"
 #include "../../host/platform.h"
+#include "../saves/auto_save.h"
 
 #include <stdbool.h>
 
@@ -147,8 +149,18 @@ void skies_state_fail(SkiesState *state, const char *why) {
 
 static void put(SkiesState *state, const void *data, size_t size) {
     if (state->used + size > state->room) {
-        size_t room = state->room ? state->room * 2 : (size_t)96 * 1024 * 1024;
+        size_t room = state->room * 2;
         uint8_t *grown;
+        if (room == 0) {
+            state->file = skies_state_room(&state->room);
+            if (state->file == NULL) {
+                state->room = 0;
+                skies_state_fail(state, "out of memory for a save state");
+                return;
+            }
+            put(state, data, size);
+            return;
+        }
         while (room < state->used + size) {
             room *= 2;
         }
@@ -160,7 +172,7 @@ static void put(SkiesState *state, const void *data, size_t size) {
         state->file = grown;
         state->room = room;
     }
-    memcpy(state->file + state->used, data, size);
+    skies_state_copy(state->file + state->used, data, size);
     state->used += size;
 }
 
@@ -302,11 +314,15 @@ static void game_memory(SkiesState *state) {
 #undef SAVE
 }
 
+static Uint64 memory_ns; /* what the last game_memory took */
+
 static void everything(SkiesState *state) {
     skies_state_os(state); /* first: the clock the rest is timed by */
     skies_state_interrupts(state);
     skies_state_dvd(state); /* closes this process's files before their storage changes */
+    memory_ns = SDL_GetTicksNS();
     game_memory(state);
+    memory_ns = SDL_GetTicksNS() - memory_ns;
     skies_state_vi(state);
     skies_state_audio(state);
     skies_state_dsp(state);
@@ -333,6 +349,7 @@ static void everything(SkiesState *state) {
     skies_state_easy_battles(state);
     skies_state_rates(state);
     skies_state_camera_control(state);
+    skies_state_mouse_camera(state);
     skies_state_map_objects(state);
     skies_state_dialogue_log(state);
     skies_state_dc_music(state);
@@ -356,8 +373,11 @@ uint8_t *skies_state_take(SkiesStateHeader *header) {
     const SkiesProgram *program = skies_state_program();
     SkiesState state = {0};
     const Uint64 begun = SDL_GetTicksNS();
+    Uint64 settled;
 
     settle();
+    settled = SDL_GetTicksNS();
+    skies_state_renderer_begin();
     everything(&state);
     if (state.failed) {
         skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: no state could be taken", skies_vi_frames());
@@ -376,8 +396,10 @@ uint8_t *skies_state_take(SkiesStateHeader *header) {
     header->needs = skies_live_battle_running() ? SKIES_STATE_NEEDS_LIVE_BATTLES : 0;
     header->time = (int64_t)time(NULL);
     header->size = state.used;
-    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: state of %zu bytes taken in %.1f ms, at \"%s\"", skies_vi_frames(),
-              state.used, (double)(SDL_GetTicksNS() - begun) / 1e6, header->area);
+    skies_state_room_used(state.used);
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: state of %zu bytes taken in %.1f ms, at \"%s\" (%.1f to settle, %.1f for the game's memory)",
+              skies_vi_frames(), state.used, (double)(SDL_GetTicksNS() - begun) / 1e6, header->area,
+              (double)(settled - begun) / 1e6, (double)memory_ns / 1e6);
     return state.file;
 }
 
@@ -630,7 +652,8 @@ static int do_job(Job *job) {
  * Game: none. The top of the main loop, where one frame is over and the next has not begun.
  * In: SKIES_STATE's jobs, the frame count, and what the player asked for (save_state_slots.cpp).
  * Out: none.
- * Side effects: a job whose frame has just ended is done, once; then what the player asked for.
+ * Side effects: a job whose frame has just ended is done, once; then what the player asked for;
+ *   then an automatic save, when one is due (src/features/saves/auto_save.c).
  * Confirmed: the development notes, "Results".
  */
 void skies_save_state_poll(void) {
@@ -647,5 +670,7 @@ void skies_save_state_poll(void) {
             }
         }
     }
-    skies_state_slots_poll();
+    if (!skies_state_slots_poll()) {
+        skies_auto_save_poll();
+    }
 }

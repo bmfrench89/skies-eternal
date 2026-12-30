@@ -510,7 +510,7 @@ void submit(const Tick &tick, float off) {
         return;
     }
     if (draw_type == aurora::gfx::InvalidDrawType) {
-        draw_type = aurora::gfx::register_draw_type({.label = "skies beams", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies beams", .draw = draw, .colorOnly = true});
     }
     Payload payload{
         .clouds = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(clouds), CloudUniformSize),

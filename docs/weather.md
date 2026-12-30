@@ -253,6 +253,10 @@ On the desktop (the Mac at 1920x1080, ship still, two rounds, 243e47ef): `storm`
 weather, which is the screen's own limit. Snow and rain are dearer than a full storm for their half-closed clouds, in which a ray goes on much further (22.3 and 20.4
 before the light rays kept their rags; the flakes and the dusting cost under 1 ms each).
 
+The wet, the lightning and the rain are drawn with a shader each (`Sort`, 2026-12-30, 593ce5af). One drew them all, with the snow and the leaves, and a wet pixel or a drop paid for the rest of its code. Snow and
+leaves keep it, and it draws everything until the others are built. The bolts' pieces are drawn only while there is a bolt. With the sun shafts' own ([god-rays.md](god-rays.md)) that took a picture on foot in the
+rain from 17.53 to 16.55 ms on an Odin 2 and from 7.17 to 7.00 on an Odin 3.
+
 ## Flashing light
 
 A strike flashes twice at most, 0.16 to 0.30 s apart, and strikes are seconds apart, though two can

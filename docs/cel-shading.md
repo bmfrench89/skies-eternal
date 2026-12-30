@@ -162,6 +162,12 @@ full-screen pass with nine texture loads per pixel: well under a millisecond at 
 on an M-series Mac. Per-pixel lighting moves the light loop from vertices to pixels for
 lit draws only; the Ninja presets enable a single light (game/lighting.md).
 
+On an Odin 2 the lines take 1.1 to 1.4 ms of a picture at 1920x1080, on an Odin 3 about half of that (2026-12-30, `--cel-shade` against
+`--cel-shade=bands` in a storm among the rocks). Three rewrites of the shader changed no pixel and gained nothing on the Odin 2: the
+desert's hot air in a shader of its own, a nearest sampler in place of clamped loads, and returning no ink in place of `discard` with the
+search for thin cutouts in one loop (7c006303: 0.06 ms less on the Odin 3, up to 0.08 more on the Odin 2). The nine reads of depth and normals are what it costs. The rain's
+`discard`s, taken out the same way, cost 0.02 to 0.04 more on both.
+
 ## Status
 
 The ink reads aurora's normal buffer, which is single-sampled, so it can't be used with

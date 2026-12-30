@@ -162,6 +162,53 @@ The Japanese game's saves have another name and are not read.
 seven Skies saves went into the free numbers, the three the folder already held skipped,
 the last onto page 2; a built image likewise; a second run copied nothing.
 
+## Automatic saves
+
+`--auto-save` (decision [0063](decisions/0063-automatic-saves.md); the launcher's **Automatic
+saves**, on from the start) saves by itself every few minutes, twice at the same moment:
+
+- **A save state** in one of three slots of their own, the column "Automatic" on the screen of slots
+  ([save-states.md](save-states.md)).
+- **A save** in one of three files of their own, `SA_LEGENDS.098` to `.100`, which outlives an
+  update. Continue lists them on a page called **Automatic**, between page 14 and page 1, and opens
+  on it when the newest save is one of them. The page isn't there when saving, or when there are
+  none. Needs `--save-files`.
+
+Each new one takes the place of the oldest of its three. The player's slots and files are never
+touched. "Autosaved" shows in the corner for a second, and the log has a line:
+
+```
+[INFO: skies::save] frame 9120: automatic save on route 101, a save, a state asked for
+```
+
+It saves where the save menu could be opened with `--save-anywhere`, as the controls come back after
+a battle, a menu, a talk or a new scene, or when nothing has been touched for two seconds: 3 minutes
+after the last one in a new place, 5 in the same place (game time, so fast-forward brings them
+sooner), and never twice without a press in between, so a game left alone keeps the three it has.
+Turning the camera with the mouse counts as touching something, as a stick does. The player's own
+save starts the wait again, and so does loading. `auto_save_when.h` has the rule, and
+`tests/host/auto_save_tests.c` plays it through.
+
+The save is the one the menu would write there: the same image (`save_build_image_from_game`), date,
+play time, banner and icon. So it loads as a save made with `--save-anywhere` does: at the place's
+own load spot, or with `--load-where-saved` on the spot itself. Its date, like any save's, is the
+player's clock's also after a save state from an earlier day was loaded, though the game's clock
+goes on from the state's moment then (`skies_os_get_date_time`): Continue opens on the newest save
+by it. The list shows its place by the name the save states use for the scene, because the game's
+own name is whatever save point was touched last. With `--dialogue-log` it carries its log, and
+takes the log of the one it replaces away with it.
+
+Tested on the Mac, 2026-12-29: saves every 5 to 10 seconds on a walk in Pirate Isle and on the world
+map left the player's own files byte for byte as they were, and the random numbers and positions as
+without them; the saves loaded where they were made, from Continue's Automatic page, and the states
+carried on. Each one makes a single frame late, by 8 to 10 ms on a 33 ms frame (15 to 21 on an Odin
+2; [save-states.md](save-states.md#the-time-it-takes)); the file is written on a thread of its own.
+
+It does nothing while a `--replay-pad` file plays or a cutscene is shown from the launcher. For
+tests, `SKIES_AUTO_SAVE=<seconds>,<seconds>` sets the two waits and lets it run in a replay;
+`SKIES_STATE_FOLDER` ([save-states.md](save-states.md#tests)) keeps its states out of the player's
+folder, as `--card-dir` does its saves.
+
 ## Save anywhere
 
 `--save-anywhere` lets L + R + Z on controller 1 open the save menu wherever the player

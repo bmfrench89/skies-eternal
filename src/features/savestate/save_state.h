@@ -69,6 +69,7 @@ void skies_state_smoking_pose(SkiesState *state); /* src/features/restorations *
 void skies_state_easy_battles(SkiesState *state); /* src/features/cheats */
 void skies_state_rates(SkiesState *state);
 void skies_state_camera_control(SkiesState *state); /* src/features/camera */
+void skies_state_mouse_camera(SkiesState *state);
 void skies_state_map_objects(SkiesState *state); /* src/features/mapobjects */
 void skies_state_dialogue_log(SkiesState *state); /* src/features/dialogue */
 void skies_state_dc_music(SkiesState *state);    /* src/features/music */
@@ -93,6 +94,8 @@ void skies_state_area(char *out, size_t size);
 /* save_state_gx.cpp: every command read and every frame encoded, so nothing reads or writes
  * the game's memory. */
 void skies_state_settle_renderer(void);
+/* Asks the GPU for the pictures the state will hold; skies_state_renderer waits for them. */
+void skies_state_renderer_begin(void);
 /* src/sdk/dvd.c: waits until every read under way has its bytes in memory. */
 void skies_state_settle_dvd(void);
 

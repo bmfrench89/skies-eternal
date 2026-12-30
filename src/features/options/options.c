@@ -182,6 +182,11 @@ static int save_anywhere(const Line *line) {
     return 1;
 }
 
+static int auto_save(const Line *line) {
+    skies_auto_save_enable(has(line, "--auto-save") && !skies_scene_active());
+    return 1;
+}
+
 static int battles(const Line *line) {
     if (has(line, "--easy-battles") || !has(line, "--invincible")) {
         skies_easy_battles_enable(has(line, "--easy-battles"));
@@ -230,6 +235,16 @@ static int camera_control(const Line *line) {
     const char *how = value(line, "--camera-control");
     const int plain = has(line, "--camera-control");
     skies_camera_control_enable(plain || how != NULL, !plain && how != NULL && strcmp(how, "inverted") == 0);
+    return 1;
+}
+
+static int mouse_camera(const Line *line) {
+    const char *how = value(line, "--mouse-camera"), *percent = value(line, "--mouse-sensitivity");
+    const int plain = has(line, "--mouse-camera");
+    if (!skies_mouse_sensitivity_set(percent != NULL ? atoi(percent) : 100)) {
+        return 0;
+    }
+    skies_mouse_camera_set(plain || how != NULL, !plain && how != NULL && strcmp(how, "inverted") == 0);
     return 1;
 }
 
@@ -390,6 +405,7 @@ static const Option options[] = {
     {{"--save-anywhere"}, save_anywhere, ANY_TIME, 0},
     {{"--load-where-saved"}, load_where_saved, ANY_TIME, 0},
     {{"--save-files"}, save_files, ANY_TIME, 0},
+    {{"--auto-save"}, auto_save, ANY_TIME, 0},
     {{"--quick-ladders"}, quick_ladders, ANY_TIME, 0},
     {{"--quick-doors"}, quick_doors, ANY_TIME, 0},
     {{"--quick-diving"}, quick_diving, ANY_TIME, 0},
@@ -407,6 +423,7 @@ static const Option options[] = {
     {{"--touch-controls", "--touch-size", "--touch-opacity", "--touch-style"}, touch, ANY_TIME, 0},
     {{"--battle-buttons"}, battle_buttons, ANY_TIME, 0},
     {{"--camera-control"}, camera_control, ANY_TIME, 0},
+    {{"--mouse-camera", "--mouse-sensitivity"}, mouse_camera, ANY_TIME, 0},
     {{"--field-of-view"}, field_of_view, ANY_TIME, 0},
     {{"--no-photo-mode"}, photo_mode, ANY_TIME, 0},
     {{"--no-save-states"}, save_states, ANY_TIME, 0},

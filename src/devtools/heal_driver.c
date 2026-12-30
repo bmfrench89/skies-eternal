@@ -4,7 +4,8 @@
  * out. The pilot (pilot.c) starts it for a `heal` line, or on its own under `healing N`. For
  * `equip` and `equipping 1` it first dresses the party: whoever has an empty place, or a weaker
  * weapon or armor than one in the bag, puts the better piece on. For `feed` and `feeding 1` it feeds
- * the Moonberries in the bag to whoever learns the most from them.
+ * the Moonberries in the bag to whoever learns the most from them. For `repair` it uses ship items on
+ * the ship, and for `fit` it puts a part the party owns in one of the ship's places.
  *
  * It keeps no plan: each frame it reads the menu, the best gear and the best cure as they are now
  * (field_menu_access.h), and presses what brings the menu one step nearer to it, or B when
@@ -23,11 +24,12 @@
 #define OPEN_MISSES 3   /* presses the closed menu may leave unanswered */
 #define CURE_LIMIT 60   /* spells and items in one visit */
 #define GEAR_LIMIT 24   /* pieces put on in one visit */
+#define SHIP_ROW 4      /* the party screen's row for the ship, after the four members */
 
 void skies_events_note(const char *format, ...) SKIES_PRINTF(1, 2);
 
 static SkiesPress press;
-static int was_open, refused_at, digest, before, cures, gear_digest, pieces, fed, fed_before;
+static int was_open, refused_at, digest, before, ship_before, cures, gear_digest, pieces, fed, fed_before;
 static unsigned int ready_frame;
 
 int skies_heal_driver_open(void) {
@@ -35,16 +37,19 @@ int skies_heal_driver_open(void) {
     return field_menu_view(&view) && view.open;
 }
 
-/* HP first, then MP. */
+/* HP first, then MP, then the ship's HP. */
 static int next_cure(SkiesMenuWork work, FieldMenuCure *cure) {
-    return field_menu_best_cure(work.percent, cure) || field_menu_best_refill(work.mp, cure);
+    cure->tab = FIELD_MENU_TAB_ITEMS;
+    return field_menu_best_cure(work.percent, cure) || field_menu_best_refill(work.mp, cure) ||
+           field_menu_best_repair(work.ship, cure);
 }
 
 static int any(SkiesMenuWork work) {
     FieldMenuCure cure;
     FieldMenuGear gear;
     FieldMenuFeed feed;
-    return (work.gear && field_menu_better_gear(&gear)) || (work.feed && field_menu_next_feed(&feed)) || next_cure(work, &cure);
+    FieldMenuPart part;
+    return (work.part && field_menu_fit(work.part, work.place, &part)) || (work.gear && field_menu_better_gear(&gear)) || (work.feed && field_menu_next_feed(&feed)) || next_cure(work, &cure);
 }
 
 /* Whether the work waits for the menu alone: it cannot open now (a scene that let go of the player
@@ -80,6 +85,24 @@ static u16 next_gear_press(const FieldMenuView *view, const FieldMenuGear *gear)
                : view->gear_row < gear->row  ? PAD_BUTTON_DOWN
                : view->gear_row > gear->row  ? PAD_BUTTON_UP
                                              : PAD_BUTTON_A;
+    }
+    return PAD_BUTTON_B;
+}
+
+/* One step nearer to a part of the ship. A on a place opens what it could have, and there A fits it. */
+static u16 next_part_press(const FieldMenuView *view, const FieldMenuPart *part) {
+    int there = view->ship_tab == part->tab && view->ship_place == part->place;
+    switch (view->screen) {
+    case FIELD_MENU_PARTY:
+        return view->member != SHIP_ROW ? PAD_BUTTON_DOWN : PAD_BUTTON_A;
+    case FIELD_MENU_SHIP:
+        return view->ship_tab != part->tab ? PAD_BUTTON_RIGHT : !there ? PAD_BUTTON_DOWN : PAD_BUTTON_A;
+    case FIELD_MENU_PARTS:
+        return !there                         ? PAD_BUTTON_B
+               : view->part_page != part->page ? PAD_BUTTON_RIGHT
+               : view->part_row < part->row    ? PAD_BUTTON_DOWN
+               : view->part_row > part->row    ? PAD_BUTTON_UP
+                                               : PAD_BUTTON_A;
     }
     return PAD_BUTTON_B;
 }
@@ -123,8 +146,8 @@ static u16 next_press(const FieldMenuView *view, const FieldMenuCure *cure) {
         if (magic) {
             return PAD_BUTTON_B;
         }
-        if (view->item_tab != 0) {
-            return view->in_rows ? PAD_BUTTON_B : PAD_BUTTON_LEFT;
+        if (view->item_tab != cure->tab) {
+            return view->in_rows ? PAD_BUTTON_B : view->item_tab < cure->tab ? PAD_BUTTON_RIGHT : PAD_BUTTON_LEFT;
         }
         return !view->in_rows                 ? PAD_BUTTON_A
                : view->item_page != cure->page ? PAD_BUTTON_RIGHT
@@ -134,7 +157,7 @@ static u16 next_press(const FieldMenuView *view, const FieldMenuCure *cure) {
     case FIELD_MENU_TARGET:
         if (view->kind != cure->kind ||
             (magic ? view->member != cure->caster || view->element != cure->element || view->spell_row != cure->row
-                   : view->item_tab != 0 || view->item_page != cure->page || view->item_row != cure->row)) {
+                   : view->item_tab != cure->tab || view->item_page != cure->page || view->item_row != cure->row)) {
             return PAD_BUTTON_B; /* another cure is the best now */
         }
         return cure->all || view->target == cure->target ? PAD_BUTTON_A : PAD_BUTTON_DOWN;
@@ -149,6 +172,7 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
     FieldMenuCure cure;
     FieldMenuGear gear;
     FieldMenuFeed feed;
+    FieldMenuPart part;
     unsigned int mark;
     u16 button;
     int now, wearing;
@@ -162,6 +186,7 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
         ready_frame = frame;
         if (view.open) {
             before = field_menu_lowest_hp();
+            ship_before = field_menu_ship_hp();
             digest = now;
             gear_digest = wearing;
             cures = pieces = 0;
@@ -187,7 +212,7 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
         const int parts[] = {1, view.ready, view.screen, view.member, view.kind, view.element, view.spell_row,
                              view.item_tab, view.item_page, view.item_row, view.in_rows, view.target,
                              view.gear, view.gear_page, view.gear_row, view.in_element, view.smove_row, view.feeding,
-                             view.feed_no, fed, wearing, now};
+                             view.feed_no, view.ship_tab, view.ship_place, view.part_page, view.part_row, fed, wearing, now};
         mark = skies_press_mark(parts, (int)(sizeof(parts) / sizeof(parts[0])));
     }
     if (view.ready) {
@@ -220,6 +245,13 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
     if (!view.open) {
         return skies_press_begin(&press, frame, mark, PAD_BUTTON_X);
     }
+    if (work.part && pieces < GEAR_LIMIT && field_menu_fit(work.part, work.place, &part)) {
+        button = next_part_press(&view, &part);
+        if (view.screen == FIELD_MENU_PARTS && button == PAD_BUTTON_A) {
+            skies_events_note("fit %d in %d for %d", work.part, work.place + 1, field_menu_fitted(work.part, work.place));
+        }
+        return skies_press_begin(&press, frame, mark, button);
+    }
     if (work.gear && pieces < GEAR_LIMIT && field_menu_better_gear(&gear)) {
         button = next_gear_press(&view, &gear);
         if (view.screen == FIELD_MENU_GEAR_LIST && button == PAD_BUTTON_A && (gear.gear != FIELD_MENU_WEAPON || view.in_element)) {
@@ -237,7 +269,7 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
     now = cures < CURE_LIMIT && next_cure(work, &cure);
     button = next_press(&view, now ? &cure : NULL);
     if (view.screen == FIELD_MENU_TARGET && button == PAD_BUTTON_A) {
-        skies_events_note("heal %s %d by %d on %d for %d", cure.kind == FIELD_MENU_KIND_MAGIC ? "spell" : "item", cure.id,
+        skies_events_note("%s %s %d by %d on %d for %d", cure.tab == FIELD_MENU_TAB_SHIP ? "repair" : "heal", cure.kind == FIELD_MENU_KIND_MAGIC ? "spell" : "item", cure.id,
                           cure.kind == FIELD_MENU_KIND_MAGIC ? cure.caster : -1, cure.all ? -1 : cure.target, cure.amount);
     } else if (view.screen == FIELD_MENU_PARTY && button == PAD_BUTTON_B) {
         if (pieces > 0) {
@@ -247,6 +279,11 @@ unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work,
         if (fed > fed_before) {
             skies_events_note("fed %d", fed - fed_before);
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: fed the party %d Moonberries", frame, fed - fed_before);
+        }
+        if (field_menu_ship_hp() > ship_before) {
+            skies_events_note("repaired %d%% to %d%%", ship_before, field_menu_ship_hp());
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: repaired the ship from %d%% to %d%% of full HP", frame, ship_before,
+                      field_menu_ship_hp());
         }
         if (cures > 0) {
             skies_events_note("healed %d%% to %d%% with %d", before, field_menu_lowest_hp(), cures);

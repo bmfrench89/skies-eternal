@@ -260,6 +260,8 @@ typedef struct SaveDisplayDrawSlotStatusPayload28 {
     f32 field_08;
     u8 pad_0c[0x28];
     f32 field_34;
+    u8 pad_38[0x1c];
+    u16 field_54; /* the row, as save_display_draw_slot_row_text reads it */
 } SaveDisplayDrawSlotStatusPayload28;
 
 typedef struct SaveDisplayDrawSlotStatusParentPayload {
@@ -562,7 +564,8 @@ extern char save_text_window_sprites[];
 /* --save-files (src/features/saves/save_files.c, decision 0032). */
 extern int skies_save_files;
 extern const char *skies_save_files_page_label(void);
-extern unsigned int skies_save_files_number(unsigned int slot);
+extern unsigned int skies_save_files_row_number(unsigned int slot);
+extern s8 *skies_save_files_place(unsigned int slot, s8 *name); /* --auto-save, a place of the port's own */
 typedef struct SaveDisplayDrawSlotRowTextVec2f { f32 x; f32 y; } SaveDisplayDrawSlotRowTextVec2f;
 extern void menu_sprites_draw_placed_glyph(void *owners, void *entries, int index, f32 from_x, f32 to_x, f32 dx,
                                            f32 dy, f32 dz, SaveDisplayDrawSlotRowTextVec2f *offset);
@@ -1192,7 +1195,8 @@ static void save_files_draw_row_number(SaveDisplayDrawSlotRowTextObject *self, i
  *   error lines of save_slot_messages (2, 3, 4; the corrupt file line among them).
  *   The row's number (#01 to #07) is sprite group 3 + row of the sprite file (kind 3, through
  *   save_file_number_sprites). With --save-files (decision 0032), past the first page it is the file's own
- *   number, #08 to #98, built from the same glyphs (save_files_draw_row_number).
+ *   number, #08 to #98, built from the same glyphs (save_files_draw_row_number); the automatic
+ *   saves' page (--auto-save) counts from #01 again.
  * In: self (the row task).
  * Out: none.
  * Side effects: queues the box, faded by the menu's fade level, and the text.
@@ -1210,9 +1214,9 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
     text_style_set_depth(-27.5f + self->payload_28->field_00);
     text_style_set_colour(0xff201008);
     parent_payload = ((SaveDisplayFadeTaskParentPayload *)TASK_SLOT0(self->parent));
-    if (skies_save_files_number(self->payload_28->field_54) >= 7) {
+    if (skies_save_files_row_number(self->payload_28->field_54) > 7) {
         /* skies: --save-files (decision 0032), the files past the card's seven */
-        save_files_draw_row_number(self, skies_save_files_number(self->payload_28->field_54) + 1);
+        save_files_draw_row_number(self, skies_save_files_row_number(self->payload_28->field_54));
     } else {
     menu_sprites_draw_placed_list(
         ((char *)&menu_resource_root) + 8,
@@ -1282,6 +1286,9 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
+ * On the automatic saves' page (--auto-save, docs/saves.md) the place's name is the scene's own,
+ * since no save point left one.
+ *
  * Draws the entry's text icon, its frame (group 0x1E + bit 0 of the resource mode,
  * menu_sprites_draw_models_at), its value, the play time as hours:minutes (saturating at 9999:59) and
  * each of its four markers that is not -1, with its backing group 5.
@@ -1296,7 +1303,7 @@ void save_display_draw_slot_status(SaveDisplayDrawSlotStatusObject *object, Save
     text_queue_at_position(
         (s32)(8.0f + object->payload_28->field_04),
         (s32)(27.0f + object->payload_28->field_08),
-        save_place_names[status->icon_index]);
+        skies_save_files_place(object->payload_28->field_54, save_place_names[status->icon_index])); /* skies: --auto-save */
 
     payload = object->payload_28;
 

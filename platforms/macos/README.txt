@@ -58,6 +58,9 @@ are A B X Y, D is Z, Q and W are L and R, Return is Start.
 - Save anywhere (if switched on): L + R + Z.
 - Save states: F5 saves, F8 loads, and F6 or L + R + X shows all the slots. An update stops
   them loading, so keep saving in the game too.
+- Automatic saves: every few minutes the game saves by itself. The states are in the
+  Automatic column of the slots, the saves on Continue's Automatic page.
+- Mouse camera, for looking around on foot: turn it on under Gameplay in the launcher.
 - Cheats menu: L + R + Start.
 - Quit: L + R + Start, then Quit game at the bottom of the menu.
 

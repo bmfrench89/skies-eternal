@@ -179,7 +179,9 @@ void make_rock_meshes(RockMeshes &to) {
     std::vector<int> born(ways.size(), RockLevels - 1);
     RockMeshes::Part level_part[RockLevels];
     to = {};
-    for (int depth = 1; depth <= RockLevels; depth++) {
+    level_part[RockLevels - 1] = {0, uint32_t(faces.size()), 0};
+    to.indices = faces;
+    for (int depth = 1; depth < RockLevels; depth++) {
         std::map<std::pair<uint16_t, uint16_t>, uint16_t> middles;
         std::vector<uint16_t> split;
         const auto middle = [&](uint16_t a, uint16_t b) {
@@ -187,7 +189,7 @@ void make_rock_meshes(RockMeshes &to) {
             if (added) {
                 ways.push_back(unit(ways[a] + ways[b]));
                 edges.emplace_back(a, b);
-                born.push_back(RockLevels - depth);
+                born.push_back(RockLevels - 1 - depth);
             }
             return found->second;
         };
@@ -197,7 +199,7 @@ void make_rock_meshes(RockMeshes &to) {
             split.insert(split.end(), {a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca});
         }
         faces = std::move(split);
-        level_part[RockLevels - depth] = {uint32_t(to.indices.size()), uint32_t(faces.size()), 0};
+        level_part[RockLevels - 1 - depth] = {uint32_t(to.indices.size()), uint32_t(faces.size()), 0};
         to.indices.insert(to.indices.end(), faces.begin(), faces.end());
     }
     uint32_t state = 0x52554B53u;

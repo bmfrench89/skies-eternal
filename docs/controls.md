@@ -162,6 +162,17 @@ a command is given the round it happens in:
 the command and `skies_ship_round_button` (`src/game/shipbattle/ship_turns.c`) places it in its
 round, for each of the grid's five pickers.
 
+## The mouse
+
+`src/features/controls/mouse.c` is the port's one place that holds the mouse for the game: a
+feature asks for the pointer each tick (`skies_mouse_hold`), takes the motion since it last
+asked (`skies_mouse_take`), and lets go when it is done. Losing the window, the port's own
+pages that stop the game (the options, the save states' slots) and photo mode let it go too. It knows nothing
+about what the motion means, so a feature that wants the mouse for something else starts here.
+Its one user today is the camera on foot
+([camera-control.md](camera-control.md#the-mouse)). Buttons, the wheel and the pointer's
+place are not read; a feature that needs them adds them there.
+
 ## Touch controls
 
 On a touch screen the game can draw a GameCube pad over itself

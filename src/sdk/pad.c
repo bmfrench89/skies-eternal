@@ -37,6 +37,10 @@
  * same places (skies_pad_now), so a session played live is shown again as it was; the game
  * itself never reads them.
  *
+ * The mouse (--mouse-camera, src/features/camera/mouse_camera.c) turns the camera on foot, which no
+ * GameCube pad could do as finely: a recording notes each read's turn as "# mouse FRAME YAW PITCH",
+ * in the game's angle units, so a replay turns it the same whatever its options are.
+ *
  * The touch controls (src/features/controls/touch_controls.cpp) add what a touch screen's fingers
  * hold to controller 1 first, so everything after reads them as the controller's.
  *
@@ -117,6 +121,16 @@ typedef struct {
 } LiveRecord;
 static LiveRecord *replay_live;
 static size_t replay_live_count, replay_live_next;
+
+/* "# mouse FRAME YAW PITCH" lines of the replay. */
+typedef struct {
+    unsigned int frame;
+    int yaw;
+    int pitch;
+} MouseRecord;
+static MouseRecord *replay_mouse;
+static size_t replay_mouse_count, replay_mouse_next;
+
 static unsigned int last_read_frame; /* skies_vi_frames at the game's last read */
 static SkiesPadNow live_recorded;    /* what the recording holds since then */
 static float replay_hand = -1.0f;    /* skies_pad_replay_hand */
@@ -248,6 +262,7 @@ int skies_pad_replay(const char *path) {
     char line[8192]; /* an option's can hold a folder */
     size_t capacity = 0;
     size_t live_capacity = 0;
+    size_t mouse_capacity = 0;
 
     if (in == NULL) {
         skies_log(SKIES_LOG_ERROR, "skies::pad", "--replay-pad: cannot read %s", path);
@@ -282,6 +297,17 @@ int skies_pad_replay(const char *path) {
                 option.option = strdup(line + text);
                 replay_options = realloc(replay_options, (replay_option_count + 1) * sizeof(*replay_options));
                 replay_options[replay_option_count++] = option;
+                continue;
+            }
+        }
+        {
+            MouseRecord mouse;
+            if (sscanf(line, "# mouse %u %d %d", &mouse.frame, &mouse.yaw, &mouse.pitch) == 3) {
+                if (replay_mouse_count == mouse_capacity) {
+                    mouse_capacity = mouse_capacity ? mouse_capacity * 2 : 1024;
+                    replay_mouse = realloc(replay_mouse, mouse_capacity * sizeof(*replay_mouse));
+                }
+                replay_mouse[replay_mouse_count++] = mouse;
                 continue;
             }
         }
@@ -517,6 +543,29 @@ int skies_pad_now(float past, SkiesPadNow *now) {
     return 1;
 }
 
+/* The mouse's turn of the camera on foot at this read: the replay's, or the hand's, which has it
+ * while nothing else has controller 1 (a script, a menu of the port's). */
+static void read_mouse(int players) {
+    int yaw = 0;
+    int pitch = 0;
+    const int replaying = skies_pad_replaying();
+
+    if (!skies_mouse_camera_read(players && press_count == 0 && !replaying, &yaw, &pitch)) {
+        yaw = pitch = 0;
+    }
+    if (replaying) {
+        while (replay_mouse_next < replay_mouse_count && replay_mouse[replay_mouse_next].frame <= skies_vi_frames()) {
+            yaw += replay_mouse[replay_mouse_next].yaw;
+            pitch += replay_mouse[replay_mouse_next].pitch;
+            replay_mouse_next++;
+        }
+    } else if (record_file != NULL && (yaw != 0 || pitch != 0)) {
+        fprintf(record_file, "# mouse %u %d %d\n", skies_vi_frames(), yaw, pitch);
+        fflush(record_file);
+    }
+    skies_mouse_camera_turn(yaw, pitch, replaying);
+}
+
 /* PADRead */
 u32 fn_8024084C(GamePADStatus *game) {
     PADStatus host[PAD_MAX_CONTROLLERS];
@@ -561,7 +610,7 @@ u32 fn_8024084C(GamePADStatus *game) {
         while (replay_next < replay_count && replay[replay_next].frame <= frame) {
             replay_pad = replay[replay_next++].pad;
         }
-        if (replay_next < replay_count || replay_pad.button != 0 || replay_pad.stickX != 0 ||
+        if (replay_next < replay_count || replay_mouse_next < replay_mouse_count || replay_pad.button != 0 || replay_pad.stickX != 0 ||
             replay_pad.stickY != 0 || replay_pad.substickX != 0 || replay_pad.substickY != 0) {
             host[0] = replay_pad;
             host[0].err = PAD_ERR_NONE;
@@ -631,6 +680,7 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
     pad_as_held = !taken && press_count == 0 && !skies_pad_replaying() && same_pad(&held, &host[0]);
+    read_mouse(!taken);
     last_read_frame = skies_vi_frames();
     pad_to_now(&host[0], &live_recorded);
     if (skies_live_battle_pad(&host[0])) {
@@ -676,4 +726,5 @@ void skies_state_pad(SkiesState *state) {
     SKIES_STATE_VALUE(state, replay_ff_next);
     SKIES_STATE_VALUE(state, replay_option_next);
     SKIES_STATE_VALUE(state, replay_live_next);
+    SKIES_STATE_VALUE(state, replay_mouse_next);
 }

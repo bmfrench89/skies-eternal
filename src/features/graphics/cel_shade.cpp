@@ -32,12 +32,13 @@
  * (--god-rays, src/features/graphics/god_rays.cpp) are drawn at the same points, in the
  * order clouds, the night's stars (--day-night), rays, bloom, ink: the clouds paint over
  * open sky, so the stars go over them, and the rays, bloom and ink work on the sky as it
- * ends up. The clouds and rays wait for the frame's first draw under a perspective
+ * ends up. All of them wait for the frame's first draw under a perspective
  * projection rather than its first load of one: a frame that ends in perspective starts
  * the next one in it, and the Dark Rift's frames (route 122) start with the 2D quad of
  * primitive_coloured_strip_2d before any 3D and never switch to 2D after, so at that first
- * switch they would draw before the scene (skies_cel_shade_draw). Like the ink, they run
- * before the field's display-list pass copies the frame.
+ * switch they would draw before the scene (skies_cel_shade_draw). The bloom and the stars waited for a
+ * load only until 2026-12-30: flying over the world map (ticks 2742 to 2984) the bloom ran over an empty frame, and the scene
+ * covered it. Like the ink, the clouds and the rays run before the field's display-list pass copies the frame.
  *
  * The Valkyria sketch (--valkyria, src/features/graphics/painterly.cpp) splits at a 2D load
  * made for a screen-space part of the scene (skies_scene_overlay, look_hooks.h): the mist
@@ -95,7 +96,7 @@ bool enabled;
 
 /* Game thread. */
 bool perspective;     /* the projection loaded last is a perspective one */
-bool scene_3d;        /* a perspective projection was in effect during this frame */
+bool scene_3d;        /* a perspective projection was in effect during this frame (for the log; the passes wait for drew_3d) */
 bool inked;           /* the pass already ran this frame */
 bool bloomed;         /* the bloom already ran this frame */
 bool starred;         /* the stars (--day-night, src/features/worldmap/stars.cpp) ran this frame */
@@ -735,7 +736,7 @@ void ink(float m22, float m23) {
         return;
     }
     if (draw_type == aurora::gfx::InvalidDrawType) {
-        draw_type = aurora::gfx::register_draw_type({.label = "skies cel ink", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies cel ink", .draw = draw, .colorOnly = true});
     }
     /* Lines one pixel wide at the console's 480 lines, scaled with the render size. */
     const float step = std::max(1.0f, float(snapshot.height) / 480.0f + 0.25f);
@@ -812,7 +813,7 @@ extern "C" void skies_cel_shade_passes(void) {
     if (skies_real_clouds_enabled() && drew_3d && !clouded) {
         cloud_scene();
     }
-    if (skies_day_night_starry() && scene_3d && !starred) {
+    if (skies_day_night_starry() && drew_3d && !starred) {
         star_scene();
     }
     if (skies_god_rays_enabled() && drew_3d && !rayed) {
@@ -821,7 +822,7 @@ extern "C" void skies_cel_shade_passes(void) {
     if (skies_weather_enabled() && drew_3d && !rained) {
         rain_scene();
     }
-    if (skies_bloom_enabled() && scene_3d && !bloomed && !in_list_pass()) {
+    if (skies_bloom_enabled() && drew_3d && !bloomed && !in_list_pass()) {
         bloom_scene();
     }
     /* Under a screen-space strip of the scene, the world map's mist
@@ -1018,7 +1019,7 @@ extern "C" void skies_cel_shade_before_copy(void) {
     if (inking() && drew_3d && !inked) {
         ink_scene();
     }
-    if ((skies_bloom_enabled() && scene_3d && !bloomed) || (skies_psx_enabled() && drew_3d && !psxed)) {
+    if ((skies_bloom_enabled() && drew_3d && !bloomed) || (skies_psx_enabled() && drew_3d && !psxed)) {
         big_copies++;
     }
 }
@@ -1049,7 +1050,7 @@ extern "C" void fn_8024F194(void *dest, int clear) {
         if (skies_real_clouds_enabled() && drew_3d && !clouded) {
             cloud_scene();
         }
-        if (skies_day_night_starry() && scene_3d && !starred) {
+        if (skies_day_night_starry() && drew_3d && !starred) {
             star_scene();
         }
         if (skies_god_rays_enabled() && drew_3d && !rayed) {
@@ -1058,7 +1059,7 @@ extern "C" void fn_8024F194(void *dest, int clear) {
         if (skies_weather_enabled() && drew_3d && !rained) {
             rain_scene();
         }
-        if (skies_bloom_enabled() && scene_3d && !bloomed) {
+        if (skies_bloom_enabled() && drew_3d && !bloomed) {
             bloom_scene();
         }
         if (skies_painterly_enabled() && drew_3d && !painted) {

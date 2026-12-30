@@ -949,6 +949,8 @@ int skies_frame_rate_copied(void) { return pictures != 0 && copied; }
  *   govern_tick would drop a picture: soft clouds a little softer show less than half the
  *   pictures. After ease_wait ticks that kept time at the full count, asks for the finer one again;
  *   when that fails within EASE_WAIT ticks, the wait doubles, to at most a minute.
+ *   Not while govern_tick tries one more picture a tick: both wait for the same calm, so the march was finer one tick after,
+ *   and each try failed on the two together (Odin 2 in a storm, 2026-12-29, a3b8f9bd: 8 s in the first minute at 66 to 79% speed).
  */
 #define EASE_LATE 8
 #define EASE_WAIT 150
@@ -963,7 +965,8 @@ static int ease_clouds(int late) {
             wait = wait * 2 > 1800 ? 1800 : wait * 2;
         }
         refined = 0;
-    } else if (late <= 1 && ticks >= wait && pictures == asked && skies_real_clouds_ease(-1)) {
+    } else if (late <= 1 && ticks >= wait && pictures == asked && !(govern_raised && govern_ticks < 150) &&
+               skies_real_clouds_ease(-1)) {
         refined = 1;
     } else {
         return 0;

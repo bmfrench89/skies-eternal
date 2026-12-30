@@ -483,7 +483,7 @@ int submit(const Night &night) {
         return 0;
     }
     if (draw_type == aurora::gfx::InvalidDrawType) {
-        draw_type = aurora::gfx::register_draw_type({.label = "skies stars", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies stars", .draw = draw, .colorOnly = true});
     }
     /* The view keeps its rows' lengths as the camera built them (unit, render_camera_build_view_matrix). */
     const float params[UniformBytes / 4] = {

@@ -34,6 +34,8 @@
 
 #include "platform.h"
 
+#include "auto_save.h"
+
 #include <stdint.h>
 
 #define MODULE "skies::save"
@@ -83,8 +85,8 @@ static const char *last_refusal;
 
 void skies_save_anywhere_enable(int on) { enabled = on; }
 
-/* Why a save cannot be asked for now, or NULL when it can. */
-static const char *refusal(void) {
+/* Why a save cannot be asked for now, or NULL when it can. The automatic saves ask too (auto_save.c). */
+const char *skies_save_anywhere_refusal(void) {
     if (main_mode != MODE_FIELD) {
         return "not in the field or on the world map";
     }
@@ -137,7 +139,7 @@ void skies_save_anywhere_poll(unsigned int frame) {
         /* The ship's own update has already acted on the press, this frame. */
         why = player_input_diverted == 1 && ship_menu_open_to_map == 2 ? NULL : "the ship has no free control";
     } else {
-        why = refusal();
+        why = skies_save_anywhere_refusal();
     }
     if (why != NULL) {
         if (why != last_refusal) {

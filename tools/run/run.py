@@ -34,23 +34,36 @@ until someone killed it. This wrapper owns the run instead:
     tools/run/run.py --list     live runs and their wrappers, and the line of waiting runs
     tools/run/run.py --reap     kill runs whose wrapper is gone
     tools/run/run.py --stop NAME
+
+On Windows (py -3 tools\\run\\run.py) the port is in a job of the wrapper's that Windows ends with it,
+since a wrapper that is killed there gets no signal to act on.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+else:
+    import fcntl
+
 REPO = Path(__file__).resolve().parents[2]
-RUNS = Path(f"/tmp/skies-eternal-runs-{os.getuid()}")
+RUNS = Path(tempfile.gettempdir()) / "skies-eternal-runs" if WINDOWS else Path(f"/tmp/skies-eternal-runs-{os.getuid()}")
+GAME = "skies-eternal"  # in the command line (on Windows the program's path) of every process this file may kill
+KILL = signal.SIGTERM if WINDOWS else signal.SIGKILL  # os.kill ends a process at once with either
 FAILURE = re.compile(rb"\[FATAL: |ERROR: AddressSanitizer|SUMMARY: AddressSanitizer")
 # How often a waiting run looks for a slot. Copies of this file from before the line look
 # every 5 s and know nothing of tickets: looking more often keeps the line from losing
@@ -70,7 +83,53 @@ ALONE_TIMEOUT, ALONE_LIMIT = 1200.0, 1800.0
 ALONE_ENV = "SKIES_RUN_ALONE"
 
 
+if WINDOWS:
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    SYNCHRONIZE, QUERY_LIMITED, STILL_RUNNING = 0x100000, 0x1000, 0x102
+
+    class JobLimits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("working_set", ctypes.c_size_t * 2),
+                    ("processes", wintypes.DWORD), ("affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2),
+                    ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+
+def die_with_wrapper(process: subprocess.Popen) -> None:
+    """On Windows, put the port in a job that ends when this process does, however it ends."""
+    if not WINDOWS:
+        return
+    job = kernel32.CreateJobObjectW(None, None)  # never closed: Windows closes it as the wrapper ends
+    limits = JobLimits(flags=0x2000)  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not (job and kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+            and kernel32.AssignProcessToJobObject(job, int(process._handle))):
+        print(f"no job for PID {process.pid} (error {ctypes.get_last_error()}): it outlives a killed wrapper", flush=True)
+
+
+def remove(path: Path) -> None:
+    """Unlink a file of the runs directory. Windows refuses while another wrapper reads it."""
+    for _ in range(50):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.02)
+
+
 def alive(pid: int) -> bool:
+    if WINDOWS:
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+        state = kernel32.WaitForSingleObject(handle, 0) if handle else 0
+        if handle:
+            kernel32.CloseHandle(handle)
+        return state == STILL_RUNNING
     # A child that exited stays a zombie until it is waited for; that counts as gone.
     result = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
     state = result.stdout.strip()
@@ -78,6 +137,13 @@ def alive(pid: int) -> bool:
 
 
 def command_of(pid: int) -> str:
+    if WINDOWS:
+        handle = kernel32.OpenProcess(QUERY_LIMITED, False, pid)
+        path, size = ctypes.create_unicode_buffer(32768), wintypes.DWORD(32768)
+        found = handle and kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size))
+        if handle:
+            kernel32.CloseHandle(handle)
+        return path.value if found else ""
     return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
 
 
@@ -95,11 +161,11 @@ def runs() -> list[tuple[str, int, int]]:
 
 def kill_run(name: str, port: int) -> bool:
     """Kill a recorded run's port process, if it is still the port."""
-    (RUNS / f"{name}.pid").unlink(missing_ok=True)
+    remove(RUNS / f"{name}.pid")
     # The PID may have been reused since: only signal a skies-eternal process.
-    if not alive(port) or "skies-eternal" not in command_of(port):
+    if not alive(port) or GAME not in command_of(port):
         return False
-    os.kill(port, signal.SIGKILL)
+    os.kill(port, KILL)
     return True
 
 
@@ -114,7 +180,7 @@ def fresh(name: str) -> bool:
 def reap(quiet: bool = False) -> None:
     for name, port, wrapper in runs():
         if not alive(port) or (port == wrapper and not fresh(name)):
-            (RUNS / f"{name}.pid").unlink(missing_ok=True)
+            remove(RUNS / f"{name}.pid")
         elif not alive(wrapper) and kill_run(name, port) and not quiet:
             print(f"killed run {name} (PID {port}); its wrapper {wrapper} is gone", flush=True)
 
@@ -132,11 +198,25 @@ def holders() -> set[int]:
 def queue_lock():
     """One wrapper at a time joins the line, or counts the live runs and starts its own."""
     with open(RUNS / "queue.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        while WINDOWS:
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.05)
+        if not WINDOWS:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if WINDOWS:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def exists(pid: int) -> bool:
+    if WINDOWS:  # os.kill(pid, 0) is a Ctrl+C there
+        return alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -166,7 +246,7 @@ def waiting_line() -> list[tuple[Path, int, str]]:
         except (OSError, ValueError):
             continue
         if gone:
-            ticket.unlink(missing_ok=True)
+            remove(ticket)
         elif time.time() - looked < STALE:
             waiting.append((ticket, cap, name))
     return waiting
@@ -200,7 +280,7 @@ class Alone:
     def release(self) -> None:
         self.holding = False
         for path in self.files:
-            path.unlink(missing_ok=True)
+            remove(path)
 
     def may_start(self, ticket: Path) -> bool:
         """Take the slots when the run is at the front of the line; then whether the others
@@ -265,7 +345,7 @@ def main() -> int:
         parser.error(f"alone, --timeout is at most {ALONE_LIMIT:.0f}")
     binary = Path(args.build)
     if not binary.is_file():
-        binary = REPO / "build" / args.build / "skies-eternal"
+        binary = REPO / "build" / args.build / ("skies-eternal.exe" if WINDOWS else "skies-eternal")
     name = args.name or f"run-{os.getpid()}"
     log = args.log or RUNS / f"{name}.log"
 
@@ -289,6 +369,7 @@ def main() -> int:
         with open(log, "wb") as out:
             process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, cwd=folder, env=env,
                                        start_new_session=args.alone_command)
+        die_with_wrapper(process)
         if not args.alone_command:
             (RUNS / f"{name}.pid").write_text(f"{process.pid} {os.getpid()}\n")
         return process
@@ -311,7 +392,7 @@ def main() -> int:
             time.sleep(POLL)
             reap()
     finally:
-        ticket.unlink(missing_ok=True)
+        remove(ticket)
         if alone and process is None:
             alone.release()
     print(f"run {name}: PID {process.pid}, log {log}", flush=True)
@@ -319,6 +400,9 @@ def main() -> int:
     def stop() -> None:
         if not args.alone_command:
             kill_run(name, process.pid)
+        elif process.poll() is None and WINDOWS:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+            process.wait()
         elif process.poll() is None:
             # Its own run.py wrappers stop their ports on SIGTERM.
             os.killpg(process.pid, signal.SIGTERM)
@@ -332,7 +416,7 @@ def main() -> int:
         stop()
         sys.exit(128 + signum)
 
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGBREAK if WINDOWS else signal.SIGHUP):
         signal.signal(sig, finish)
     timed_out = False
     company = set()

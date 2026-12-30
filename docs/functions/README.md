@@ -2554,6 +2554,8 @@ lessons learned, the development notes and
 | `skies_map_objects_release` | Map objects (port) | free the edited records when the field file goes | [src/features/mapobjects/map_hook.c](../../src/features/mapobjects/map_hook.c) |
 | `fn_801A5FD8` | Menus and saves | draw a card slot button (Slot A / Slot B); with --save-files the page label; with --widescreen, pinned left | [src/game/menus/save_menu_display.c](../../src/game/menus/save_menu_display.c) |
 | `fn_801A6344` | Menus and saves | the save screen's "Load"/"Save" title box; with --widescreen, pinned left | [src/game/menus/save_menu_display.c](../../src/game/menus/save_menu_display.c) |
+| `skies_auto_save_poll` | Menus and saves | make an automatic save and state when one is due | [src/features/saves/auto_save.c](../../src/features/saves/auto_save.c) |
+| `skies_save_files_write_automatic` | Menus and saves | write an automatic save over the oldest of its three files | [src/features/saves/save_files.c](../../src/features/saves/save_files.c) |
 | `menu_sprites_draw_placed_glyph` | Save files (port) | draw one quad of a placed sprite list elsewhere: the save list's #08 to #98 | [src/game/menus/menu_sprites.c](../../src/game/menus/menu_sprites.c) |
 | `skies_card_menu_trace_state` | Save files (port) | SKIES_CARD_MENU_TRACE: log the card menu's state changes by handler | [src/features/saves/save_files.c](../../src/features/saves/save_files.c) |
 | `skies_widescreen_offside` | Widescreen (port) | move a menu box's art parked off a side out with the backdrop's pinned border, while the box says it is parked | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |

@@ -1,4 +1,4 @@
-R"(// The stones of --rocks (rock_shapes.hpp, docs/rocks.md).
+R"(// The stones of --rocks (rock_shapes.hpp, docs/rocks.md). Rock and ice are shaders of their own (make_module, fine_rocks.cpp).
 struct Group {
     view: mat3x4f,    // the group's space to view space, rows
     proj: vec4f,      // m00, m11, m02, m12 of the game's perspective
@@ -41,7 +41,7 @@ struct Out {
     var o: Out;
     // The corners this level adds slide out from the coarser one's surface.
     let level = floor(v.look.w);
-    let out_by = select(1.0, (v.look.w - level) * 2.0, round(v.start.w * 5.0) == level);
+    let out_by = select(1.0, (v.look.w - level) * 2.0, round(v.start.w * 6.0) == level);
     let place = mix(v.start.xyz * 1.25, v.at, out_by);
     let normal = mix(v.start_normal, v.normal, out_by);
     let p = vec4f(place, 1.0);
@@ -164,10 +164,7 @@ fn ice(i: Out) -> Lit {
     return o;
 }
 
-fn shade(i: Out) -> Lit {
-    if (g.depth.w > 0.5) {
-        return ice(i);
-    }
+fn rock(i: Out) -> Lit {
     // Three sizes of grain: blotches, lumps and grit. Each goes as it gets finer than a pixel, by the texture's levels.
     let blotch = textureSample(grain, grain_sampler, i.at / 90.0);
     let lump = textureSample(grain, grain_sampler, i.at.zxy / 26.0);

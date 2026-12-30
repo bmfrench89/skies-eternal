@@ -2,6 +2,23 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.1.0 (2026-12-30)
+
+Automatic saves, a mouse camera, and a fix for a crash when saving on a PS5.
+
+**Before you update:** save states made in 2.0.3 won't load in 2.1. If you're in the middle of something, load your state in 2.0.3 and save in the game itself first. Your real saves carry over as always.
+
+- **Automatic saves.** Every few minutes the game now saves by itself: a save state, and a real save that still works after an update. It keeps the last three of each. The states have their own column on the save state screen, and the saves have a page called Automatic under Continue. It only saves where you could save yourself, never in a battle or a scene, and it never touches your own saves. It's on from the start; the switch is Automatic saves, under Gameplay in the launcher.
+- **Mouse camera.** On foot, move the mouse to look around Vyse. Menus, conversations and battles give you the pointer back, and a controller works as before. Turn on Mouse camera under Gameplay, where you can also flip up and down and set the sensitivity. It's off by default, it doesn't work on the ship yet, and it isn't on Android.
+- **PS5: a fix for the crash when saving.** The Windows version crashed as the save menu opened when it was played on a PS5 through Playden. We found the cause and fixed it, and the fix works under Wine, which Playden is built on. We don't have a PS5 to try it on, though. If you play that way, please tell us how it goes. **Thank you to [sabin1981](https://github.com/sabin1981)**, whose log led us to it.
+- **Weather is faster on handhelds.** Most of the gain is near tornadoes, in storms and among Better rocks.
+- **Bloom shows while you fly.** On the world map it did its work and then the scene was drawn over it, so you never saw the glow. It also costs handhelds less now.
+- **Save states: a shorter pause.** The game used to stop for a moment while it took one, up to a tenth of a second on an Odin 2. Now it takes less than half as long.
+- **Saves have the right date after you load an old save state.** They used to get the state's date, so Continue could open on the wrong page.
+- **Texture packs: more of Shoopkid's pack shows up.** About 3,000 more of the game's textures now find their picture in [Skies of Arcadia Legends HD](https://skiesofarcadiahd.xyz/), mostly smoke, water, fire and plants.
+- **Windows: a crash leaves a report you can send.** Look for skies-eternal-crash.txt next to the log. It has no user name or folder names in it, so it's safe to post.
+- **Live battles are gone from the launcher.** The prototype isn't something we're working on now, and it looked more finished than it is.
+
 ## 2.0.3 (2026-12-29)
 
 A small update that makes Weather and Real clouds much faster, with a few small fixes.

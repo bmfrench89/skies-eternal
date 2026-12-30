@@ -18,6 +18,7 @@
 
 extern "C" {
 #include "../../host/platform.h"
+#include "../controls/mouse.h"
 }
 
 namespace {
@@ -166,6 +167,7 @@ void hold_game(const HoldPage &page) {
     uint32_t bindings = 0;
     const bool keyboard_pad = page.keyboard && PADGetKeyButtonBindings(0, &bindings) != nullptr;
 
+    skies_mouse_hold(0); /* the page wants the pointer */
     skies_state_settle_renderer();
     skies_barrier_lift();
     skies_frame_rate_restart(); /* aurora keeps no stream of these frames */

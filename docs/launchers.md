@@ -62,7 +62,7 @@ game's folder.
   uninstall it with the game; writing anywhere else is against RecompLauncher's rules.
   When it is set it becomes the port's own folder (launcher.ini, `scripts/` with the mods,
   the memory card's `USA/Card A`, aurora's controller map, `dcmusic`), and on Windows the
-  log and crash dump go there too. aurora's shader caches go in its `cache/` folder, which
+  log, crash report and crash dump go there too. aurora's shader caches go in its `cache/` folder, which
   the launchers' backups leave out. Without the variable nothing changes.
 - **`RECOMPLAUNCHER_MODE=bigpicture`** (RecompLauncher's controller view) starts full
   screen unless the command line chose `--windowed`.

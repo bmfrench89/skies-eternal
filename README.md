@@ -109,7 +109,7 @@ title logo, and widescreen on handhelds.
 - **Relief** (Subtle to Polished): panels, rivets and grooves painted into textures catch
   the light.
 - **Texture packs** in Dolphin's naming scheme, PNG or DDS, so Dolphin packs load as they
-  are.
+  are, [Shoopkid's HD pack](https://skiesofarcadiahd.xyz/) among them.
 - **PlayStation look** (Wobbly or Steady): the game as a 1999 PlayStation game, with 240
   lines, dithered colour and, if you like, the console's jittering polygons.
 - **GameCube softening:** the slight vertical blur the console gave its picture on the way to
@@ -139,6 +139,9 @@ title logo, and widescreen on handhelds.
 ### Quality of life
 
 - **Save anywhere** with L + R + Z, wherever the field menu could open.
+- **Automatic saves:** every few minutes the game saves by itself, in places of its own: the last
+  three save states, and three real saves on a page of their own under Continue. Your own saves
+  are never touched. On from the start.
 - **Load where you saved:** back on the exact spot, facing and camera, not at the scene's
   save point.
 - **Save files instead of card slots:** 98 saves in pages of seven, and saves brought over
@@ -167,6 +170,8 @@ title logo, and widescreen on handhelds.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
   screen, so every hit and roll comes out the same.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
+- **Mouse camera** on foot: move the mouse to look around Vyse, with a choice of sensitivity. Off by
+  default, and not on Android.
 - **Photo mode** with L + R + Y (P on the keyboard): the game holds still while you fly a
   free camera round the moment, zoom and roll it, hide the HUD, and save the picture. On
   the world map you can pick the time of day too. F12 takes a screenshot any time.
@@ -226,7 +231,6 @@ releases.
 
 | Feature | What it does | Where it stands |
 | --- | --- | --- |
-| Live battles | Battles in real time: move the leader, strike in light, light, heavy chains, guard and counter, and open the command ring while battle time slows to a crawl. | Plays whole fights using the classic battle's own code for every action. **No balance work has been done yet**, so expect some fights and enemies to be far too easy or too hard. The HUD is first pass. |
 | New Game+ (beta) | A third line on the title starts the story over with your levels, gear, items and gold, against enemies as strong as your party. | Needs a save from Soltis, at the story's end. The crew and the ship start over, and ship battles are as they were. Tell us on Discord how the fights feel. |
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |

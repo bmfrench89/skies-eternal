@@ -36,6 +36,7 @@
 #define MAX_USES 32
 #define HEAVY 45      /* percent of a member's full HP from which one action of an enemy is a heavy hit */
 #define BEATS 2         /* times the same gap must come again before a command counts as regular */
+#define TOLD 2          /* times a heavy hit must have been announced, and never not, to be expected only then */
 #define MAX_WARNINGS 32
 #define KEYS 0x140 /* spell and S-move ids, and item ids to 0x13F */
 
@@ -69,6 +70,7 @@ static struct { int amount, best, round, known, total; } dealt[BATTLE_PARTY_SLOT
 static struct {
     int character, kind, id, is_heavy, heavy[BATTLE_PARTY_SLOTS];
     int last, gap, again, percent;
+    int told, bare, tell; /* how often it hit several heavily right after a tell, and without one */
     int struck, several; /* the members it has hit in the turn being played, a bit each; whether it ever hit two in one */
 } uses[MAX_USES];
 /* What an earlier try taught (the route's `heavy` lines): in event battle `event`, that kind hits for
@@ -81,10 +83,20 @@ static struct { int event, character, percent, first, again; } storms[MAX_WARNIN
 static int event_now = -1;
 static int attack_then[BATTLE_SLOTS]; /* each slot's attack in percent of its plain one, at the last look */
 static int storm_count;
+/* What each enemy did last, 0 `round` before its first turn, and whether that struck anybody. */
+static struct { int kind, id, round, struck; } before[BATTLE_SLOTS];
+/* The harmless commands that a heavy hit over several has come right after, by the same enemy: how often it did,
+ * how often something else came, and the most such a hit took, in percent of a member's full HP. */
+static struct { int kind, id, hits, misses, percent; } tells[MAX_WARNINGS];
+static int tell_count, tell_now = -1, tell_kept; /* the one before the turn being played, -1 none; the turn has kept its word */
+static int standing_then; /* the members up as the turn being played began */
+static struct { int event, id, percent; } taught[MAX_WARNINGS]; /* and the moves that announce one (`tell`) */
+static int taught_count;
 static int callers[MAX_WARNINGS], caller_count; /* and the event battles whose boss calls for help (`calls`) */
 /* What each member lost to all the enemies' actions of one round, on guard counted twice and a bit: this round
  * and the worst of the battle. */
 static int lost_now[BATTLE_PARTY_SLOTS], lost_most[BATTLE_PARTY_SLOTS], lost_round;
+static int lost_then[BATTLE_PARTY_SLOTS]; /* the worst as the turn being played began */
 static int enemies_down, enemies_back; /* the enemies that fell in this battle, and those that came after one had */
 static int use_count, use_now = -1; /* the one whose turn is being played */
 static int turn_slot = -1, turn_kind, turn_id, turn_enemies; /* the turn being played, and their HP before it */
@@ -157,6 +169,15 @@ int skies_battle_watch_mean(int slot, int kind, int id) {
 
 static void settle_turn(void) {
     int row = dealt_row(turn_kind);
+    if (turn_slot >= BATTLE_PARTY_SLOTS && turn_slot < BATTLE_SLOTS && use_now >= 0) {
+        if (tell_now >= 0 && !tell_kept && !(standing_then == 1 && uses[use_now].struck != 0)) { /* one alone can't show it */
+            tells[tell_now].misses++;
+        }
+        before[turn_slot].kind = turn_kind;
+        before[turn_slot].id = turn_id;
+        before[turn_slot].round = battle_round_number();
+        before[turn_slot].struck = uses[use_now].struck != 0;
+    }
     if (turn_slot >= 0 && turn_slot < BATTLE_PARTY_SLOTS && row >= 0 && (row == 0 || (turn_id >= 0 && turn_id < 0x40))) {
         int lost = turn_enemies - skies_battle_watch_enemies_hp(), at = row == 0 ? 0 : turn_id;
         dealt[turn_slot][row][at].amount = lost > 0 ? lost : 0;
@@ -275,6 +296,16 @@ int skies_battle_watch_warn_storm(int event, int character, int percent, int fir
     return 1;
 }
 
+int skies_battle_watch_warn_tell(int event, int id, int percent) {
+    if (taught_count == MAX_WARNINGS || percent < 1 || percent > 100) {
+        return 0;
+    }
+    taught[taught_count].event = event;
+    taught[taught_count].id = id;
+    taught[taught_count++].percent = percent;
+    return 1;
+}
+
 int skies_battle_watch_warn_calls(int event) {
     if (caller_count == MAX_WARNINGS) {
         return 0;
@@ -289,6 +320,15 @@ static void recall(int event) {
     event_now = event;
     for (i = 0; i < caller_count; i++) {
         enemies_back += callers[i] == event;
+    }
+    for (i = 0; i < taught_count && tell_count < MAX_WARNINGS; i++) {
+        if (taught[i].event == event) {
+            tells[tell_count].kind = BATTLE_COMMAND_ENEMY_ACTION;
+            tells[tell_count].id = taught[i].id;
+            tells[tell_count].hits = TOLD;
+            tells[tell_count].misses = 0;
+            tells[tell_count++].percent = taught[i].percent;
+        }
     }
     for (i = 0; i < warning_count; i++) {
         if (warnings[i].event == event && use_count < MAX_USES) {
@@ -309,6 +349,49 @@ static void recall(int event) {
             uses[use_count].is_heavy = uses[use_count].several = 1;
             uses[use_count++].percent = storms[i].percent;
         }
+    }
+}
+
+/* The tell an enemy's last action was, if it was one; -1 for none. */
+static int tell_of(int slot) {
+    int i;
+    for (i = 0; i < tell_count && before[slot].round > 0 && !before[slot].struck; i++) {
+        if (tells[i].kind == before[slot].kind && tells[i].id == before[slot].id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The turn being played is a heavy hit over several. What the same enemy did just before announced it, when that was
+ * a move of its own that struck nobody: in event battle 17 Engage came before all 18 Death Waltzes, 2,000 to 2,900
+ * HP from each of the four. What it takes then doesn't count for a usual round's losses. A hit that also comes
+ * unannounced (Ramirez's, after a boost or not) has no tell. */
+static void note_told(int percent) {
+    if (!tell_kept) {
+        tell_kept = 1;
+        if (tell_now < 0 && uses[use_now].bare == 0 && before[turn_slot].round > 0 && !before[turn_slot].struck &&
+            before[turn_slot].kind == BATTLE_COMMAND_ENEMY_ACTION && tell_count < MAX_WARNINGS) {
+            memset(&tells[tell_count], 0, sizeof(tells[tell_count]));
+            tells[tell_count].kind = before[turn_slot].kind;
+            tells[tell_count].id = before[turn_slot].id;
+            tell_now = tell_count++;
+            memcpy(lost_most, lost_then, sizeof(lost_most));
+        }
+        if (tell_now >= 0) {
+            tells[tell_now].hits++;
+            uses[use_now].told++;
+            uses[use_now].tell = tell_now;
+            skies_events_note("told %d %d %d %d", uses[use_now].character, uses[use_now].id, tells[tell_now].id, tells[tell_now].hits);
+        } else {
+            uses[use_now].bare++;
+            if (uses[use_now].told > 0) {
+                tells[uses[use_now].tell].misses = tells[uses[use_now].tell].hits;
+            }
+        }
+    }
+    if (tell_now >= 0 && percent > tells[tell_now].percent) {
+        tells[tell_now].percent = percent > 100 ? 100 : percent;
     }
 }
 
@@ -334,7 +417,7 @@ static void note_hit(int slot, int lost) {
     battle_slot_hp(slot, &maximum);
     lost = battle_command_kind(slot) == BATTLE_COMMAND_GUARD ? lost * 21 / 10 : lost;
     lost = turn_slot >= BATTLE_PARTY_SLOTS ? lost * 100 / blow_percent(turn_slot) : lost;
-    if (use_now >= 0 && lost > 0) {
+    if (use_now >= 0 && lost > 0 && tell_now < 0) {
         if (lost_round != battle_round_number()) {
             lost_round = battle_round_number();
             memset(lost_now, 0, sizeof(lost_now));
@@ -355,6 +438,9 @@ static void note_hit(int slot, int lost) {
         }
         uses[use_now].several |= (uses[use_now].struck & ~(1 << slot)) != 0 && lost > 0;
         uses[use_now].struck |= lost > 0 ? 1 << slot : 0;
+        if (lost * 100 >= maximum * HEAVY && (tell_now >= 0 || (uses[use_now].struck & (uses[use_now].struck - 1)) != 0)) {
+            note_told(lost * 100 / maximum);
+        }
     }
 }
 
@@ -377,6 +463,44 @@ static void note_use(int slot, int kind, int id) {
     }
     uses[i].struck = 0;
     use_now = i;
+    tell_now = tell_of(slot);
+    tell_kept = 0;
+    memcpy(lost_then, lost_most, sizeof(lost_then));
+    standing_then = 0;
+    for (i = 0; i < BATTLE_PARTY_SLOTS; i++) {
+        standing_then += battle_slot_present(i) && battle_slot_hp(i, NULL) > 0;
+    }
+}
+
+/* What the heavy hits announced for this round would take from a member between them, 0 for none. */
+int skies_battle_watch_announced(int member) {
+    int i, slot, total = 0, maximum = 0;
+    battle_slot_hp(member, &maximum);
+    for (slot = BATTLE_PARTY_SLOTS; slot < BATTLE_SLOTS; slot++) {
+        int tell = battle_slot_present(slot) && battle_slot_hp(slot, NULL) > 0 ? tell_of(slot) : -1, amount = 0;
+        if (tell < 0 || tells[tell].hits < TOLD || tells[tell].misses > 0) {
+            continue;
+        }
+        for (i = 0; i < use_count; i++) {
+            if (uses[i].told > 0 && uses[i].character == battle_slot_character(slot) && uses[i].heavy[member] > amount) {
+                amount = uses[i].heavy[member];
+            }
+        }
+        amount = amount > 0 ? amount : maximum * tells[tell].percent / 100;
+        total += amount * blow_percent(slot) / 100;
+    }
+    return total;
+}
+
+/* Whether the enemies of this battle have a heavy hit that they announce. */
+int skies_battle_watch_tells(void) {
+    int i;
+    for (i = 0; i < tell_count; i++) {
+        if (tells[i].hits >= TOLD && tells[i].misses == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* The heavy hit a member has to expect in a round, 0 for none: one the route foretold, or a command
@@ -387,6 +511,9 @@ static void note_use(int slot, int kind, int id) {
 int skies_battle_watch_heavy_in(int round, int member) {
     int i, k, slot, most = 0, maximum = 0;
     battle_slot_hp(member, &maximum);
+    if (round == battle_round_number()) {
+        most = skies_battle_watch_announced(member);
+    }
     for (i = 0; i < use_count; i++) {
         int since = round - uses[i].last, amount = maximum * uses[i].percent / 100;
         for (slot = BATTLE_PARTY_SLOTS; slot < BATTLE_SLOTS; slot++) {
@@ -435,7 +562,8 @@ int skies_battle_watch_looming(int member, int round) {
     for (i = 0; i < use_count && member >= 0 && member < BATTLE_PARTY_SLOTS; i++) {
         int foretold = uses[i].last == 0 ? fewest * uses[i].percent / 100 : 0;
         int amount = uses[i].heavy[member] > foretold ? uses[i].heavy[member] : foretold;
-        if (!uses[i].is_heavy || !uses[i].several || quiet(uses[i].character, round) || (uses[i].gap >= 2 && uses[i].again >= BEATS)) {
+        if (!uses[i].is_heavy || !uses[i].several || quiet(uses[i].character, round) || (uses[i].gap >= 2 && uses[i].again >= BEATS) ||
+            (uses[i].told >= TOLD && uses[i].bare == 0)) { /* it never comes without its announcement */
             continue;
         }
         for (slot = BATTLE_PARTY_SLOTS; slot < BATTLE_SLOTS; slot++) {
@@ -506,6 +634,9 @@ static void begin(void) {
     use_count = 0;
     use_now = -1;
     turn_slot = -1;
+    tell_count = 0;
+    tell_now = -1;
+    memset(before, 0, sizeof(before));
     recall(event);
     skies_events_note("fight %d %d %d start %d", event, formation, stage, battle_start_mode());
 }

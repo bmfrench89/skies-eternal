@@ -61,6 +61,7 @@ flags; with every option at its first value, the game plays as the console did.
 | Gameplay (red) | Save anywhere | `--save-anywhere` |
 | | Load where you saved | `--load-where-saved` |
 | | Save files (starts on) | `--save-files` |
+| | Automatic saves (starts on) | `--auto-save` |
 | | Bring saves from Dolphin | `--import-card <file>` |
 | | Random battles: On, Off at the start | `--no-encounters` |
 | | Battles: As written, Unsinkable, Breezy | `--invincible`, `--easy-battles` |
@@ -76,6 +77,8 @@ flags; with every option at its first value, the game plays as the console did.
 | | Skip spells with Start | `--skip-spells` |
 | | A button for every battle command | `--battle-buttons` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
+| | Mouse camera: Off, On, Inverted up and down (not on Android) | `--mouse-camera[=inverted]` |
+| | Mouse sensitivity: 25% to 300% (not on Android) | `--mouse-sensitivity <percent>` |
 | | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |
 | | Photo mode: On, Off (on by default) | `--no-photo-mode` |
 | | Save states: On, Off (on by default) | `--no-save-states` |
@@ -83,8 +86,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | GameCube music for the opening (with the Dreamcast soundtrack; off from the start) | `--gamecube-intro-music` |
 | | Voices: English, Japanese (needs the Japanese disc) | `--voices ja` |
 | | Mute | `--mute` |
-| Prototypes (purple) | Live battles | `--live-battles` |
-| | New Game+ (tagged beta) | `--new-game-plus` |
+| Prototypes (purple) | New Game+ (tagged beta) | `--new-game-plus` |
 | | Day and night: Off, 12, 24, 48-minute day | `--day-night[=<minutes>]` |
 | | Real clouds | `--real-clouds` |
 | | Weather: Off, Passing storms, Always rain, Always storm, Always snow | `--weather`, `--weather=rain`, `--weather=storm`, `--weather=snow` |

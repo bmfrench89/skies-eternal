@@ -8,6 +8,7 @@
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_mutex.h>
 #include <SDL3/SDL_thread.h>
+#include <SDL3/SDL_video.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,18 +108,31 @@ static void console_flush_at_exit(void) {
     skies_console_flush();
 }
 
-/* A crash would lose the lines still queued, often the ones that explain it, so a fatal
- * signal writes them out before the default action runs. */
-static void console_crash(int sig) {
+/* A crash would lose the lines still queued, often the ones that explain it: writes them
+ * out as they are, without the lock another thread may hold. */
+void skies_console_crashed(void) {
+    if (console_thread == NULL) {
+        return;
+    }
     for (size_t at = 0; at < console_used;) {
         const char *line = console_queue + at + 1;
         size_t length = strlen(line);
-        write(console_queue[at] == '2' ? 2 : 1, line, (unsigned)length);
+        int out = fileno(console_queue[at] == '2' ? stderr : stdout);
+        if (out >= 0) { /* a Windows program may have only one of them */
+            write(out, line, (unsigned)length);
+        }
         at += length + 2;
     }
+}
+
+#ifndef _WIN32
+/* A fatal signal writes them before the default action runs. */
+static void console_crash(int sig) {
+    skies_console_crashed();
     signal(sig, SIG_DFL);
     raise(sig);
 }
+#endif
 
 static int console_start(void) {
     if (SDL_ShouldInit(&console_init)) {
@@ -134,6 +148,7 @@ static int console_start(void) {
             }
         }
         if (console_thread != NULL) {
+#ifndef _WIN32
             static const int fatal_signals[] = {SIGSEGV, SIGABRT, SIGILL, SIGFPE
 #ifdef SIGBUS
                                                 ,
@@ -146,6 +161,11 @@ static int console_start(void) {
                 }
                 signal(fatal_signals[i], console_crash);
             }
+#endif
+            /* On Windows the crash reports (crash_report.c) write them. A handler for SIGSEGV
+             * there would take the crash from them: the C library then ends the process and
+             * the exception is never "unhandled". A character device such as NUL counts as a
+             * terminal, so this isn't only for a console. */
             atexit(console_flush_at_exit);
         }
         SDL_SetInitialized(&console_init, console_thread != NULL);
@@ -298,17 +318,23 @@ int skies_background_mode(void) { return background; }
 
 void skies_background_enable(void) {
     background = 1;
-    /* SDL then leaves the app in the background instead of activating it. */
+    /* SDL then leaves the app in the background instead of activating it, and shows the window
+     * without giving it the keyboard. */
     SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+    SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
 }
 
 void skies_background_apply(void) {
+    /* The window never takes the keyboard, not by a click on it either: a P typed in another app as a
+     * scripted run started reached photo mode, which held the game still. */
+    SDL_SetWindowFocusable(aurora_get_window(), false);
 #ifdef __APPLE__
-    /* [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]: no Dock
-     * icon or menu bar, while the window still shows and renders. */
+    /* [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]: no Dock icon or menu
+     * bar, and macOS never brings it to the front, while the window still shows and renders. (An
+     * accessory app, policy 1, was made the front one at times.) */
     void *app = ((void *(*)(void *, void *))objc_msgSend)(objc_getClass("NSApplication"),
                                                           sel_registerName("sharedApplication"));
-    ((signed char (*)(void *, void *, long))objc_msgSend)(app, sel_registerName("setActivationPolicy:"), 1);
+    ((signed char (*)(void *, void *, long))objc_msgSend)(app, sel_registerName("setActivationPolicy:"), 2);
 #endif
 }
 

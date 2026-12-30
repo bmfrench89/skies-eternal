@@ -88,8 +88,8 @@ foot, world units per scene unit), `erode`, `keep_sky`, `tint_r`/`tint_g`/`tint_
 march's samples with their neighbours), `share` (how many pictures take turns at the samples: 1, 2 or 4), `grain` (how much the marched
 samples have to agree before the others move with them; -1: never),
 `soft` and `opacity` (see Areas), and `fog_fill` (0 leaves fogged scenery in the
-game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) and
-`walls` (1 stands banks of cloud in place of the game's cloud walls). The debug variables are listed at the top of
+game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) `cards` (0: a handheld's one march with
+the tornadoes' code) and `walls` (1 stands banks of cloud in place of the game's cloud walls). The debug variables are listed at the top of
 the source.
 
 ## The cloud walls (`walls=1`, off as yet)
@@ -223,8 +223,23 @@ cross-hatch. Three things came of it:
   Its parts are written out, call by call, and it has none of the tornadoes' code: code that never runs can change what an Odin draws. In time a
   storm takes 20.8 ms for 2.0.1's 27.0 on an Odin 2 and 7.1 for 8.9 on an Odin 3, Pirate Isle in rain 19.1 for 24.7 and 7.1 for 8.9, an open sky 16.9 for 23.6 and
   7.4 for 8.9, with the same look (0.35 of 255 on average, 27 at most; 2026-12-29, 8dfcd57b). As played both show as many pictures as before, with a cooler chip.
-- **When a tornado can be in the picture** (`tornado_in_view`) a handheld marches as 2.0.1 did, from a copy of that march
-  (`real_clouds_tornado.hpp`, 2026-12-29). None of the quicker ones drew the tornadoes' clouds right on both Odins, though the test scene had every pixel right:
+- **When a tornado can be in the picture** (`tornado_in_view`) a handheld draws the tornadoes first (2026-12-30). A small march finds them along each sample's ray, hazed, with how much
+  passes them and how far they are (`CardShader`, `real_clouds_tornado.hpp`). Then the ordinary handheld's march lays them among its clouds: when a ray comes to where they are, the clouds so far are put by, the
+  tornado covers what follows, and each part is hazed by its own distance as before. That march is `MarchShader` with the lines that begin with `//@card` (`carded_march`); in the other marches they are comments,
+  so a computer's text is what it was. One march with all the tornadoes' code (`SKIES_REAL_CLOUDS=cards=0`) took an Odin 2 twice what the ordinary one takes at the same place, 7.24 ms for 3.48, wherever a tornado was
+  in view. The march in ms (bb1a9e53, 100 lines, every look on):
+
+  | | (1400, 1365) | (1510, 1520) | flown | tornado near | to the left | far | low |
+  |---|---|---|---|---|---|---|---|
+  | Odin 2, one march | 7.49 | 7.98 | 7.53 | 7.60 | 6.43 | 8.26 | 5.30 |
+  | tornadoes first | 4.40 | 4.61 | 4.36 | 4.74 | 4.10 | 4.68 | 3.23 |
+  | Odin 3, one march | 1.32 | 1.42 | 1.35 | 1.44 | 1.13 | 1.55 | 1.11 |
+  | tornadoes first | 1.11 | 1.18 | 1.09 | 1.20 | 0.93 | 1.12 | 0.86 |
+
+  By the clock a tick of two pictures went from 38.2 to 32.0 ms flown and from 41.3 to 35.1 standing on the Odin 2, and on the Odin 3 from 15.1 to 14.7 standing, with nothing to see flown (14.3). The pictures are 0.06 to 0.22 of 255 from the one march's on
+  average on both chips; the largest differences (51) are single patches of cloud in gaps between rocks. All the tornadoes along a ray are one card at their mean distance, as they were for the haze before, and one that
+  scenery cuts through is before it or behind it as a whole.
+- **The one march it had until then** is 2.0.1's, from a copy (`real_clouds_tornado.hpp`, 2026-12-29), and is still there for `cards=0`. None of the quicker ones drew the tornadoes' clouds right on both Odins, though the test scene had every pixel right:
 
   | March | Odin 2 | Odin 3 |
   |---|---|---|
@@ -235,6 +250,71 @@ cross-hatch. Three things came of it:
   compilers are the suspects. So look at the pictures on an Odin 2 and an Odin 3, with a tornado too, whenever a handheld's marches change, and make
   a change of the look in the copy as well. The copy is built after the others: on a first start the clouds are
   there after 4.8 s for 2.0.1's 7.7 on an Odin 2 and after 3.0 for 4.6 on an Odin 3, a tornado's 5.0 and 3.1 s later.
+  **That copy has two parts twice, for two kinds of chip** (`tornado_march`, 2026-12-30): `march_layer` called from six places and `march_span` from two, or both from loops. The march in ms, a storm with every look on, tornadoes 2,100
+  to 3,500 off:
+
+  | March | Odin 3: (1510, 1520) | (1400, 1365) | flown | Odin 2: (1510, 1520) | (1400, 1365) | flown |
+  |---|---|---|---|---|---|---|
+  | as it was (8352412d) | 3.47 | 2.99 | 3.21 | 12.91 | 11.14 | 11.90 |
+  | and the storm once a funnel, no angles in its noise (a819634a) | 3.37 | 2.91 | 3.12 | 12.65 | 10.91 | 11.69 |
+  | and both in loops | 2.13 | 1.96 | 2.04 | 19.21 | 16.48 | 18.34 |
+  | only `march_span` in a loop | 7.26 | 6.00 | 6.78 | 17.14 | 14.61 | 15.96 |
+  | only the layers in a loop | 2.55 | 2.34 | 2.43 | 14.42 | 12.34 | 13.40 |
+
+  So an Adreno 8xx has the loops and every other chip the calls written out (`quick_at_loops`). A Steam Deck takes 1.62, 1.38 and 1.62 ms written out and 1.69, 1.51 and 1.73 in loops, with the same pixels (db9e8fd9). The test scene draws every pixel the same with either. On an Odin 3 the written out one lays faint
+  soft patches before far land in the fog (tick 2674, 14 of 255 at most), which neither an Odin 2 nor the loops do. A funnel's own steps are not the cost: leaving out the clouds before a funnel saves 2.8 to 3.4 ms on an
+  Odin 2, and longer steps in far funnels only 0.2.
+  The cloud walls' code, which a handheld never runs in this march, is left out by a constant in the written out part alone (a32a684a): 0.1 to 0.35 ms less by the
+  tornadoes on an Odin 2, nothing among the rocks, and built in 4.0 s for 5.4. The loops with the constant took 0.2 to 0.3 ms more on an Odin 3.
+  **Two marches for one picture are slower than the dear one for all of it** (7895fdcf, tried and not kept): this march for the samples whose rays can meet a
+  tornado and `march_lean`'s text for the rest, each sample leaving the other's dispatch at once. The picture was right on both chips, and the march in ms, the
+  one way and the two:
+
+  | | (1510, 1520) | (1400, 1365) | flown | tornadoes near | to the left | far | low |
+  |---|---|---|---|---|---|---|---|
+  | Odin 2, one march | 12.56 | 10.84 | 11.59 | 12.36 | 9.92 | 13.16 | 8.77 |
+  | two | 15.19 | 12.80 | 13.97 | 14.68 | 12.77 | 16.41 | 9.95 |
+  | Odin 3, one march | 2.14 | 1.98 | 2.06 | 2.26 | 1.77 | 2.37 | 1.93 |
+  | two | 3.00 | 2.57 | 2.72 | 2.79 | 2.55 | 2.93 | 2.36 |
+
+  Those clouds are the overhead layer's; the deck's there cost nothing to measure. On an Odin 2, at the two places and flown, against 28487ead (2026-12-30, tried and not kept):
+
+  | Clouds before a funnel | (1510, 1520) | (1400, 1365) | flown |
+  |---|---|---|---|
+  | as they are | 12.69 | 11.00 | 11.72 |
+  | in 0.6 of the steps | 12.03 | 10.34 | 11.03 |
+  | without the deck | 12.75 | 10.96 | 11.80 |
+  | without the overhead layer | 9.45 | 8.33 | 8.81 |
+
+  0.6 of the steps moves up to 0.3% of the pixels by more than 8 of 255 (50 at most), in soft patches where a funnel meets the storm, for 3% of the picture's time; whether they shimmer in motion was not looked at.
+- **It looks at smaller copies of the noise** (`noise_lod`, `rough_lod`, 2026-12-29). Most of what a handheld's march cost was fetching the noise (128 texels
+  each way, four bytes each) from memory: every look-up done a second time at a place far off, so that the chip had to fetch that too, added 79 to 110% to the march on an Odin 3 and 52 to 75% on an
+  Odin 2, where the look done twice at one place had added 33% (`trials.py rest` and `twice`, 84b3be9e). With 140 lines two samples are 0.006 of the distance
+  apart, more than a texel of the finest noise from 1,500 units on, so no two shared one. The noise has its halved sizes now (`HalveShader`), and a look takes the one whose
+  texels are as far apart as the samples there. The noise that says where clouds are and their rough shape has no cell under eight texels, and is taken one size smaller
+  still, near by too. And a tower's edge is found with two halvings, not four. In ms with weather, the march alone:
+
+  | March (19e56f94) | Odin 3: storm | Pirate Isle | Odin 2: storm | Pirate Isle | open sky |
+  |---|---|---|---|---|---|
+  | as it was | 4.24 | 4.59 | 11.17 | 12.31 | 12.60 |
+  | sizes by distance | 2.91 | 3.05 | 9.19 | 10.23 | 10.30 |
+  | and the rough shapes a size smaller | 1.53 | 2.17 | 6.03 | 8.52 | 8.08 |
+  | and two halvings: as it is | 1.41 | 1.83 | 5.71 | 7.73 | 7.03 |
+
+  On a Steam Deck (1280x800, every look on, 2.0.3 against 4c2143e4) the march went from 2.67 ms to 1.12 in the storm, 2.37 to 1.11 at Pirate Isle, 2.72 to 1.06 by the wall, 2.94 to 1.23 under the
+  open sky and 3.50 to 2.37 at the tornadoes, and all of a picture from 5.6 to 3.6, 6.0 to 4.4, 6.8 to 5.3, 6.4 to 4.8 and 6.7 to 5.4.
+
+  Pictures differ from the old march's by 0.5 to 1.2 of 255 on average (34 at most), the same on both chips, keep 94 to 100% of the fine detail in the sky, and flicker no more in
+  flight. Everything four times as small from nearer by was quicker still (1.31), but took the thin wisps and the ragged undersides. The march a handheld has for a picture that can
+  have a tornado in it takes the sizes in its funnels and its rain too (da7c9c71). That smoothed the dark knots and bright shreds of the near funnels away, so their look-ups
+  are a size finer than the rest (9b4a0dcb): at six views of them the march takes 2.9 to 3.9 ms on an Odin 3, where main's took 6.0 to 7.7, and 11.0 to 15.5 for 16.7 to 21.9 on an Odin 2,
+  and their pictures are 1.0 to 1.4 of 255 from main's on average (40 at most).
+
+  **A computer's march has the noise whole.** Its samples lie closer together than the texels almost everywhere, so with the sizes it took only 3 to 9% less (Mac, 1920x1080, ms whole and with sizes:
+  storm 10.76 and 9.84, a pale wall from 300 units 5.32 and 5.14 and from 1,100 8.12 and 7.62, tornadoes 9.66 and 9.11, the Dark Rift 5.18 and 4.96). And the same picture marched 1,500 times on the
+  Mac's chip had 5,500 to 11,000 samples that differ from what most marches agree on, mostly in blocks of 4 by 4, where 12626cb0 had 80 to 112 and 4c2143e4 and 59cf370d none
+  (`jobs/again.json`, 1669143d). Leaving the sizes out of `march_walls` alone, or of `rain_shafts` alone, ended it, so it looks like Metal's compiler and not the arithmetic: any change to a
+  march wants those counts on that chip in its final text.
 - **The smoothing** (`smooth`). Each sample becomes the mean of the nine round it that lie as far. The jitter spreads any nine
   neighbours evenly along a step, so the mean is as good as nine times the steps, and the cross-hatch goes.
   It holds only while everything a sample is shaded with belongs to the sample's own place: the storm layer's ray goes back to where it
@@ -246,6 +326,10 @@ cross-hatch. Three things came of it:
   taken back). What saves as much without them: a step too thin to show is shown with the next one, so nothing is lit for it, and where
   an eighth of the ray is left the light of the step before does (from a quarter on, a soft shadow in a bright bank had a hard edge:
   Mac, 2026-12-29, 5fd00595).
+  In a storm at few lines (180, as the governor leaves on a slow PC) a faint ripple of dots stood in a cloud bank 200 to 430 units from the camera
+  (world map flight, tick 2694, Mac; at the dots' size the picture varied by 0.45 of 255, and by 0.14 since), with every line marched too (`share=1`). It was the march's jitter: a ray in a bank was left unsmoothed (`fine`) however near
+  the bank was, and so near a sample covers little of the cloud, so its neighbours only show the grain. Trials found it: with the jitter off or everything smoothed it was gone, and what the picture
+  before hands on had no part in it. A bank is smoothed now where two samples lie less than about 2.2 units apart on it (`apart`), and from 3.2 on it keeps its fine edges (8cfb57d3).
 - **With weather** (2026-12-29) the desktop's march takes 34 to 43% less time than in 2.0.1. In the game on an M5 Pro, 1920x1080, the marches of
   2.0.1 and of 50c2c621 taking turns in one run: a drifting storm 49.5 ms and now 32.5, Pirate Isle in rain 28.2 and 17.9, the wall by Sailors' Island 34.9
   and 22.8, an open sky 28.4 and 16.8. What did it, the most first:
@@ -283,6 +367,50 @@ cross-hatch. Three things came of it:
   154, with 14 of 650 pictures late; with 240 it takes 15 ms, keeps 171 and has 3 late. Only the smallest wisps are weaker. When pictures come late it gives up lines, a seventh at a time, down to
   three sevenths (`skies_real_clouds_ease`, 2026-12-27); before, only the clouds with weather did.
 
+**What the clouds cost besides the march** (2026-12-29). Lettering the passes showed that laying them over the scene (`EFB B`) took an Odin 2
+5.2 ms in a storm, where the whole scene took 1.3.
+
+- The clouds, the god rays, the beams, the rain and the stars each read the scene's depth and normals, and each had its own copy made, with a break in the pass. While only
+  draws that change nothing but the colour have come since the last copy (`colorOnly`, which such a pipeline says of itself), `resolve_pass` hands out
+  that one again (aurora 3125e18). A pipeline that writes depth or normals must not say so: the next look would then read the scene as it was before it. The picture is the same to the bit.
+- The composite has a shader without the code of the debug views, of the snow and of the desert's heat (`Plain`), for all pictures that show none of them. The four samples' distances come in one gather, open sky takes one filtered sample
+  for four, and the sky's colour is in a uniform buffer.
+
+In the game at 1920x1080, ms a picture before and after the composite's change (0223dd61 and eeba920f, `EFB B` with the rain and stars in it, then the whole picture):
+
+| Place | Odin 2, weather | whole | Odin 2, clouds alone | whole | Odin 3, weather | whole | Odin 3, clouds alone | whole |
+|---|---|---|---|---|---|---|---|---|
+| Storm | 5.28, 2.88 | 18.7, 16.1 | 4.28, 1.99 | 21.0, 18.7 | 1.60, 1.01 | 6.8, 6.2 | 1.26, 0.66 | 7.3, 6.8 |
+| Pirate Isle, rain | 5.26, 2.74 | 17.1, 14.6 | 4.30, 2.01 | 18.5, 16.1 | 1.50, 0.89 | 6.6, 6.0 | 1.27, 0.66 | 7.1, 6.5 |
+| Cloud wall | 4.86, 2.44 | 17.9, 15.5 | 4.33, 1.99 | 21.1, 18.7 | 1.42, 0.76 | 7.1, 6.4 | 1.23, 0.63 | 7.5, 6.9 |
+| Open sky | 5.90, 3.17 | 19.6, 16.7 | 4.67, 2.36 | 19.5, 17.1 | 1.71, 1.00 | 7.8, 7.1 | 1.39, 0.76 | 7.5, 6.9 |
+| Tornadoes | 5.80, 3.46 | 29.3, 26.9 | 4.26, 2.02 | 21.0, 18.8 | 1.78, 1.22 | 10.1, 9.6 | 1.27, 0.67 | 7.4, 6.9 |
+
+On an M5 Pro with every look on it is the shared copy that counts (243b1f33 and eeba920f): 8.3 ms a picture for 9.9 in a storm at 1920x1080 and 10.2 for 13.2 at 2560x1440,
+at night 7.5 for 9.0 and 9.5 for 12.1. No pixel of 120 pictures changed with it. The march is 88 percent of the storm's picture there now.
+
+**In a storm the composite has no code of the sun and the lightning either** (`Sunless`, 2026-12-30): a third text, for a picture with weather in which no sun is to be seen and no strike burns. It came with
+two more of the kind, the rain's and the wet's ([weather.md](weather.md)) and the sun shafts' over real clouds ([god-rays.md](god-rays.md)). All of a picture in ms, every look on:
+
+| | Odin 2 before (580f471c) | the composite's (38bcf442) | all three (9002a736) | Odin 3 before | all three |
+|---|---|---|---|---|---|
+| Storm over the dense rocks, (1400, 1365) | 24.78 | 23.62 | 23.36 | 7.95 | 7.80 |
+| The same field flown through | 23.93 | 22.65 | 22.54 | 7.20 | 7.08 |
+| Storm, `--no-rocks` | 10.03 | 9.66 | 9.35 | 3.39 | 3.27 |
+| Pirate Isle on foot, rain | 18.31 | 17.53 | 16.55 | 7.26 | 6.99 |
+| By Pirate Isle, sun and shafts | 10.97 | | 10.27 | 4.43 | 4.25 |
+
+Of 93 pictures on each, 80 of them in a row through two strikes, all are the same to the pixel but one by Glacia with 80 and 98 pixels off by 1.
+
+In a field of rocks (`--rocks`) with a storm on it laying them over the scene is 6 to 8 ms on an Odin 2 (a3b8f9bd), where the storm alone takes 2.9: a stone smaller than the march's samples
+has none that lies as far, and each of its pixels looked at the 36 samples round it, a load each. It takes them four at a time now, in nine gathers (1255a050):
+0.7 to 1.8 ms less on the Odin 2 and 0.1 to 0.2 on an Odin 3, at the same march lines, with no pixel of seven pictures on either changed, nor of 20 on the Mac. What that search still costs is 0.5 to 1.0 ms, though
+fewer than 1 pixel in 100 needs it. In the storm without the rocks the Odin 2 keeps 60 pictures a second on a flight where it showed 35; with them it stays near 30, at 23 to 26 ms a picture.
+Of the 4 to 5 ms left there the rain is 0.6 to 1.1: its drops 0.2 to 0.4, and its full-screen piece, the wet ground, 0.4 to 0.8, though on the world map only the ship is near enough to look wet.
+Having that piece leave a far pixel before it reads the normals saved nothing on either Odin, nor in a battle on a wet deck (97e3d9cf, taken out again): the cost is in drawing it at all.
+
+No pixel of 30 pairs of pictures on either chip differs by more than 1 of 255. Snow and the desert's heat keep the longer shader and were not timed.
+
 The march without weather has grown slower since: 13.6 ms at 360 lines on the Odin 3 where 4fa9e1c3 took 11.9 (2026-12-27, flown back to
 back, clouds alone). Why is unknown.
 
@@ -306,6 +434,7 @@ the march then, so these are from the pictures shown.
 `AURORA_GPU_TIMES=100` logs each pass's GPU time and the draws every 100 pictures (`GPU over 100 frames`, gpu_prof.cpp). Since
 2026-12-26 it counts the clouds' and the god rays' marches (`Clouds march`, `God rays march`), which are compute passes that nothing
 timed before. For the cost of a look, hold the ship still with the limit and the governor off (`--fast`, `SKIES_FPS=fixed=1,govern=0`).
+The scene's own pass is `EFB`; what is drawn after a break in it, for a look that reads the scene so far, is `EFB B`, `EFB C` and on (2026-12-29).
 At the tornadoes, 2560x1440 with every look on, the timer said 6 ms without the march and 31.1 with it, 26.3 of them the
 march (M5 Pro, b7057429, two other games running).
 

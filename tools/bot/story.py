@@ -11,11 +11,17 @@
         Plays a session's route from the save it began with, fighting under `battles care`
         with no cheat. --end puts that save's party into the start first and tags it as New
         Game+ (ngplus.py tag). --shift begins N frames later, which draws other random
-        numbers: another try at a battle that was lost. `run opening --end END.gci` begins at
+        numbers: another try at a battle that was lost; every 7 of them also end its first
+        walk 2 units later (`nudged`). `run opening --end END.gci` begins at
         the title instead, where the mode's own line takes END.gci.
-    story.py chain SESSION... [--end END.gci] [--start SAVE.gci] [--encounters] [--tries N]
+    story.py chain SESSION... [--end END.gci] [--start SAVE.gci] [--encounters] [--tries N] [--go-on]
         One after another, each from the save the one before it made; a stretch that ends in
-        a lost battle is tried again, --tries times in all.
+        a lost battle is tried again, --tries times in all. With --go-on a stretch that fails
+        doesn't end the chain: the next one begins from its own start save.
+    story.py pack OUT.zip SESSION... [--end END.gci] [--without KIND...]
+        Everything another computer needs to play those sessions but the game and the disc
+        (docs/bot-windows.md): the scripts, the routes, the start saves and what lost tries
+        taught. Unpacked, it is used as this checkout is. It holds Endymion's saves: out of git.
     story.py report LABEL
         How far each stretch of a label got, its battles, and what stopped it.
 
@@ -28,12 +34,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -45,6 +53,7 @@ import ngplus  # noqa: E402
 OUT = REPO / "build/bot/story"
 PLAY = maptour.PLAY
 FROM = explore.EXPLORE_FROM
+SHIFT = 7      # frames a stretch's next try begins later
 TITLE = "600:START,700:START,1300:START,1450:DOWN,1520:A,1700:A,1860:A,1990:A"  # New Game+, file #1, Yes
 OPENING_FRAMES = 35000
 PLAY_TIME = 0x31EC  # the save image's play time in seconds (save_data.c)
@@ -53,7 +62,7 @@ PLAY_TIME = 0x31EC  # the save image's play time in seconds (save_data.c)
 def game(options, out: Path, name: str, args: list[str], frames: int) -> int:
     command = [sys.executable, str(REPO / "tools/run/run.py"), "--build", str(explore.binary_of(options.build)),
                "--name", f"story_{name}", "--log", str(out / "run.log"), "--timeout", str(900 + frames // 20), "--",
-               "--disc", str(explore.DISC), "--font", str(explore.FONT), "--fast", "--mute",
+               *explore.DISC_ARGS, "--fast", "--mute",
                "--card-dir", str(out / "card"), "--trace-events", str(out / "events.txt"),
                "--capture-dir", str(out / "captures"), "--frames", str(frames), *args]
     with open(out / "run.out", "w") as log:
@@ -66,11 +75,24 @@ def fresh(out: Path) -> Path:
     return out
 
 
+def table(name: str) -> dict:
+    path = OUT / name
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 # --- learning a session's route ---
 
 def last_frame(pad: Path) -> int:
     lines = [line.split() for line in pad.read_text(errors="replace").splitlines()]
     return max(int(f[0]) for f in lines if len(f) == 10 and f[0].isdigit())
+
+
+def frames_of(session: str) -> int:
+    """How long the recording is; a pack has the number, not the recording."""
+    if session == "opening":
+        return OPENING_FRAMES
+    pad = PLAY / f"pad{session}.txt"
+    return last_frame(pad) if pad.exists() else table("frames.json")[session]
 
 
 def learn_opening(options) -> int:
@@ -145,13 +167,12 @@ def play_time(gci: Path) -> int:
 
 
 def start_of(session: str) -> Path:
-    table = OUT / "starts.json"
-    known = json.loads(table.read_text()) if table.exists() else {}
+    known = table("starts.json")
     if session in known:
-        return Path(known[session]).expanduser()
+        return OUT / Path(known[session]).expanduser()  # a pack's are relative
     saves = sorted((PLAY / f"card{session}").glob("USA/Card A/*.gci"), key=play_time)
     if not saves:
-        sys.exit(f"story.py: session {session} has no start save; name one with --start or in {table}")
+        sys.exit(f"story.py: session {session} has no start save; name one with --start or in {OUT / 'starts.json'}")
     return saves[-1]
 
 
@@ -159,7 +180,7 @@ def play(options, session: str, start: Path, label: Path, shift: int) -> tuple[i
     route = OUT / "routes" / f"{session}.route"
     if not route.exists():
         sys.exit(f"story.py: no {route}; `story.py learn {session}` makes it")
-    learned = [] if options.no_lessons else lessons(OUT)
+    learned = [] if options.no_lessons else learnt()
     out = fresh(label / f"{session}-{shift}")
     (out / "card").mkdir()
     save = out / "start.gci"
@@ -167,15 +188,15 @@ def play(options, session: str, start: Path, label: Path, shift: int) -> tuple[i
     title = session == "opening"
     first = FROM + shift
     lines = [f"# session {session} from {start} (tools/bot/story.py)", f"from {first}", "battles care", "ships care",
-             "healing 75", "equipping 1", "feeding 1", *learned, *goals_of(route)]
+             "healing 75", "equipping 1", "feeding 1", *learned, *nudged(goals_of(route), shift // SHIFT)]
     if title and lines[-1].split()[0] == "stop":
         lines.insert(-1, "save 1    # on the world map, for the next stretch")
     (out / "story.route").write_text("\n".join(lines) + "\n")
-    frames = options.frames or 3 * (OPENING_FRAMES if title else last_frame(PLAY / f"pad{session}.txt")) + 20000
+    frames = options.frames or 3 * frames_of(session) + 20000
     args = ["--import-card", str(save), "--press", TITLE if title else maptour.LOAD_ROUTE.read_text().strip(),
             *(["--new-game-plus"] if title else []), "--save-anywhere",
             "--route", str(out / "story.route"), "--route-log", str(out / "route-log.txt"),
-            "--capture", ",".join(str(f) for f in range(FROM, frames, options.captures))]
+            "--capture", ",".join(options.pictures.split(",") if options.pictures else [str(f) for f in range(FROM, frames, options.captures)])]
     args += ["--encounters-from", str(first)] if options.encounters else ["--no-encounters"]
     args += shlex.split(options.extra_args or "")
     print(f"session {session} from {start.name}, shift {shift}, into {out}", flush=True)
@@ -284,6 +305,79 @@ def lessons(folder: Path) -> list[str]:
     return lines
 
 
+ENEMY_ACTION = 12  # a turn's kind when an enemy does a move of its own (BATTLE_COMMAND_ENEMY_ACTION)
+
+
+def tells(folder: Path) -> list[str]:
+    """The route's `tell` lines: the enemies' own moves that struck nobody and after which, in the earlier tries of an
+    event battle that were lost, the same enemy's next turn was always a heavy hit over several members, one that
+    never came without such a move. A turn that hit all who were up tells nothing either way when that was one member
+    or when it felled them all: the watch notes no `heavy` as the battle ends."""
+    seen: dict[tuple[int, int], list[int]] = {}  # event and move: how often it was kept, how often not, the most it took
+    bare: dict[int, set[int]] = {}  # the heavy hits that also came with nothing before them, by event
+    after: dict[tuple[int, int], set[int]] = {}
+    for events in sorted(folder.glob("*/*/events.txt")):
+        text = events.read_text(errors="replace")
+        for fight in re.split(r"^\d+ (?=fight -?\d+ .*start)", text, flags=re.M)[1:]:
+            if not re.search(r"^\d+ fight lost", fight, re.M):
+                continue
+            event, hp, done, turn = int(fight.split()[1]), {}, {}, None
+            turns = []  # slot, move or None, the members it struck and felled, the percents of its heavy hits, how many were up
+            for line in fight.splitlines()[1:]:
+                words = line.split()[1:]
+                if words[:1] == ["turn"]:
+                    slot, kind, number = map(int, words[1:4])
+                    turn = [slot, number if kind == ENEMY_ACTION else None, set(), set(), [], sum(left > 0 for left in hp.values())]
+                    turns.append(turn)
+                elif words[:1] in (["member"], ["hp"], ["down"]) and int(words[1]) < 4:
+                    slot = int(words[1])
+                    now = 0 if words[0] == "down" else int(words[3 if words[0] == "member" else 2])
+                    if turn and turn[0] >= 4 and now < hp.get(slot, 0):
+                        turn[2].add(slot)
+                        turn[3].update([slot] if now == 0 else [])
+                    hp[slot] = now
+                elif words[:1] == ["heavy"] and len(words) == 6 and turn and int(words[3]) > 0:
+                    turn[4].append(int(words[3]))
+            for slot, move, struck, felled, heavy, standing in turns:
+                if slot < 4 or event == -1:
+                    continue
+                last, storm = done.get(slot), len(struck) > 1 and len(heavy) > 0
+                unclear = not storm and 0 < len(struck) == standing and (standing == 1 or felled == struck)
+                if last is not None and not unclear:
+                    count = seen.setdefault((event, last), [0, 0, 0])
+                    count[0 if storm else 1] += 1
+                    count[2] = max([count[2], *heavy])
+                    if storm:
+                        after.setdefault((event, last), set()).add(move)
+                elif storm:
+                    bare.setdefault(event, set()).add(move)
+                done[slot] = None if struck else move
+    return [f"tell {event} {move} {percent}" for (event, move), (kept, broken, percent) in sorted(seen.items())
+            if kept > 1 and broken == 0 and not after[event, move] & bare.get(event, set())]
+
+
+def learnt() -> list[str]:
+    """What the lost tries taught. A pack brings what those of the computer it was made on did; this computer's own
+    add what a battle has no such line for, of the kinds the pack has, since its game may not know the others."""
+    own, packed = lessons(OUT) + tells(OUT), OUT / "lessons.txt"
+    if not packed.exists():
+        return own
+    lines = packed.read_text().splitlines()
+    known = {tuple(line.split()[:2]) for line in lines}
+    return lines + [line for line in own if tuple(line.split()[:2]) not in known and line.split()[0] in {kind for kind, _ in known}]
+
+
+def nudged(goals: list[str], attempt: int) -> list[str]:
+    """The route for a later try of a lost stretch: its first plain walk ends 2 units nearer to its point each time (of 8).
+    A later start alone is lost in a stretch that opens with a scene, which lets go of the player at the same frame:
+    isle3's second try was its first over again, to the frame of the defeat (2026-12-29)."""
+    for i, goal in enumerate(goals):
+        words = goal.split("#")[0].split()
+        if attempt > 0 and words[:1] == ["walk"] and len(words) == 3:
+            return [*goals[:i], f"walk {words[1]} {words[2]} {max(2, 8 - 2 * attempt)}", *goals[i + 1:]]
+    return goals
+
+
 def lost(out: Path) -> bool:
     return bool(re.search(r"^\d+ (fight|shipfight) lost ", (out / "events.txt").read_text(errors="replace"), re.M))
 
@@ -295,21 +389,63 @@ def cmd_run(options) -> int:
 
 def cmd_chain(options) -> int:
     label = OUT / (options.label or maptour.label_of_checkout())
-    save = prepared(options, options.sessions[0], label)
+    save, failed = None, []
     for session in options.sessions:
+        save = save or prepared(options, session, label)
         for attempt in range(options.tries):
-            code, out = play(options, session, save, label, attempt * 7)
+            code, out = play(options, session, save, label, attempt * SHIFT)
             if code == 0 or not lost(out):
                 break
-        if code != 0:
-            print(f"story.py: the chain ends in session {session}")
-            return code
         made = sorted((out / "card").rglob("*.gci"), key=lambda gci: gci.stat().st_mtime)
-        if not made or made[-1].read_bytes() == save.read_bytes():
-            print(f"story.py: session {session} made no save; the chain ends")
-            return 1
-        save = made[-1]
-        print("  " + ngplus.describe(save), flush=True)
+        if code != 0:
+            wrong = f"session {session} failed (exit {code})"
+        elif not made or made[-1].read_bytes() == save.read_bytes():
+            wrong = f"session {session} made no save"
+        else:
+            save = made[-1]
+            print("  " + ngplus.describe(save), flush=True)
+            continue
+        failed.append(session)
+        print(f"story.py: {wrong}; " + ("the next begins from its own start" if options.go_on else "the chain ends"), flush=True)
+        if not options.go_on:
+            return code or 1
+        save = options.start = None
+    print(f"story.py: {len(options.sessions) - len(failed)} of {len(options.sessions)} sessions to their end"
+          + (f"; not {', '.join(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+def cmd_pack(options) -> int:
+    here = "build/bot/story"
+    starts = {session: f"starts/{session}.gci" for session in options.sessions if session != "opening"}
+    pads: dict[str, Path] = {}
+    with zipfile.ZipFile(options.out, "w", zipfile.ZIP_DEFLATED) as pack:
+        for folder in ("tools/bot", "tools/run", "tools/routes"):
+            for path in sorted((REPO / folder).iterdir()):
+                if path.is_file():
+                    pack.write(path, f"{folder}/{path.name}")
+        pack.write(REPO / "docs/bot-windows.md", "bot-windows.md")
+        for session in options.sessions:
+            route = []
+            for line in (OUT / "routes" / f"{session}.route").read_text().splitlines():
+                words = line.split(None, 1)
+                if words[:1] == ["pad"]:  # the recording a route's clips play, by its place in the pack
+                    pad = Path(words[1].strip())
+                    pads[f"{here}/pads/{session}-{pad.name}"] = pad
+                    line = f"pad {here}/pads/{session}-{pad.name}"
+                route.append(line)
+            pack.writestr(f"{here}/routes/{session}.route", "\n".join(route) + "\n")
+        for name, pad in pads.items():
+            pack.write(pad, name)
+        for session, name in starts.items():
+            pack.write(start_of(session), f"{here}/{name}")
+        if options.end:
+            pack.write(options.end, f"{here}/starts/end.gci")
+        pack.writestr(f"{here}/starts.json", json.dumps(starts, indent=1))
+        pack.writestr(f"{here}/frames.json", json.dumps({session: frames_of(session) for session in options.sessions}, indent=1))
+        lines = [line for line in learnt() if line.split()[0] not in options.without]
+        pack.writestr(f"{here}/lessons.txt", "\n".join(lines) + "\n")
+    print(f"story.py: {options.out}: {len(options.sessions)} sessions, {Path(options.out).stat().st_size / 1e6:.1f} MB")
     return 0
 
 
@@ -336,16 +472,25 @@ def main() -> int:
         else:
             p.add_argument("sessions", nargs="+")
             p.add_argument("--tries", type=int, default=3)
+            p.add_argument("--go-on", action="store_true", help="after a stretch that fails, the next from its own start save")
         p.add_argument("--end", help="a save from Soltis: play as New Game+ with its party")
         p.add_argument("--start", help="the save to begin from")
         p.add_argument("--encounters", action="store_true", help="random battles on")
         p.add_argument("--no-lessons", action="store_true", help="a first try: nothing from the traces of lost ones")
         p.add_argument("--frames", type=int, help="the most a stretch may take")
         p.add_argument("--captures", type=int, default=3000, help="a capture every N frames")
+        p.add_argument("--pictures", help="captures of these frames alone, frame,frame,...")
         p.add_argument("--label")
         p.add_argument("--build", default="macos-release")
         p.add_argument("--extra-args")
         p.set_defaults(run=function)
+    p = sub.add_parser("pack")
+    p.add_argument("out")
+    p.add_argument("sessions", nargs="+")
+    p.add_argument("--end", help="the save from Soltis, for the opening")
+    p.add_argument("--without", nargs="+", default=[], metavar="KIND",
+                   help="lessons to leave out, for a build whose pilot doesn't know them (tell: before 2026-12-29)")
+    p.set_defaults(run=cmd_pack)
     p = sub.add_parser("report")
     p.add_argument("label")
     p.set_defaults(run=cmd_report)
@@ -354,4 +499,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and not sys.flags.utf8_mode:  # routes and traces are UTF-8, Windows' own default isn't
+        os.environ["PYTHONUTF8"] = "1"
+        sys.exit(subprocess.call([sys.executable, *sys.argv]))
     sys.exit(main())

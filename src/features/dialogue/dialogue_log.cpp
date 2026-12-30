@@ -732,6 +732,16 @@ void skies_dialogue_log_stamp(uint8_t *image) {
   prune();
 }
 
+/* A save that carries a log is about to be replaced by an automatic one (src/features/saves/auto_save.c):
+ * its log goes too, or an evening's automatic saves would push the player's own past kFileMax. */
+void skies_dialogue_log_forget(const uint8_t *image) {
+  uint64_t id = 0;
+  if (std::memcmp(image + kImageTag, kTag, sizeof(kTag)) == 0) {
+    std::memcpy(&id, image + kImageTag + 4, sizeof(id));
+    SDL_RemovePath(file_for(id).c_str());
+  }
+}
+
 /*
  * skies_dialogue_log_restore (port; --dialogue-log).
  * Game: none. Called by save_restore_game_from_image once it has restored a loaded save.

@@ -53,6 +53,7 @@ int skies_nav_reach(SkiesNavSpot *spots, int count, float spacing);
 int skies_nav_touch(const SkiesNavSpot *spot, int as_faced);
 int skies_nav_far_end(const SkiesNavSpot *spot, float out[3]);
 int skies_nav_plan(float tx, float tz, float radius, float spacing, float *points, int max_points);
+int skies_nav_plan_level(float tx, float ty, float tz, float radius, float spacing, float *points, int max_points);
 int skies_nav_plan_past_exits(unsigned int key, float tx, float ty, float tz, float radius, float spacing, float *points,
                               int max_points);
 
@@ -84,8 +85,11 @@ int skies_battle_watch_calls_help(void);       /* whether an enemy came after an
 int skies_battle_watch_worst_round(int slot);   /* the most all of them took from a member in one round */
 int skies_battle_watch_heavy_in(int round, int member); /* the heavy hit a member has to expect in a round, 0 none */
 int skies_battle_watch_looming(int member, int round); /* and the most one over several of them took, that may come in any */
+int skies_battle_watch_tells(void);             /* whether the enemies have a heavy hit over several that they announce */
+int skies_battle_watch_announced(int member);   /* what those announced for this round would take from a member, 0 none */
 int skies_battle_watch_warn(int event, int character, int first, int gap, int percent); /* one learned in an earlier try */
 int skies_battle_watch_warn_storm(int event, int character, int percent, int first, int again); /* and one over several, in any round */
+int skies_battle_watch_warn_tell(int event, int id, int percent); /* and that this move announces one */
 int skies_battle_watch_warn_calls(int event);   /* and that the boss of an event battle calls for help */
 int skies_battle_watch_enemies_hp(void);        /* of all of them together */
 
@@ -132,6 +136,9 @@ typedef struct {
     int mp;      /* and give MP items to whoever has less than this percent of theirs */
     int gear;    /* 1: put on the better gear in the bag */
     int feed;    /* 1: feed the Moonberries that buy a stronger S-move */
+    int ship;    /* repair the ship when it is under this percent of its HP; 0 never */
+    int part;    /* the part to fit in the ship, 0 for none, and its place, from 0 */
+    int place;
 } SkiesMenuWork;
 
 int skies_heal_driver_open(void);               /* the field menu is up */
@@ -139,9 +146,16 @@ int skies_heal_driver_wants(SkiesMenuWork work); /* there is some to do, and the
 int skies_heal_driver_waits(SkiesMenuWork work); /* there is some, and only the menu cannot open now */
 unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work, const char **why);
 
-/* --- shop_driver.c: buying from a merchant --- */
+/* --- shop_driver.c: buying from a merchant, and selling --- */
+
+typedef struct {
+    int item;
+    int until; /* how many the bag should hold afterwards */
+    int sell;
+    int place; /* buy: the ship's place it is fitted in, from 1; 0 leaves it in the bag */
+} SkiesShopLine;
 
 int skies_shop_driver_open(void);               /* an item, weapon or ship shop is up */
-unsigned short skies_shop_driver_buttons(unsigned int frame, int item, int until, int *done, const char **why);
+unsigned short skies_shop_driver_buttons(unsigned int frame, const SkiesShopLine *line, int *done, const char **why); /* NULL leaves */
 
 #endif

@@ -20,6 +20,7 @@
 
 #include "../../game/include/main_mode.h"
 #include "../../host/platform.h"
+#include "../saves/auto_save.h"
 
 #define MODULE "skies::state"
 
@@ -44,7 +45,7 @@ extern int32_t worldmap_region_code_at_player(uint8_t *table);
  * The scenes' places; the first row that fits a scene names it. Read from every field script's
  * dialogue, speakers and warps (2026-12-24). A scene shown in several places is a "Cutscene", and
  * so are two whose place would tell too much (028e plays in the opening too) or isn't said (126f).
- * The island of 020 is named in skies_state_area. 090a, 098a and 199f are no places.
+ * The island of 020 is named in skies_state_scene_place. 090a, 098a and 199f are no places.
  */
 static const struct {
     short first, last;
@@ -118,7 +119,7 @@ static const struct {
 };
 
 /* The place name's index for where the ship is on the world map, or -1. */
-static int region(void) {
+int skies_state_region(void) {
     static uint8_t *cells; /* the disc's map of the regions, read once */
     static int read;
     unsigned char *const player = player_actor;
@@ -148,6 +149,20 @@ static int region(void) {
     return code;
 }
 
+const char *skies_state_scene_place(int route, char letter, const uint32_t *flags) {
+    if (route == SKY_ISLAND_ROUTE) {
+        /* The one island goes by two names; its save point tells them apart by this flag. */
+        return flags[TENKOU_FLAG / 32] >> (TENKOU_FLAG % 32) & 1 ? "Tenkou Island" : "Exile Island";
+    }
+    for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
+        if (route >= places[i].first && route <= places[i].last &&
+            (places[i].letters == NULL || (letter != '\0' && strchr(places[i].letters, letter) != NULL))) {
+            return places[i].name;
+        }
+    }
+    return NULL;
+}
+
 /*
  * skies_state_area (port; save states).
  * Game: none; the slots show it.
@@ -168,7 +183,7 @@ void skies_state_area(char *out, size_t size) {
     } else if (main_mode != MAIN_MODE_FIELD && main_mode != MAIN_MODE_BATTLE) {
         return;
     } else if (route == WORLD_MAP_ROUTE) {
-        const int index = region();
+        const int index = skies_state_region();
         if (index >= 0 && index < PLACES && save_place_names[index] != NULL) {
             skies_game_text_utf8((const char *)save_place_names[index], out, size);
             if (out[0] >= 'a' && out[0] <= 'z') { /* "the Dark Rift" */
@@ -177,17 +192,8 @@ void skies_state_area(char *out, size_t size) {
         } else {
             snprintf(out, size, "World map");
         }
-    } else if (route == SKY_ISLAND_ROUTE) {
-        /* The one island goes by two names; its save point tells them apart by this flag. */
-        const int named = event_flag_bits[TENKOU_FLAG / 32] >> (TENKOU_FLAG % 32) & 1;
-        snprintf(out, size, "%s", named ? "Tenkou Island" : "Exile Island");
     } else {
-        for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
-            if (route >= places[i].first && route <= places[i].last &&
-                (places[i].letters == NULL || (letter != '\0' && strchr(places[i].letters, letter) != NULL))) {
-                snprintf(out, size, "%s", places[i].name);
-                return;
-            }
-        }
+        const char *const place = skies_state_scene_place(route, letter, event_flag_bits);
+        snprintf(out, size, "%s", place != NULL ? place : "");
     }
 }

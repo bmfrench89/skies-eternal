@@ -990,6 +990,15 @@ int skies_nav_reach(SkiesNavSpot *spots, int count, float spacing) {
     return reached;
 }
 
+/* skies_nav_plan to the floor at height ty. */
+int skies_nav_plan_level(float tx, float ty, float tz, float radius, float spacing, float *points, int max_points) {
+    int count;
+    goal_y = ty;
+    count = skies_nav_plan(tx, tz, radius, spacing, points, max_points);
+    goal_y = NAN;
+    return count;
+}
+
 /* skies_nav_plan to the floor at height ty, going round the volumes of open exits other than
  * `key` where it can. */
 int skies_nav_plan_past_exits(unsigned int key, float tx, float ty, float tz, float radius, float spacing, float *points,

@@ -40,6 +40,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_outline_png.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
   src/features/controls/controls.c
+  src/features/controls/mouse.c
   src/launcher/c/imgui_layer.cpp
   src/launcher/c/host_layer.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c
@@ -123,10 +124,12 @@ add_library(skies_runtime OBJECT
   src/features/savestate/save_state_area.c
   src/features/savestate/save_state_file.c
   src/features/savestate/save_state_program.c
+  src/features/savestate/save_state_room.c
   src/features/savestate/hold.cpp
   src/features/savestate/save_state_slots.cpp
   src/features/savestate/save_state_gx.cpp
   src/features/savestate/save_state_notice.cpp
+  src/features/saves/auto_save.c
   src/features/saves/save_anywhere.c
   src/features/saves/load_where_saved.c
   src/features/saves/unplaced_load.c
@@ -138,6 +141,7 @@ add_library(skies_runtime OBJECT
   src/features/fastforward/fast_forward.cpp
   src/features/fastforward/spell_skip.cpp
   src/features/camera/camera_control.c
+  src/features/camera/mouse_camera.c
   src/features/dialogue/lip_sync.c
   src/features/dialogue/dialogue_log.cpp
   src/features/scripting/enemy_hook.c

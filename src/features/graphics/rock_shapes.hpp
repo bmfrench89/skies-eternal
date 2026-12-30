@@ -27,7 +27,7 @@ struct RockVertex {
 static_assert(sizeof(RockVertex) == 28);
 
 constexpr int RockShapes = 8, IceShapes = 5; /* the ice comes after the stones */
-constexpr int RockLevels = 5;               /* finest first: 20,480, 5,120, 1,280, 320 and 80 triangles */
+constexpr int RockLevels = 6;               /* finest first: 20,480, 5,120, 1,280, 320, 80 and 20 triangles */
 constexpr float RockReach = 1.25f;
 constexpr int RockGrainSize = 64;
 

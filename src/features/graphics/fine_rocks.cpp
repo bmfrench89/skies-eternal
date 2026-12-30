@@ -19,9 +19,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "look_pipelines.hpp"
@@ -58,7 +60,7 @@ struct Instance {
     float size, number, light, level; /* the light, and 2 more for a grey one; the level, and half how far its own corners are out */
 };
 static_assert(sizeof(Instance) == 64);
-static_assert(RockReach == 1.25f && RockLevels == 5); /* rock_shader.inc has both as numbers */
+static_assert(RockReach == 1.25f && RockLevels == 6); /* rock_shader.inc has both as numbers */
 
 static_assert(IceShapes == SKIES_ICE_SHAPES && IceShapes <= RockShapes);
 
@@ -87,7 +89,7 @@ struct Payload {
 static_assert(sizeof(Payload) <= aurora::gfx::InlineDrawPayloadSize);
 
 /* The shader thread makes these; the render worker uses them once the look is ready. */
-wgpu::ShaderModule module_;
+wgpu::ShaderModule rock_module, ice_module;
 wgpu::BindGroupLayout bind_layout;
 RockMeshes meshes;
 std::vector<uint8_t> grain;
@@ -101,9 +103,12 @@ aurora::gfx::DrawTypeId draw_type = aurora::gfx::InvalidDrawType;
 float sun_world[3] = {-0.55f, 0.62f, 0.35f}, sun_colour[3] = {1.0f, 1.0f, 1.0f}, up_world[3] = {0.0f, 1.0f, 0.0f};
 bool sun_asked = false; /* a frame has ended with the look on: before that the sun is an old one, or none */
 
-void make_shaders(const wgpu::Device &device) {
+/* Rock and ice each have a shader without the other's code (2026-12-30). As one shader that asked the group which it is, a rock cost an
+ * Odin 2 and an Odin 3 up to 2 ms more of the scene pass, though the ice never ran (docs/rocks.md). `kind` is rock or ice, a function
+ * of rock_shader.inc. */
+wgpu::ShaderModule make_module(const wgpu::Device &device, const char *kind) {
     /* What a pixel is given depends on the scene's targets: the colour, and with a look that asks for them the normals. */
-    const std::string code = std::string(Shader) + R"(
+    const std::string code = std::string(Shader) + "fn shade(i: Out) -> Lit { return " + kind + "(i); }\n" + R"(
 @fragment fn plain(i: Out) -> @location(0) vec4f {
     return vec4f(shade(i).colour, 1.0);
 }
@@ -119,7 +124,11 @@ struct Both {
     wgpu::ShaderSourceWGSL source{};
     source.code = code.c_str();
     const wgpu::ShaderModuleDescriptor module_descriptor{.nextInChain = &source, .label = "skies rocks"};
-    module_ = device.CreateShaderModule(&module_descriptor);
+    return device.CreateShaderModule(&module_descriptor);
+}
+
+void make_shaders(const wgpu::Device &device) {
+    rock_module = make_module(device, "rock");
     wgpu::BindGroupLayoutEntry entries[3];
     entries[0].binding = 0;
     entries[0].visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
@@ -138,7 +147,7 @@ struct Both {
     grain = make_rock_grain();
 }
 
-wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout, const wgpu::ShaderModule &module) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies rocks", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -169,7 +178,7 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const aurora::gfx
         targets[i].writeMask = i == aurora::gfx::SceneColorAttachmentIndex || normal ? wgpu::ColorWriteMask::All
                                                                                     : wgpu::ColorWriteMask::None;
     }
-    const wgpu::FragmentState fragment{.module = module_,
+    const wgpu::FragmentState fragment{.module = module,
                                        .entryPoint = normals ? "with_normal" : "plain",
                                        .targetCount = layout.colorAttachmentCount,
                                        .targets = targets};
@@ -181,7 +190,7 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const aurora::gfx
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies rocks",
         .layout = pipeline_layout,
-        .vertex = {.module = module_, .entryPoint = "vs", .bufferCount = std::size(buffers), .buffers = buffers},
+        .vertex = {.module = module, .entryPoint = "vs", .bufferCount = std::size(buffers), .buffers = buffers},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList,
                       .frontFace = wgpu::FrontFace::CCW,
                       .cullMode = wgpu::CullMode::Back},
@@ -192,7 +201,17 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const aurora::gfx
     return device.CreateRenderPipeline(&descriptor);
 }
 
-LookPipelines pipelines("rocks", skies_fine_rocks_enabled, make_shaders, make_pipeline);
+wgpu::RenderPipeline make_rock_pipeline(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return make_pipeline(device, layout, rock_module);
+}
+void make_ice_shader(const wgpu::Device &device) { ice_module = make_module(device, "ice"); }
+wgpu::RenderPipeline make_ice_pipeline(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return make_pipeline(device, layout, ice_module);
+}
+
+/* The ice's come after the rocks', whose bind layout they use: looks are asked for in this order. */
+LookPipelines pipelines("rocks", skies_fine_rocks_enabled, make_shaders, make_rock_pipeline);
+LookPipelines ice_pipelines("the rocks' ice", skies_fine_rocks_enabled, make_ice_shader, make_ice_pipeline);
 
 wgpu::Buffer filled(const wgpu::Device &device, const wgpu::Queue &queue, const char *label, wgpu::BufferUsage usage,
                     const void *data, size_t size) {
@@ -247,7 +266,8 @@ void make_resources(const wgpu::Device &device, const wgpu::Queue &queue) {
         .addressModeW = wgpu::AddressMode::Repeat,
         .magFilter = wgpu::FilterMode::Linear,
         .minFilter = wgpu::FilterMode::Linear,
-        .mipmapFilter = wgpu::MipmapFilterMode::Linear,
+        /* A blend of two levels costs an Odin 2 0.4 to 1.4 ms more, and few pixels of a still show it (docs/rocks.md). */
+        .mipmapFilter = skies_handheld() != 0 ? wgpu::MipmapFilterMode::Nearest : wgpu::MipmapFilterMode::Linear,
     };
     sampler = device.CreateSampler(&sampler_descriptor);
 }
@@ -256,10 +276,11 @@ void make_resources(const wgpu::Device &device, const wgpu::Queue &queue) {
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *data, size_t, void *) {
     Payload payload;
     memcpy(&payload, data, sizeof(payload));
-    if (!pipelines.shared_ready(ctx.device)) {
+    LookPipelines &built = payload.first_shape == RockShapes ? ice_pipelines : pipelines;
+    if (!pipelines.shared_ready(ctx.device) || !built.shared_ready(ctx.device)) {
         return;
     }
-    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    const wgpu::RenderPipeline pipeline = built.drawing_for(ctx.device, ctx.layout);
     if (!pipeline) {
         return;
     }
@@ -304,18 +325,32 @@ void turned(const float *turn, const float *way, float *to) {
 }
 
 /* The stones found in sight of a sheet when the tick drew it. The pictures replayed from the tick see it from nearly the same
- * place, so they draw these again under their own matrix; the game thread went through every sheet three times a tick. */
+ * place, so they draw these again under their own matrix; the game thread went through every sheet three times a tick. The loose
+ * ones, that the ship pushes or that come and go round it, are looked at again for each picture, and no others: one of them in
+ * sight had its whole sheet gone through again, and in a dense field every sheet has one (Odin 3, 2026-12-29). */
 struct Found {
     bool good = false;
     uint64_t start; /* in found_stones, counted without end */
     uint32_t total;
     uint16_t count[Buckets];
+    uint64_t loose_start; /* in found_loose, likewise */
+    uint32_t loose;
 };
 Found found[Kept]; /* of groups[] */
 constexpr uint64_t FoundMax = 1 << 16; /* 4 MB; a dense field has some 10,000 in a tick */
 std::vector<Instance> found_stones;
-uint64_t found_end;
+std::vector<uint32_t> found_loose; /* their numbers in the sheet */
+uint64_t found_end, found_loose_end;
 constexpr float FoundWide = 0.04f, FoundNear = 20.0f; /* what is looked at past the picture's edges, as a share of it and in units */
+
+/* Room for this many in a ring of FoundMax, in one piece; where they begin. */
+uint64_t room_for(uint64_t &end, uint32_t total) {
+    if (end % FoundMax + total > FoundMax) {
+        end += FoundMax - end % FoundMax;
+    }
+    end += total;
+    return end - total;
+}
 
 /* Whether a picture is seen from so near where the tick's was that no stone comes in from past those edges. */
 bool sees_the_same(const RockGroup &group, const float *matrix, const float *projection) {
@@ -337,32 +372,62 @@ bool sees_the_same(const RockGroup &group, const float *matrix, const float *pro
     return moved < FoundNear * FoundNear;
 }
 
-/* Finds a group's stones in sight, by level and shape. False when there are none. */
-bool look_for(const RockGroup &group, const float *matrix, const float *projection, float motion, bool again, Payload &payload,
-              const Instance *&stones, uint32_t &total) {
+/* Finds a group's stones in sight, by level and shape. False when there are none. `from`: what the tick found, when this is a
+ * picture that sees the same; NULL to look at all of them. */
+bool look_for(const RockGroup &group, const float *matrix, const float *projection, float motion, bool again, const Found *from,
+              Payload &payload, const Instance *&stones, uint32_t &total) {
     /* A stone this large on the screen, as a share of half its height, has each level. */
-    static const float desktop[RockLevels - 1] = {0.16f, 0.06f, 0.02f, 1e-6f};
+    static const float desktop[RockLevels - 1] = {0.16f, 0.06f, 0.02f, 0.006f, 1e-6f};
     /* A handheld draws them coarser, each triangle 40 to 80 pixels large on a stone as small as its level goes. Most
-     * stones are grit a few pixels wide, and theirs were most of the triangles (docs/rocks.md). */
-    static const float small_screen[RockLevels - 1] = {0.24f, 0.14f, 0.08f, 0.035f};
+     * stones are grit a few pixels wide, and theirs were most of the triangles (docs/rocks.md): 80 for 3 pixels each. */
+    static const float small_screen[RockLevels - 1] = {0.24f, 0.14f, 0.08f, 0.035f, 0.016f};
     const bool handheld = skies_handheld() != 0;
     const float *const ends = handheld ? small_screen : desktop;
     constexpr float Speck = 0.0012f; /* smaller than this none is drawn: half a pixel or so of 1,080 */
     constexpr float SlideOver = 0.3f; /* 0.14 and 0.3 of it is under 0.24: a level is whole before the next begins */
     constexpr float FarSpeck = 0.003f, FarFrom = 1200.0f, FarOver = 400.0f; /* and on a handheld, past the game's own far plane */
-    static std::vector<Instance> bucket[Buckets], all;
+    static std::vector<Instance> bucket[Buckets], loose_bucket[Buckets], all;
+    static std::vector<uint32_t> loose;
     Found &kept = found[&group - groups];
     static std::vector<WakePart> parts;
     const SkiesFineSheet *const sheet = group.sheet;
     /* The tick's own look goes a little past the edges for the pictures replayed from it. */
     const float more = !again && sheet != nullptr ? 1.0f : 0.0f, narrow = 1.0f - more * FoundWide;
-    bool still = true; /* nothing here moves of itself */
     if (!again) {
         kept.good = false;
     }
-    for (std::vector<Instance> &rocks : bucket) {
-        rocks.clear();
+    for (int i = 0; i < Buckets; i++) {
+        bucket[i].clear();
+        loose_bucket[i].clear();
     }
+    loose.clear();
+    /* Keeps what the tick found: none, for a sheet out of sight or whose stones all are. */
+    const auto keep = [&] {
+        uint32_t many = 0;
+        for (const std::vector<Instance> &rocks : bucket) {
+            many += uint32_t(rocks.size());
+        }
+        if (more == 0.0f || many > FoundMax / 4 || loose.size() > FoundMax / 4) {
+            return;
+        }
+        kept.start = room_for(found_end, many);
+        kept.loose_start = room_for(found_loose_end, uint32_t(loose.size()));
+        kept.total = many;
+        kept.loose = uint32_t(loose.size());
+        found_stones.resize(FoundMax);
+        Instance *to = &found_stones[kept.start % FoundMax];
+        for (const std::vector<Instance> &rocks : bucket) {
+            to = std::copy(rocks.begin(), rocks.end(), to);
+        }
+        if (!loose.empty()) {
+            found_loose.resize(FoundMax);
+            memcpy(&found_loose[kept.loose_start % FoundMax], loose.data(), loose.size() * sizeof(uint32_t));
+        }
+        for (int i = 0; i < Buckets; i++) {
+            kept.count[i] = uint16_t(bucket[i].size());
+        }
+        kept.good = true;
+    };
     const float across = projection[0] * narrow, up = projection[5] * narrow;
     const float wide = std::sqrt(1.0f + across * across), tall = std::sqrt(1.0f + up * up);
     /* Past the far plane, where the GPU cuts everything off: in a storm --weather brings it in. */
@@ -383,14 +448,16 @@ bool look_for(const RockGroup &group, const float *matrix, const float *projecti
             seen[r] = matrix[r * 4] * at[0] + matrix[r * 4 + 1] * at[1] + matrix[r * 4 + 2] * at[2] + matrix[r * 4 + 3];
         }
     };
-    if (sheet != nullptr) { /* most sheets of a field are behind the camera or beside it */
+    if (sheet != nullptr && from == nullptr) { /* most sheets of a field are behind the camera or beside it */
         float seen[3];
         place(sheet->middle, seen);
         if (!in_sight(seen, sheet->reach + (group.parts ? wake_furthest(sheet->largest) : 0.0f))) {
+            keep();
             return false;
         }
     }
-    const auto add = [&](const SkiesFineRock &rock) {
+    /* `fixed`: the number of a stone that stays where it is, whose place in the picture can be kept; -1 for a loose one. */
+    const auto add = [&](const SkiesFineRock &rock, int fixed) {
         const float at[3] = {rock.rows[3], rock.rows[7], rock.rows[11]};
         float seen[3];
         place(at, seen);
@@ -410,14 +477,20 @@ bool look_for(const RockGroup &group, const float *matrix, const float *projecti
         }
         /* With the camera inside it, only what sticks out in front would show, as slivers. A boulder's three halves
          * differ, so each way is measured by its own. */
-        float inside = 0.0f, off2 = 0.0f;
-        for (int r = 0; r < 3; r++) {
-            const float *const row = rock.rows + r * 4;
-            const float off = camera[r] - at[r];
-            off2 += off * off;
-            inside += off * off / std::max(row[0] * row[0] + row[1] * row[1] + row[2] * row[2], 1e-9f);
+        const float off[3] = {camera[0] - at[0], camera[1] - at[1], camera[2] - at[2]};
+        const float off2 = off[0] * off[0] + off[1] * off[1] + off[2] * off[2];
+        float inside = 1.0f;
+        if (off2 < longest * longest * 1.01f) {
+            inside = 0.0f;
+            for (int r = 0; r < 3; r++) {
+                const float *const row = rock.rows + r * 4;
+                inside += off[r] * off[r] / std::max(row[0] * row[0] + row[1] * row[1] + row[2] * row[2], 1e-9f);
+            }
         }
-        still &= off2 > (longest + FoundNear) * (longest + FoundNear); /* the camera could be inside it a moment before */
+        if (fixed >= 0 && more > 0.0f && off2 <= (longest + FoundNear) * (longest + FoundNear)) {
+            loose.push_back(uint32_t(fixed)); /* the camera could be inside it a moment before */
+            fixed = -1;
+        }
         if (inside < 1.0f) {
             return;
         }
@@ -445,34 +518,55 @@ bool look_for(const RockGroup &group, const float *matrix, const float *projecti
         to.light = rock.light + (rock.what == SKIES_ROCK_GREY ? 2.0f : 0.0f);
         /* All the way in where the level begins, so that it looks as the coarser did, and out a little nearer. */
         to.level = float(level) + (level == RockLevels - 1 ? 0.5f : 0.5f * std::min((share / ends[level] - 1.0f) / SlideOver, 1.0f));
-        bucket[level * RockShapes + (rock.shape & (RockShapes - 1))].push_back(to);
+        (fixed >= 0 ? bucket : loose_bucket)[level * RockShapes + (rock.shape & (RockShapes - 1))].push_back(to);
     };
     wake_near(group, motion, parts);
     int count = group.count;
-    WakeBox pushed{};
+    WakeBox pushed{}, near_pushed{}; /* where stones are pushed now, and in any picture replayed from the tick */
+    float flown = 0.0f;              /* how far the ship comes between the tick's pictures */
     if (sheet != nullptr) {
         float off2 = 0.0f;
         for (int r = 0; r < 3 && !parts.empty(); r++) {
-            const float off = parts[0].from[r] - sheet->middle[r];
+            const float off = parts[0].from[r] - sheet->middle[r], by = group.ship[r] - group.ship_before[r];
             off2 += off * off;
+            flown += by * by;
         }
+        flown = more * (std::sqrt(flown) + 2.0f);
         /* The ones round the ship come last, and most sheets have none in reach of it. */
-        count = parts.empty() || off2 > (sheet->reach + NearNone) * (sheet->reach + NearNone) ? sheet->always : count;
-        pushed = wake_box(parts, sheet->largest);
+        const float none = sheet->reach + NearNone + flown;
+        count = parts.empty() || off2 > none * none ? sheet->always : count;
+        near_pushed = pushed = wake_box(parts, sheet->largest);
+        for (int r = 0; r < 3; r++) {
+            near_pushed.low[r] -= flown;
+            near_pushed.high[r] += flown;
+        }
     }
-    for (int i = 0; i < count; i++) {
+    const auto look_at = [&](int i, bool in_reach) {
         const SkiesFineRock &strewn = group.rocks[i];
         const bool near = (strewn.shape & SKIES_ROCK_NEAR) != 0;
-        const float share = !near ? 1.0f : parts.empty() ? 0.0f : near_share(parts[0].from, strewn); /* the first begins at the ship */
+        const float at[3] = {strewn.rows[3], strewn.rows[7], strewn.rows[11]};
+        if (near && (parts.empty() || near_none(parts[0].from, at, 0.0f, flown))) { /* the first begins at the ship */
+            return;
+        }
+        const bool reached = in_reach && !parts.empty() && (sheet == nullptr || near_pushed.has(strewn.rows));
+        if (!near && !reached) {
+            add(strewn, from == nullptr ? i : -1);
+            return;
+        }
+        if (sheet != nullptr) { /* most of those round the ship are behind the camera: a push is dear to work out */
+            float seen[3];
+            place(at, seen);
+            if (!in_sight(seen, strewn.size * RockReach + (reached ? wake_furthest(strewn.size) : 0.0f))) {
+                return;
+            }
+        }
+        if (more > 0.0f) {
+            loose.push_back(uint32_t(i));
+        }
+        const float share = near ? near_share(parts[0].from, strewn) : 1.0f;
         if (share <= 0.0f) {
-            continue;
+            return;
         }
-        const bool moved = !parts.empty() && (sheet == nullptr || pushed.has(strewn.rows));
-        if (!near && !moved) {
-            add(strewn);
-            continue;
-        }
-        still = false;
         SkiesFineRock rock = strewn;
         if (near) {
             for (int r = 0; r < 12; r++) {
@@ -480,34 +574,55 @@ bool look_for(const RockGroup &group, const float *matrix, const float *projecti
             }
             rock.size *= share;
         }
-        if (moved) {
+        if (sheet == nullptr || pushed.has(strewn.rows)) {
             const Struck struck = push_aside(parts, rock);
             SkiesFineRock chips[ChipsMax];
             for (int thrown = throw_chips(rock, struck, chips); thrown > 0; thrown--) {
-                add(chips[thrown - 1]);
+                add(chips[thrown - 1], -1);
             }
         }
-        add(rock);
+        add(rock, -1);
+    };
+    if (from != nullptr) {
+        for (uint32_t i = 0; i < from->loose; i++) {
+            look_at(int(found_loose[from->loose_start % FoundMax + i]), true);
+        }
+    } else if (sheet != nullptr && sheet->cells != nullptr) {
+        /* A few dozen at a time: of the sheets in sight most stones are not, or are too small to be drawn. */
+        for (const SkiesFineCell *cell = sheet->cells; cell < sheet->cells + sheet->cell_count && cell->first < count; cell++) {
+            float seen[3];
+            place(cell->middle, seen);
+            const bool reached = !parts.empty() && near_pushed.near(cell->middle, cell->reach);
+            if (!in_sight(seen, cell->reach + (reached ? wake_furthest(cell->largest) : 0.0f)) ||
+                cell->largest * projection[5] < Speck * (-seen[2] - cell->reach - more * FoundNear) ||
+                (cell->first >= sheet->always && near_none(parts[0].from, cell->middle, cell->reach, flown))) {
+                continue;
+            }
+            for (int i = cell->first; i < cell->first + cell->count; i++) {
+                look_at(i, reached);
+            }
+        }
+    } else {
+        for (int i = 0; i < count; i++) {
+            look_at(i, true);
+        }
     }
+    keep();
     all.clear();
+    /* The fixed and the loose of each level and shape together. */
+    const Instance *fixed = from != nullptr && from->total != 0 ? &found_stones[from->start % FoundMax] : nullptr;
     for (int i = 0; i < Buckets; i++) {
-        payload.count[i] = uint16_t(bucket[i].size());
-        all.insert(all.end(), bucket[i].begin(), bucket[i].end());
+        const size_t many = from != nullptr ? from->count[i] : bucket[i].size();
+        if (many != 0) {
+            const Instance *const first = from != nullptr ? fixed : bucket[i].data();
+            all.insert(all.end(), first, first + many);
+            fixed += from != nullptr ? many : 0;
+        }
+        all.insert(all.end(), loose_bucket[i].begin(), loose_bucket[i].end());
+        payload.count[i] = uint16_t(many + loose_bucket[i].size());
     }
     stones = all.data();
     total = uint32_t(all.size());
-    if (more > 0.0f && still && total != 0 && total <= FoundMax / 4) {
-        found_stones.resize(FoundMax);
-        if (found_end % FoundMax + total > FoundMax) {
-            found_end += FoundMax - found_end % FoundMax; /* in one piece */
-        }
-        memcpy(&found_stones[found_end % FoundMax], stones, total * sizeof(Instance));
-        kept.good = true;
-        kept.start = found_end;
-        kept.total = total;
-        memcpy(kept.count, payload.count, sizeof(kept.count));
-        found_end += total;
-    }
     return total != 0;
 }
 
@@ -525,14 +640,18 @@ bool submit(const RockGroup &group, const float *matrix, const float *view, cons
     Payload payload{};
     const Instance *stones = nullptr;
     uint32_t total = 0;
-    const bool same = again && kept.good && found_end - kept.start <= FoundMax && sees_the_same(group, matrix, projection);
+    const bool same = again && kept.good && found_end - kept.start <= FoundMax && found_loose_end - kept.loose_start <= FoundMax &&
+                      sees_the_same(group, matrix, projection);
     const bool ice = group.rocks[0].what == SKIES_ROCK_ICE;
     payload.first_shape = ice ? RockShapes : 0;
-    if (same) {
+    if (same && kept.loose == 0) {
+        if (kept.total == 0) {
+            return true;
+        }
         stones = &found_stones[kept.start % FoundMax];
         total = kept.total;
         memcpy(payload.count, kept.count, sizeof(payload.count));
-    } else if (!look_for(group, matrix, projection, motion, again, payload, stones, total)) {
+    } else if (!look_for(group, matrix, projection, motion, again, same ? &kept : nullptr, payload, stones, total)) {
         return true;
     }
     Uniforms to{};
@@ -608,10 +727,70 @@ void rocks_again(const void *data, size_t size) {
 
 extern "C" int skies_fine_rocks_late = 0;
 
+/*
+ * skies_fine_rocks_cells (port; --rocks, from measure_spread in rocks.c).
+ * Game: none; once for each pebble sheet that stones stand for.
+ * In: its stones, those there only round the ship last, and where that begins (sheet->always).
+ * Out: the stones in another order, cell by cell, and the cells in the sheet; the ones round the ship are still last.
+ * Side effects: takes memory for the cells, which stays.
+ * Confirmed: 300 pictures of 60 made-up sheets on a PC have the same stones as without the cells (2026-12-29).
+ */
+extern "C" void skies_fine_rocks_cells(SkiesFineRock *rocks, int count, SkiesFineSheet *sheet) {
+    constexpr int Most = 48;
+    std::vector<SkiesFineCell> cells;
+    std::vector<std::pair<int, int>> left;
+    left.emplace_back(sheet->always, count);
+    left.emplace_back(0, sheet->always);
+    while (!left.empty()) {
+        const auto [first, end] = left.back();
+        left.pop_back();
+        if (first >= end) {
+            continue;
+        }
+        float low[3] = {1e9f, 1e9f, 1e9f}, high[3] = {-1e9f, -1e9f, -1e9f};
+        for (int i = first; i < end; i++) {
+            for (int r = 0; r < 3; r++) {
+                low[r] = std::min(low[r], rocks[i].rows[r * 4 + 3]);
+                high[r] = std::max(high[r], rocks[i].rows[r * 4 + 3]);
+            }
+        }
+        if (end - first > Most) { /* in two halves, across the way they stand furthest apart */
+            int axis = 0;
+            for (int r = 1; r < 3; r++) {
+                axis = high[r] - low[r] > high[axis] - low[axis] ? r : axis;
+            }
+            const int middle = (first + end) / 2;
+            std::nth_element(rocks + first, rocks + middle, rocks + end, [axis](const SkiesFineRock &a, const SkiesFineRock &b) {
+                return a.rows[axis * 4 + 3] < b.rows[axis * 4 + 3];
+            });
+            left.emplace_back(middle, end);
+            left.emplace_back(first, middle);
+            continue;
+        }
+        SkiesFineCell cell = {{(low[0] + high[0]) * 0.5f, (low[1] + high[1]) * 0.5f, (low[2] + high[2]) * 0.5f}, 0.0f, 0.0f, first, end - first};
+        for (int i = first; i < end; i++) {
+            float off2 = 0.0f;
+            for (int r = 0; r < 3; r++) {
+                const float off = rocks[i].rows[r * 4 + 3] - cell.middle[r];
+                off2 += off * off;
+            }
+            cell.reach = std::max(cell.reach, std::sqrt(off2) + rocks[i].size * RockReach * 1.04f);
+            cell.largest = std::max(cell.largest, rocks[i].size);
+        }
+        cells.push_back(cell);
+    }
+    auto *const made = static_cast<SkiesFineCell *>(malloc(cells.size() * sizeof(SkiesFineCell)));
+    if (made != nullptr) {
+        std::copy(cells.begin(), cells.end(), made);
+    }
+    sheet->cells = made;
+    sheet->cell_count = made != nullptr ? int(cells.size()) : 0;
+}
+
 extern "C" int skies_fine_rocks_enabled(void) { return skies_rocks_on != 0 && skies_rocks_fine != 0; }
 
 /* Until then the game's own are drawn. */
-extern "C" int skies_fine_rocks_ready(void) { return skies_fine_rocks_enabled() && sun_asked && (skies_fast() || pipelines.drawable()); }
+extern "C" int skies_fine_rocks_ready(void) { return skies_fine_rocks_enabled() && sun_asked && (skies_fast() || (pipelines.drawable() && ice_pipelines.drawable())); }
 
 /*
  * skies_fine_rocks_draw (port; --rocks, from skies_rock_model).

@@ -79,6 +79,7 @@ extern "C" {
 #include "platform.h"
 
 #include "../controls/controls.h"
+#include "../controls/mouse.h"
 /* The tasks the hide levels leave out, by their callbacks (each task's first word,
  * SkiesTask in src/game/include/task.h; only their addresses are used here). The HUD: */
 void battle_gauge_hud_task(void *);      /* src/game/battle/party_hud.c: the party's gauges */
@@ -1085,6 +1086,7 @@ extern "C" void skies_photo_hold(int kept) {
                   camera.eye[2], game_far);
     }
     state = kHolding;
+    skies_mouse_hold(0); /* the pointer is free until the right button asks for it */
     hide_level = 0;
     hour = -1.0f;
     have_sky = have_view && skies_day_night_photo_open() != 0;

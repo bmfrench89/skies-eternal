@@ -36,6 +36,15 @@
 #define EFFECT_HP_MP 50        /* HP and MP: the item codes party_member_record knows */
 #define EFFECT_HP_MP_FULL 51
 #define TARGET_ALL 2
+#define SHIP_ITEM_IDS 0x1E0
+#define SHIP_ITEM_COUNT 30
+#define EFFECT_REPAIR 0x64     /* a ship item's: ten times `power` HP, */
+#define EFFECT_REPAIR_FULL 0x65 /* and all of it (ship_item_apply_effect) */
+#define SHIP_TARGET 4          /* the target screen's row for the ship */
+#define SHIP_CANNON 5          /* item_category */
+#define SHIP_ACCESSORY 6
+#define CANNON_PLACES 4        /* the fifth is the ship's own gun, which stays */
+#define ACCESSORY_PLACES 3
 #define DEATHLESS 0x4000        /* gear_worth: above any accessory's defenses */
 #define USABLE_FREE 2          /* equipment_check_usable: this member's to wear, and a copy to spare */
 #define BONUS_ATTACK 0x10      /* inventory_item_value_by_kind's keys */
@@ -58,6 +67,10 @@ extern short inventory_item_value_by_kind(int item_id, int kind);
 extern GrowthTables *growth_tables;
 extern unsigned char party_derived_stats[]; /* 0x78 bytes a character: +0x4A Will, +0x52 Attack */
 extern int moonberry_owned_count(void);
+extern ItemRecord ship_item_records[]; /* from id 0x1E0 */
+extern int item_category(int id);
+extern int field_menu_ship_max_hp(void);
+extern int field_menu_ship_target_available(void);
 
 /* What inventory_query_run fills in for a member's S-moves (moonberry_screen.c). */
 typedef struct SmoveQuery {
@@ -103,6 +116,10 @@ int field_menu_view(FieldMenuView *view) {
     view->smove_row = pages[FIELD_MENU_SMOVES].lists[0].selected;
     view->feeding = pages[FIELD_MENU_SMOVES].mode == SMOVES_ASKS;
     view->feed_no = view->feeding && pages[FIELD_MENU_SMOVES].lists[1].selected != 0;
+    view->ship_tab = pages[FIELD_MENU_SHIP].lists[2].selected;
+    view->ship_place = pages[FIELD_MENU_SHIP].lists[0].selected;
+    view->part_page = pages[FIELD_MENU_PARTS].lists[4].selected;
+    view->part_row = pages[FIELD_MENU_PARTS].lists[0].selected;
     return 1;
 }
 
@@ -144,6 +161,7 @@ int field_menu_party_digest(void) {
     for (i = 0; i < ITEM_COUNT; i++) {
         digest = digest * 31 + (unsigned int)(game_progress.cells_714[i].id * 128 + game_progress.cells_714[i].count);
     }
+    digest = digest * 31 + (unsigned int)game_progress.ship_hp;
     return (int)digest;
 }
 
@@ -293,6 +311,50 @@ int field_menu_best_refill(int percent, FieldMenuCure *cure) {
     return found;
 }
 
+int field_menu_ship_hp(void) {
+    int maximum = field_menu_ship_target_available() ? field_menu_ship_max_hp() : 0;
+    return maximum > 0 ? (int)((long long)game_progress.ship_hp * 100 / maximum) : 100;
+}
+
+/* The ship item that wastes nothing and gives the most, else the one that wastes least. */
+int field_menu_best_repair(int percent, FieldMenuCure *cure) {
+    int i, seen = 0, missing, found = 0;
+    if (field_menu_ship_hp() >= percent) {
+        return 0;
+    }
+    missing = field_menu_ship_max_hp() - game_progress.ship_hp;
+    for (i = 0; i < SHIP_ITEM_COUNT; i++) {
+        const InventoryCell *cell = &game_progress.cells_994[i];
+        const ItemRecord *item;
+        int gives;
+        if (cell->id == -1) {
+            continue;
+        }
+        seen++;
+        if (cell->id < SHIP_ITEM_IDS || cell->id >= SHIP_ITEM_IDS + SHIP_ITEM_COUNT || cell->count <= 0) {
+            continue;
+        }
+        item = &ship_item_records[cell->id - SHIP_ITEM_IDS];
+        if (!(item->usable & USABLE_IN_MENU) || (item->effect != EFFECT_REPAIR && item->effect != EFFECT_REPAIR_FULL)) {
+            continue;
+        }
+        gives = item->effect == EFFECT_REPAIR_FULL ? field_menu_ship_max_hp() : item->power * 10;
+        if (found && (gives > missing ? gives >= cure->amount : cure->amount <= missing && gives <= cure->amount)) {
+            continue;
+        }
+        found = 1;
+        cure->kind = FIELD_MENU_KIND_ITEM;
+        cure->tab = FIELD_MENU_TAB_SHIP;
+        cure->id = cell->id;
+        cure->all = 0;
+        cure->target = SHIP_TARGET;
+        cure->page = (seen - 1) / ROWS_A_PAGE;
+        cure->row = (seen - 1) % ROWS_A_PAGE;
+        cure->amount = gives;
+    }
+    return found;
+}
+
 /* What a member wears in one of the three places, or -1. */
 static int worn(const CharacterRecord *member, int gear) {
     return gear == FIELD_MENU_WEAPON ? member->weapon : gear == FIELD_MENU_ARMOR ? member->armor : member->accessory;
@@ -306,6 +368,12 @@ int field_menu_gear_digest(void) {
         for (gear = FIELD_MENU_WEAPON; member != 0 && gear <= FIELD_MENU_ACCESSORY; gear++) {
             digest = digest * 641 + (unsigned int)(worn(member, gear) + 2);
         }
+    }
+    for (slot = 0; slot < CANNON_PLACES; slot++) {
+        digest = digest * 641 + (unsigned int)(game_progress.ship_parts[slot] + 2);
+    }
+    for (slot = 0; slot < ACCESSORY_PLACES; slot++) {
+        digest = digest * 641 + (unsigned int)(game_progress.ship_items_158A[slot] + 2);
     }
     return (int)digest;
 }
@@ -367,6 +435,38 @@ int field_menu_better_gear(FieldMenuGear *out) {
                 return 1;
             }
         }
+    }
+    return 0;
+}
+
+int field_menu_fitted(int item, int place) {
+    int kind = item_category(item);
+    return kind == SHIP_CANNON && place >= 0 && place < CANNON_PLACES         ? game_progress.ship_parts[place]
+           : kind == SHIP_ACCESSORY && place >= 0 && place < ACCESSORY_PLACES ? game_progress.ship_items_158A[place]
+                                                                              : -1;
+}
+
+/* The part list shows what the place can have in the bag's order, six a page, like the members' gear; a
+ * part whose every copy is in another place is left out (equipment_check_usable). */
+int field_menu_fit(int item, int place, FieldMenuPart *part) {
+    int kind = item_category(item), cannon = kind == SHIP_CANNON, i, seen = 0;
+    const InventoryCell *cells = cannon ? game_progress.cells_A0C : game_progress.cells_AAC;
+    if ((!cannon && kind != SHIP_ACCESSORY) || place < 0 || place >= (cannon ? CANNON_PLACES : ACCESSORY_PLACES) ||
+        !field_menu_ship_target_available() || field_menu_fitted(item, place) == item) {
+        return 0;
+    }
+    for (i = 0; i < (int)(sizeof(game_progress.cells_A0C) / sizeof(game_progress.cells_A0C[0])); i++) {
+        if (cells[i].id == -1 || equipment_check_usable(place, cells[i].id) != USABLE_FREE) {
+            continue;
+        }
+        if (cells[i].id == item) {
+            part->tab = !cannon;
+            part->place = place;
+            part->page = seen / ROWS_A_PAGE;
+            part->row = seen % ROWS_A_PAGE;
+            return 1;
+        }
+        seen++;
     }
     return 0;
 }
@@ -442,9 +542,35 @@ static int best_feeds(int slot, int held, FieldMenuFeed *feed) {
     return most;
 }
 
+static int wanted_by, wanted_move; /* the S-move asked for (`feed CHARACTER MOVE`), 0 for none, and whose */
+
+void field_menu_feed_for(int character, int move) {
+    wanted_by = character;
+    wanted_move = move;
+}
+
+/* The S-move asked for: 1 with what it still takes, -1 while the bag holds too few, which are then kept
+ * for it, 0 when none is asked for or its owner knows it or is not in the party. */
+static int wanted_feed(FieldMenuFeed *feed) {
+    int slot;
+    for (slot = 0; wanted_move >= SPELLS && wanted_move < MOVES && slot < 4; slot++) {
+        const CharacterRecord *member = member_in(slot);
+        if (member == 0 || game_progress.party[slot] != wanted_by || knows(member, wanted_move) ||
+            growth_tables->pairs[wanted_move][0] != wanted_by) {
+            continue;
+        }
+        feed->member = slot;
+        feed->cost = growth_tables->pairs[wanted_move][1] - member->moonberries;
+        feed->id = wanted_move;
+        return feed->cost > 0 && feed->cost <= moonberry_owned_count() ? 1 : -1;
+    }
+    return 0;
+}
+
 int field_menu_next_feed(FieldMenuFeed *feed) {
     SmoveQuery query;
-    if (growth_tables == 0 || best_feeds(0, moonberry_owned_count(), feed) <= 0) {
+    int wanted = growth_tables != 0 ? wanted_feed(feed) : -1;
+    if (wanted < 0 || (wanted == 0 && best_feeds(0, moonberry_owned_count(), feed) <= 0)) {
         return 0;
     }
     inventory_query_run(&query, game_progress.party[feed->member], 0, 0, 2); /* as the screen asks */

@@ -35,6 +35,8 @@ void skies_vlog(SkiesLogLevel level, const char *module, const char *format, va_
  * on a terminal; skies_console_flush waits a bounded time for the queue to drain. */
 void skies_console_write(int to_stderr, const char *line);
 void skies_console_flush(void);
+/* The process is crashing: writes the lines still queued, waiting for nothing. */
+void skies_console_crashed(void);
 
 /* Windows: when the game has no console and its output isn't redirected (a double-click
  * starts the GUI program, docs/windows.md), sends stdout and stderr to skies-eternal.log
@@ -42,7 +44,8 @@ void skies_console_flush(void);
 void skies_log_to_file_without_console(void);
 
 /* Windows crash and stall reports (crash_report.c; nothing elsewhere): an unhandled
- * exception or abort() logs its stack and writes a minidump beside the log;
+ * exception or abort() logs its stack, writes it to skies-eternal-crash.txt (which holds
+ * no paths or names, to be posted) and leaves a minidump beside it;
  * skies_crash_log_handles points the process's standard handles at the log file;
  * skies_crash_watch_game starts a watchdog that logs the game thread's stack when no
  * frame ends (skies_crash_heartbeat, each VIWaitForRetrace) for 10 seconds. */
@@ -673,6 +676,12 @@ void skies_save_files_enable(int on);
 void skies_save_files_import_from(const char *path);
 int skies_save_files_import(void);
 
+/* Automatic saves (--auto-save, src/features/saves/auto_save.c, decision 0063): every few minutes, at
+ * a moment nobody is steering, a save state in one of three slots of their own and a save in one of
+ * three files of their own. The launcher sets it. */
+void skies_auto_save_enable(int on);
+int skies_auto_save_enabled(void);
+
 /* Start in a scene (--start-scene, src/features/startscene/start_scene.c,
  * docs/start-scene.md): _configure takes "me002a" and returns 0 for a name that is not a
  * scene's. The title (src/game/menus/title_front.c) calls the other two. */
@@ -761,6 +770,20 @@ void skies_camera_control_enable(int on, int invert_tilt);
 int skies_camera_control(void);
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed);
 int skies_camera_control_dpad(unsigned int held);
+int skies_camera_control_tilt(int units, int angle); /* for mouse_camera.c */
+/* The mouse camera (--mouse-camera[=inverted], --mouse-sensitivity <percent>,
+ * src/features/camera/mouse_camera.c, docs/camera-control.md "The mouse"): on foot the mouse turns
+ * and tilts the follow camera. Off by default. PADRead asks _read for the hand's turn since the
+ * last read and gives it, or a replay's, to _turn; camera_follow_step takes it with _begin and _end. */
+void skies_mouse_camera_set(int on, int invert);
+int skies_mouse_sensitivity_set(int percent); /* 0, having logged why, outside 10 to 500 */
+int skies_mouse_camera(void); /* on, or a replay has turned the camera */
+int skies_mouse_camera_read(int players, int *yaw, int *pitch);
+void skies_mouse_camera_turn(int yaw, int pitch, int from_replay);
+int skies_mouse_camera_moved(void); /* since it was last asked */
+int skies_mouse_camera_begin(const void *base, void *focus, void *eye, int wanted, int input_allowed, int request);
+int skies_mouse_camera_placed(int walks);
+void skies_mouse_camera_end(const void *base, const void *focus, void *eye);
 /* Field of view (--field-of-view <percent>, camera_control.c): the 3D view widened by the
  * percent (50 to 200; 100 is the console's). _set returns 0, having logged why, outside that. */
 int skies_field_of_view_set(int percent);
@@ -1038,12 +1061,22 @@ typedef struct SkiesFineRock {
 enum { SKIES_ROCK_BROWN, SKIES_ROCK_GREY, SKIES_ROCK_ICE };
 enum { SKIES_ICE_SPIKE, SKIES_ICE_PEAK, SKIES_ICE_WIDE_TOP, SKIES_ICE_BROAD, SKIES_ICE_LUMP, SKIES_ICE_SHAPES }; /* an iceberg's `shape` */
 enum { SKIES_ROCK_NEAR = 0x100 }; /* one of a sheet's that is there only round the ship */
+/* Some of a sheet's stones that stand together, one after another in its list. */
+typedef struct SkiesFineCell {
+    float middle[3], reach; /* as the sheet's */
+    float largest;
+    int first, count;
+} SkiesFineCell;
 /* Where a sheet's stones stand, so that those out of sight cost nothing one by one. Each is as large every way as its size. */
 typedef struct SkiesFineSheet {
     float middle[3], reach; /* in the model's space: every stone lies whole within `reach` of the middle */
     float largest;          /* the largest one's size */
     int always;             /* the first SKIES_ROCK_NEAR one's number: they come last */
+    const SkiesFineCell *cells; /* all of its stones, none in two; those of the SKIES_ROCK_NEAR ones last */
+    int cell_count;
 } SkiesFineSheet;
+/* Puts a sheet's stones in the order of its cells, and makes these. They stay for good, as the stones do. */
+void skies_fine_rocks_cells(SkiesFineRock *rocks, int count, SkiesFineSheet *sheet);
 int skies_fine_rocks_enabled(void);
 int skies_fine_rocks_ready(void); /* its shaders and meshes are made */
 /* `sheet` is NULL for a stone alone. 0: not taken. */

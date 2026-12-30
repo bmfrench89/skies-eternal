@@ -106,6 +106,7 @@
 #define WELL 65              /* care: and percent of HP under which a member is healed alone in that plan */
 #define ALONE 2              /* care: members up at which whoever leads raises too */
 #define STILL_STRIKES 25     /* care: and percent of that hit's HP whoever leads must have to strike in its way, strengthened */
+#define WORTH_RENEWING 35    /* care: percent of the whole party's HP that must be gone for Lunar Light */
 #define SHARPEN_EVERY 4      /* care: rounds before a costly S-move waits for Increm again */
 #define SAVE_ROUNDS 3         /* care: rounds a better S-move is saved for */
 #define WORTH_SAVING 120      /* care: and percent of what the Spirit would do now that it must do */
@@ -377,9 +378,15 @@ static Order endure(void) {
 /* The effect codes (item_use_screen.c, battle_slot_party_screen_index): 0x1F and 0x32 heal by
  * their power, 0x20 and 0x33 all of it; 0x1B, 0x1C and 0x2F revive; 0x1D and 0x1E cure.
  * Checked against the disc's records (2026-12-25): 0x1B brings back half the HP and can fail, 0x1C all
- * of it, 0x2F the whole party's. */
+ * of it, 0x2F the whole party's. That one, Fina's Lunar Light, fills up
+ * whoever is still standing too: its handler, battle_action_restore_all_hp (entry 47 of battle_action_handlers,
+ * read from the DOL on 2026-12-29), does not ask who has fallen. */
+static int renews(int effect) {
+    return effect == 0x2F;
+}
+
 static int heals_fully(int effect) {
-    return effect == 0x20 || effect == 0x33;
+    return effect == 0x20 || effect == 0x33 || renews(effect);
 }
 
 static int heals(int effect) {
@@ -1390,12 +1397,16 @@ static int free_stopped(int member, Order *out) {
  * 65% of the first and 85% of the second, where healing by need won a twentieth and half. */
 static int weather(int member, int available, int target, Order *out) {
     int slot, cost = 0, percent = battle_attack_percent(member), hp = battle_slot_hp(member, NULL), lead = -1, blow, spirit = battle_party_spirit();
-    int able = available & (1 << BATTLE_COMMAND_SMOVE), move, up = 0;
+    int able = available & (1 << BATTLE_COMMAND_SMOVE), move, up = 0, party = 0, maximum;
     for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
         lead = battle_slot_able(slot) && leads(slot) ? slot : lead;
         up += battle_slot_able(slot) != 0;
+        battle_slot_hp(slot, &maximum);
+        party += maximum > 0;
     }
-    if (lead < 0 || dear_blow(lead, &cost) <= 0) {
+    /* A party of two has nobody to spare for it: both would raise and heal, and nobody strike. Event battle 3 was
+     * lost so in round 65 with 7,532 of the boss's 9,989 HP left (the mini PC, 2026-12-29); without the plan it was won in 11. */
+    if (party <= ALONE || lead < 0 || dear_blow(lead, &cost) <= 0) {
         return 0;
     }
     move = able ? best_smove(member, 0, 1) : -1;
@@ -1423,7 +1434,6 @@ static int weather(int member, int available, int target, Order *out) {
         return 1;
     }
     for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
-        int maximum;
         if (hp_to_be(slot, &maximum) == 0 && find_help(member, items_open, revives, 2, 0, slot, out)) {
             return 1;
         }
@@ -1444,6 +1454,106 @@ static int weather(int member, int available, int target, Order *out) {
         }
     }
     *out = make((available & (1 << BATTLE_COMMAND_FOCUS)) == 0 || brimming() || guard_saves(member) ? BATTLE_COMMAND_GUARD : BATTLE_COMMAND_FOCUS, -1);
+    return 1;
+}
+
+/* Lunar Light, once enough of the party's HP is gone with what is planned so far, the fallen counted whole: it does in one
+ * turn what four would, and the turns are what the Banes' Explosive Powder (event battle 166, 3,300 from each
+ * of the four) leaves too few of. It goes before the raising and healing of one member at a time. */
+static int renew(int member, Order *out) {
+    int slot, gone = 0, whole = 0;
+    if (!against_boss || !find_help(member, 0, renews, 0, 1, -1, out)) {
+        return 0;
+    }
+    for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
+        int maximum, hp = hp_to_be(slot, &maximum);
+        if (hp >= 0) {
+            gone += maximum - hp;
+            whole += maximum;
+        }
+    }
+    if (gone * 100 < whole * WORTH_RENEWING) {
+        return 0;
+    }
+    skies_events_note("renews %d of %d gone", gone, whole);
+    return 1;
+}
+
+/* Whoever's S-move does most, of those who are up; -1 when nobody has one. */
+static int chief(void) {
+    int slot, id, best = -1, most = 0;
+    for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
+        for (id = 0x24; id < MOVE_COUNT && battle_slot_able(slot); id++) {
+            BattleMoveAbout about;
+            if (battle_move_known(battle_party_character(slot), id) && battle_move_about(id, &about) && about.attack && !kills(id) &&
+                blow_worth(slot, id) > most) {
+                most = blow_worth(slot, id);
+                best = slot;
+            }
+        }
+    }
+    return best;
+}
+
+/* The plan against enemies that announce their heavy hits (event battle 17: Engage, then Death Waltz in the enemy's
+ * next turn, 2,000 to 2,900 HP from each of the four, and each of the two enemies has it). Whoever an announced hit
+ * would fell, with a usual round's losses on top, guards, which halves it. Whoever strikes hardest strikes, and heals
+ * the whole party first when low, since nobody choosing before the others can know what they will do. The others
+ * raise, heal the party as soon as that gives back a little more than one member's worth, give Increm to all, and use
+ * the Spirit. In a model of that battle, told of the tell, it won 68 in 100, and the plan for other bosses 19 (2026-12-29). */
+static int brace(int member, int available, int target, Order *out) {
+    int maximum, hp = hp_to_be(member, &maximum), lead = chief(), slot, i, alone, power, spell;
+    int told = skies_battle_watch_announced(member), usual = skies_battle_watch_worst_round(member);
+    int move = (available & (1 << BATTLE_COMMAND_SMOVE)) != 0 ? best_smove(member, 0, 1) : -1;
+    int guards = told > 0 && hp > told / 2 && (available & (1 << BATTLE_COMMAND_GUARD)) != 0;
+    BattleMoveAbout about;
+    Order party;
+    if (!against_boss || !skies_battle_watch_tells() || lead < 0) {
+        return 0;
+    }
+    if (guards && hp <= told + told / 10 + (member == lead ? 0 : usual)) {
+        *out = make(BATTLE_COMMAND_GUARD, -1);
+        return 1;
+    }
+    if (member == lead) {
+        if (hp * 100 < maximum * HIT_LOW && heals_party(member, -1, out)) {
+            return 1;
+        }
+        *out = move >= 0 ? make_at(BATTLE_COMMAND_SMOVE, move, target)
+                         : make((available & (1 << BATTLE_COMMAND_FOCUS)) != 0 ? BATTLE_COMMAND_FOCUS : BATTLE_COMMAND_GUARD, -1);
+        return 1;
+    }
+    for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
+        if (hp_to_be(slot, &maximum) == 0 && find_help(member, items_open, revives, 2, 0, slot, out)) {
+            return 1;
+        }
+    }
+    if (find_help(member, items_open, heals, 1, 1, -1, &party) && battle_move_about(party.id, &about)) {
+        power = heals_fully(about.effect) ? 9999 : about.power;
+        if (gives_back(power, -1, &alone) > (power > 1000 ? 1000 : power)) {
+            *out = party;
+            return 1;
+        }
+    }
+    for (i = 0; i < BATTLE_PARTY_SLOTS; i++) {
+        slot = (lead + i) % BATTLE_PARTY_SLOTS;
+        if (battle_slot_able(slot) && battle_attack_percent(slot) == 100 && !given(slot, 0) &&
+            find_help(member, 0, strengthens, 0, 0, slot, out)) {
+            return 1;
+        }
+    }
+    if (move >= 0) {
+        *out = make_at(BATTLE_COMMAND_SMOVE, move, target);
+        return 1;
+    }
+    if (guards && hp <= told * 2) {
+        *out = make(BATTLE_COMMAND_GUARD, -1);
+        return 1;
+    }
+    spell = brimming() && (available & (1 << BATTLE_COMMAND_MAGIC)) != 0 ? best_spell(member, 0) : -1;
+    *out = spell >= 0 ? make_at(BATTLE_COMMAND_MAGIC, spell, target)
+           : !brimming() && (available & (1 << BATTLE_COMMAND_FOCUS)) != 0 ? make(BATTLE_COMMAND_FOCUS, -1)
+                                                                          : make_at(BATTLE_COMMAND_ATTACK, -1, target);
     return 1;
 }
 
@@ -1491,7 +1601,13 @@ static Order care(const BattleMenuView *ring) {
     if (free_stopped(member, &help)) {
         return help;
     }
+    if ((ring->available & (1 << BATTLE_COMMAND_SMOVE)) != 0 && renew(member, &help)) {
+        return help;
+    }
     if ((ring->available & (1 << BATTLE_COMMAND_MAGIC)) != 0 && fallen < 2 && weaken(member, only_boss >= 0 ? only_boss : biggest, &help)) {
+        return help;
+    }
+    if (brace(member, ring->available, weakest, &help)) {
         return help;
     }
     if (heavy_now) {

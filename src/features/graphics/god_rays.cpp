@@ -281,6 +281,7 @@ struct Rays {
     uint32_t slot;
     aurora::gfx::Range uniforms;
     uint32_t width, height;
+    uint32_t clouded; /* whether the draw is CompositeShader's Clouded */
 };
 
 /* As many as the ink's: with --fps a tick makes several pictures (aurora's replays). */
@@ -299,7 +300,7 @@ uint32_t next_slot;
 wgpu::TextureView no_normals; /* 1x1, unfogged: before aurora's normal buffer exists */
 wgpu::BindGroupLayout once_layout, source_layout, march_layout, composite_layout;
 wgpu::ComputePipeline once_pipeline, source_pipeline, march_pipeline;
-wgpu::ShaderModule composite_module;
+wgpu::ShaderModule composite_module, clouded_module;
 wgpu::Buffer once;                         /* find_once's results */
 wgpu::TextureView source_view, sum_view;   /* the shafts' source and the march's sums, for a picture of: */
 uint32_t targets_width, targets_height;
@@ -457,7 +458,7 @@ fn sky_at(c: vec2i) -> f32 {
 // Whether the picture has the real clouds (--real-clouds), which then stand in for the cloud
 // layer below.
 fn real_clouds() -> bool {
-    return p.fog.y > 0.0;
+    return Clouded || p.fog.y > 0.0;
 }
 
 // How much the cloud sea at uv takes of the sun's light rather than hiding it: below the horizon the
@@ -693,30 +694,33 @@ fn marched(uv: vec2f) -> f32 {
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / p.size.xy;
     band = once.band;
-    if (p.size.w > 7.5) {
+    // Clouded is a constant (make_module): the real clouds are in the picture and have drawn the sun itself, and this is no debug view. Such a
+    // picture's shader has none of the rest, which a chip pays for though it never runs (docs/god-rays.md, 2026-12-30).
+    let view = select(p.size.w, 0.0, Clouded);
+    if (view > 7.5) {
         return vec4f(vec3f(fog_at(texel(uv))), 1.0);
     }
     // View 7: the normal pass with a red cross at the sun, to check it against the sky.
     let px = abs(pos.xy - p.sun.xy * p.size.xy);
-    if (p.size.w > 6.5 && max(px.x, px.y) < 14.0 && min(px.x, px.y) < 1.5) {
+    if (view > 6.5 && max(px.x, px.y) < 14.0 && min(px.x, px.y) < 1.5) {
         return vec4f(1.0, 0.0, 0.0, 1.0);
     }
-    if (p.size.w > 4.5 && p.size.w < 5.5) {
+    if (view > 4.5 && view < 5.5) {
         return vec4f(vec3f(cloud_at(from_sun(uv))), 1.0);
     }
-    if (p.size.w > 3.5 && p.size.w < 4.5) {
+    if (view > 3.5 && view < 4.5) {
         return vec4f(vec3f(transmit(uv)), 1.0);
     }
-    if (p.size.w > 2.5 && p.size.w < 3.5) {
+    if (view > 2.5 && view < 3.5) {
         let d = textureLoad(depth_tex, texel(uv), 0).r;
         let g = select(d, 1.0 - d, p.proj.z > 0.5);
         let f = view_distance(texel(uv)) / (p.proj.y / p.proj.x);
         return vec4f(fract(f * 10.0), f, select(0.0, 1.0, g >= 1.0), 1.0);
     }
-    if (p.size.w > 1.5 && p.size.w < 2.5) {
+    if (view > 1.5 && view < 2.5) {
         return vec4f(sky_amount(uv), 0.0, select(0.0, 1.0, length(from_sun(uv)) < 0.02), 1.0);
     }
-    if (p.size.w > 0.5 && p.size.w < 1.5) {
+    if (view > 0.5 && view < 1.5) {
         return vec4f(vec3f(source(uv)), 1.0);
     }
 
@@ -760,7 +764,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     var keep = 1.0;
     var cloud_light = vec3f(0.0);
     if (p.glow.z > 0.0) {
-        if (p.fog.w < 1.0 || p.mood.y > 0.0) {
+        if (!Clouded && (p.fog.w < 1.0 || p.mood.y > 0.0)) {
             let here = transmit(uv);
             let vis = once.visible;
             let cloud_here = cloud_at(off);
@@ -793,7 +797,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         keep *= 1.0 - veil;
     }
     light *= p.sun.z;
-    if (p.size.w > 5.5 && p.size.w < 6.5) {
+    if (view > 5.5 && view < 6.5) {
         return vec4f(light * 0.5, 1.0);
     }
     // Tone map the added light; the shoulder spares what is already bright.
@@ -807,8 +811,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 )";
 
-wgpu::ShaderModule make_module(const wgpu::Device &device, const char *body, const char *label) {
-    const std::string code = std::string(Common) + body;
+wgpu::ShaderModule make_module(const wgpu::Device &device, const char *body, const char *label, bool clouded = false) {
+    const std::string code = std::string(clouded ? "const Clouded = true;\n" : "const Clouded = false;\n") + Common + body;
     wgpu::ShaderSourceWGSL source;
     source.code = code.c_str();
     const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = label};
@@ -876,6 +880,7 @@ void make_shaders(const wgpu::Device &device) {
     composite_layout = make_layout(device, F, {buffer_entry(5, F, Buffer::ReadOnlyStorage, OnceSize), texture_entry(9, F)},
                                    "skies god rays");
     composite_module = make_module(device, CompositeShader, "skies god rays");
+    clouded_module = make_module(device, CompositeShader, "skies god rays, clouded", true);
 }
 
 /* What the passes share, once. Render worker. */
@@ -949,7 +954,8 @@ wgpu::BindGroup make_group(const wgpu::Device &device, const wgpu::BindGroupLayo
 }
 
 /* The draw's pipeline for a layout (look_pipelines.hpp). */
-wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+template <bool Clouded> wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    const wgpu::ShaderModule &module = Clouded ? clouded_module : composite_module;
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies god rays", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -976,7 +982,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
         }
     }
     const wgpu::FragmentState fragment{
-        .module = composite_module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
+        .module = module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
     wgpu::DepthStencilState depth{
         .format = layout.depthStencilFormat,
         .depthWriteEnabled = wgpu::OptionalBool::False,
@@ -985,7 +991,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies god rays",
         .layout = pipeline_layout,
-        .vertex = {.module = composite_module, .entryPoint = "vs"},
+        .vertex = {.module = module, .entryPoint = "vs"},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
         .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
         .multisample = {.count = layout.sampleCount},
@@ -994,7 +1000,11 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
     return device.CreateRenderPipeline(&descriptor);
 }
 
-LookPipelines pipelines("god rays", skies_god_rays_enabled, make_shaders, make_drawing);
+LookPipelines pipelines("god rays", skies_god_rays_enabled, make_shaders, make_drawing<false>);
+void make_no_shaders(const wgpu::Device &) {}
+int clouded_wanted() { return skies_god_rays_enabled() && skies_real_clouds_wanted(); }
+/* The draw for a picture with the real clouds; until it is built the other draws. */
+LookPipelines clouded_pipelines("god rays, clouded", clouded_wanted, make_no_shaders, make_drawing<true>);
 
 /* The encoder task, before the picture's draw: what is found once, the source and the march. Render
  * worker. */
@@ -1050,7 +1060,10 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.color || !views.depth || !sum_view) {
         return;
     }
-    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    wgpu::RenderPipeline pipeline = rays.clouded != 0 ? clouded_pipelines.drawing_for(ctx.device, ctx.layout) : nullptr;
+    if (!pipeline) {
+        pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    }
     if (!pipeline) {
         return;
     }
@@ -1207,7 +1220,7 @@ void submit(const float *uniforms) {
     }
     if (task_type == aurora::gfx::InvalidEncoderTask) {
         task_type = aurora::gfx::register_encoder_task_type({.label = "skies god rays", .callback = run_task});
-        draw_type = aurora::gfx::register_draw_type({.label = "skies god rays", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies god rays", .draw = draw, .colorOnly = true});
     }
     float params[UniformSize / 4];
     memcpy(params, uniforms, sizeof(params));
@@ -1219,6 +1232,8 @@ void submit(const float *uniforms) {
         .uniforms = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(params), sizeof(params)),
         .width = snapshot.width,
         .height = snapshot.height,
+        /* No debug view (size.w), the clouds there (fog.y), the sun theirs (fog.w) and no lit edges of the shafts' own (mood.y). */
+        .clouded = params[19] < 0.5f && params[37] > 0.0f && params[39] >= 1.0f && params[25] <= 0.0f ? 1u : 0u,
     };
     {
         std::lock_guard lock(slot_mutex);

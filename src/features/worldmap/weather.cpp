@@ -578,6 +578,8 @@ struct Payload {
     uint32_t slot;
     aurora::gfx::Range clouds, rain;
     uint32_t drops; /* in all three boxes */
+    uint16_t bolts; /* whether a strike has one now */
+    uint16_t falls; /* what falls: 0 rain, 1 snow, 2 leaves, 3 nothing */
     float width, height;
 };
 constexpr uint32_t Slots = 16; /* as the clouds' */
@@ -590,7 +592,7 @@ uint32_t next_slot;
 aurora::gfx::DrawTypeId draw_type;
 
 wgpu::BindGroupLayout bind_layout;
-wgpu::ShaderModule module;
+wgpu::ShaderModule modules[4]; /* by Sort, the shader's */
 
 const char *const Shader = R"(
 struct Rain {
@@ -614,6 +616,22 @@ const Bolt = 1u;
 const Drop = 2u;
 const Flake = 3u;
 const Leaf = 4u;
+
+// Sort is a constant (make_shared): what a pixel does for the wet, a bolt or a drop of rain is a shader of its own each, and Every has
+// all of it, for snow and leaves. As one shader the rain paid for all five (docs/weather.md, 2026-12-30).
+const Every = 3u;
+fn kind_of(k: u32) -> u32 {
+    if (Sort != Every) {
+        return Sort;
+    }
+    return k;
+}
+fn falling() -> f32 {
+    if (Sort != Every) {
+        return 0.0; // rain
+    }
+    return r.time.z;
+}
 
 struct Out {
     @builtin(position) pos: vec4f,
@@ -719,13 +737,13 @@ fn vs(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32)
     out.across = corner;
     out.light = vec4f(0.0);
     out.away = 0.0;
-    if (instance == 0u) {
+    if (Sort == Wet || (Sort == Every && instance == 0u)) {
         out.kind = vec2u(Wet, 0u);
         out.pos = vec4f(corner.x * 2.0 - 1.0, corner.y, 0.5, 1.0);
         return out;
     }
     let bolt_count = u32(2 * BoltPieces);
-    if (instance <= bolt_count) {
+    if (Sort == Bolt || (Sort == Every && instance <= bolt_count)) {
         let k = (instance - 1u) / u32(BoltPieces);
         let piece = (instance - 1u) % u32(BoltPieces);
         let s = p.strikes[k];
@@ -786,7 +804,7 @@ fn vs(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32)
     let centre = p.cam.xyz + ahead * box * 0.8;
     let q = hash3(vec3u(i, 17u, layer)) * 2.0 * box + r.drift[layer].xyz;
     var head = centre + fract((q - centre) / (2.0 * box)) * 2.0 * box - box;
-    if (r.time.z > 1.5) {
+    if (falling() > 1.5) {
         // A leaf rides the wind in loops and tumbles about its own length: a flat thing, seen from any side.
         let own = hash3(vec3u(i, 59u, layer));
         let two = hash3(vec3u(i, 83u, layer));
@@ -819,7 +837,7 @@ fn vs(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32)
                                                     smoothstep(0.6, 1.8, pixels) * (1.0 - smoothstep(60.0, 130.0, pixels)));
         return out;
     }
-    if (r.time.z > 0.5) {
+    if (falling() > 0.5) {
         // A flake sways as it falls, each at its own pace, and is a soft round spot.
         let own = hash3(vec3u(i, 41u, layer));
         let beat = r.time.x * (0.7 + 1.1 * own.x) + own.y * 6.283;
@@ -924,21 +942,25 @@ fn snowed(uv: vec2f, vd: f32) -> vec4f {
 
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
-    let pixel = fwidth(in.across); // of a leaf's outline
+    var pixel = vec2f(0.0); // of a leaf's outline
+    if (Sort == Every) {
+        pixel = fwidth(in.across);
+    }
+    let kind = kind_of(in.kind.x);
     let nd = vec2i(textureDimensions(normal_tex));
     let normal = textureLoad(normal_tex, clamp(vec2i(in.pos.xy), vec2i(0), nd - vec2i(1)), 0);
     let vd = distance_seen(textureLoad(depth_tex, vec2i(in.pos.xy), 0).r, normal);
     let uv = in.pos.xy / p.size.xy;
-    if (in.kind.x == Wet) {
-        if (is_sky(vd) || r.level.x <= 0.01 || r.time.z > 1.5) {
+    if (kind == Wet) {
+        if (is_sky(vd) || r.level.x <= 0.01 || falling() > 1.5) {
             discard;
         }
-        if (r.time.z > 0.5) {
+        if (falling() > 0.5) {
             return snowed(uv, vd);
         }
         return wet_ground(in.pos.xy, uv, vd);
     }
-    if (in.kind.x == Bolt) {
+    if (kind == Bolt) {
         let s = p.strikes[in.kind.y];
         // Land before it hides it by as much as the fog has left of that land: the clouds' composite shows what lies behind by the
         // rest. A rock that came out of the fog a piece at a time ate the bolt while it still burned (Mac, 2026-12-26, dc0c1df0).
@@ -960,7 +982,7 @@ fn fs(in: Out) -> @location(0) vec4f {
     if (vd < in.away) {
         discard; // behind the scenery
     }
-    if (in.kind.x == Leaf) {
+    if (kind == Leaf) {
         // Pointed at both ends, with a paler rib along the middle.
         let x = in.across.x;
         let wide = (1.0 - x * x) * (1.0 - 0.25 * x);
@@ -969,7 +991,7 @@ fn fs(in: Out) -> @location(0) vec4f {
         let rib = 0.22 * smoothstep(0.10 + soft, 0.02, abs(in.across.y)) * smoothstep(1.2, 0.3, soft * 4.0);
         return vec4f(in.light.rgb * (1.0 + rib) * a, a);
     }
-    if (in.kind.x == Flake) {
+    if (kind == Flake) {
         let d = length(in.across);
         let a = in.light.a * smoothstep(1.0, 0.25, d);
         return vec4f(in.light.rgb * a, a);
@@ -1007,14 +1029,16 @@ void make_shared(const wgpu::Device &device) {
     };
     const wgpu::BindGroupLayoutDescriptor layout{.label = "skies weather", .entryCount = 6, .entries = entries};
     bind_layout = device.CreateBindGroupLayout(&layout);
-    const std::string code = std::string(skies_real_clouds_shader_common()) + Shader;
-    wgpu::ShaderSourceWGSL source;
-    source.code = code.c_str();
-    const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies weather"};
-    module = device.CreateShaderModule(&descriptor);
+    for (int sort = 0; sort < 4; sort++) {
+        const std::string code = "const Sort = " + std::to_string(sort) + "u;\n" + skies_real_clouds_shader_common() + Shader;
+        wgpu::ShaderSourceWGSL source;
+        source.code = code.c_str();
+        const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies weather"};
+        modules[sort] = device.CreateShaderModule(&descriptor);
+    }
 }
 
-wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+template <int Sort> wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     const wgpu::PipelineLayoutDescriptor layout_descriptor{
         .label = "skies weather", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
     /* Premultiplied: a bolt's glow adds light and hides nothing. */
@@ -1037,7 +1061,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
         }
     }
     const wgpu::FragmentState fragment{
-        .module = module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
+        .module = modules[Sort], .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
     wgpu::DepthStencilState depth{
         .format = layout.depthStencilFormat,
         .depthWriteEnabled = wgpu::OptionalBool::False,
@@ -1046,7 +1070,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies weather",
         .layout = device.CreatePipelineLayout(&layout_descriptor),
-        .vertex = {.module = module, .entryPoint = "vs"},
+        .vertex = {.module = modules[Sort], .entryPoint = "vs"},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
         .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
         .multisample = {.count = layout.sampleCount},
@@ -1055,7 +1079,12 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
     return device.CreateRenderPipeline(&descriptor);
 }
 
-LookPipelines pipelines("weather", skies_weather_enabled, make_shared, make_drawing);
+void make_no_shaders(const wgpu::Device &) {}
+/* All of the weather's drawing first: until the shorter ones are built, it draws what they would. */
+LookPipelines pipelines("weather", skies_weather_enabled, make_shared, make_drawing<3>);
+LookPipelines sort_pipelines[3] = {{"weather, the wet", skies_weather_enabled, make_no_shaders, make_drawing<0>},
+                                   {"weather, the lightning", skies_weather_enabled, make_no_shaders, make_drawing<1>},
+                                   {"weather, the rain", skies_weather_enabled, make_no_shaders, make_drawing<2>}};
 
 /* The draw. Render worker. */
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *data, size_t, void *) {
@@ -1072,10 +1101,6 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.depth || !views.normal || !state || !front || !pipelines.shared_ready(ctx.device)) {
         return;
     }
-    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
-    if (!pipeline) {
-        return;
-    }
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = views.depth},
         {.binding = 1, .textureView = views.normal},
@@ -1086,11 +1111,22 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     };
     const wgpu::BindGroupDescriptor descriptor{
         .label = "skies weather", .layout = bind_layout, .entryCount = 6, .entries = entries};
-    pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
     pass.SetViewport(0.0f, 0.0f, payload.width, payload.height, 0.0f, 1.0f);
     pass.SetScissorRect(0, 0, uint32_t(payload.width), uint32_t(payload.height));
-    pass.Draw(6, 1 + Strikes * BoltPieces + payload.drops);
+    const wgpu::RenderPipeline every = pipelines.drawing_for(ctx.device, ctx.layout);
+    const auto part = [&](int sort, bool own, uint32_t first, uint32_t count) {
+        const wgpu::RenderPipeline short_one = own ? sort_pipelines[sort].drawing_for(ctx.device, ctx.layout) : nullptr;
+        if (count != 0 && (short_one || every)) {
+            pass.SetPipeline(short_one ? short_one : every);
+            pass.Draw(6, count, 0, first);
+        }
+    };
+    /* The instances in the shader's order: the wet (or the snow that hides what is far), the bolts' pieces, what falls. */
+    constexpr uint32_t Bolts = Strikes * BoltPieces;
+    part(0, payload.falls == 0, 0, payload.falls < 2 ? 1 : 0);
+    part(1, true, 1, payload.bolts != 0 ? Bolts : 0);
+    part(2, payload.falls == 0, 1 + Bolts, payload.drops);
 }
 
 /* What a tick's pictures share. */
@@ -1124,7 +1160,7 @@ void submit(const Tick &tick, float off) {
         return;
     }
     if (draw_type == aurora::gfx::InvalidDrawType) {
-        draw_type = aurora::gfx::register_draw_type({.label = "skies weather", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies weather", .draw = draw, .colorOnly = true});
     }
     /* The clouds' clock counts a tick as 1/60 (skies_vi_frames), so the way back to the tick before is that too. */
     const double now = double(tick.seconds) + off / 60.0;
@@ -1163,6 +1199,8 @@ void submit(const Tick &tick, float off) {
         .clouds = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(clouds), CloudUniformSize),
         .rain = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(params), sizeof(params)),
         .drops = uint32_t(drops) * 3u,
+        .bolts = bolts,
+        .falls = uint16_t(tick.rain <= 0.01f ? 3 : tick.leaves ? 2 : tick.snow ? 1 : 0),
         .width = float(snapshot.width),
         .height = float(snapshot.height),
     };

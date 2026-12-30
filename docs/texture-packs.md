@@ -28,6 +28,10 @@ tex1_{w}x{h}[_m]_{texture hash}[_{palette hash}]_{format}.png
 - `_m` is accepted and ignored. Mip levels may be supplied as sidecars,
   `{stem}_mip1.png`, `{stem}_mip2.png` and so on, or inside a DDS.
 - `$` in place of the texture hash matches every texture of that size and format.
+- `_arb` at the end (Dolphin's mark for mip levels drawn by hand) is accepted and ignored.
+- A paletted name without a palette hash matches when its hash is of the palette (16 or 256
+  entries) followed by the texels, cut at the texels' size. That is how Shoopkid's pack
+  names most of its paletted textures (below). A name with the right hashes goes first.
 
 These are Dolphin's names, so a Dolphin pack for Skies of Arcadia Legends (USA) should load
 as it is. aurora does the loading (`aurora::texture::load_replacement_directory`): images
@@ -46,6 +50,28 @@ This is the aurora fork's `set_generate_replacement_mipmaps` (off by default the
 
 The Dreamcast's own textures load beside a pack, from a folder of the same format with a
 flag of its own ([restorations.md](restorations.md)).
+
+## Shoopkid's HD pack
+
+[Skies of Arcadia Legends HD](https://skiesofarcadiahd.xyz/) (Shoopkid, continuing Bighead
+and frozenwings' pack; BC7 DDS, made for Dolphin) loads as it is: unpack its ten archives
+into one place and give `--textures`, or the launcher's Texture pack row, the `GEA` folder.
+Its licence is CC BY-NC-ND 4.0, so the port links to it and never ships it, whole or changed.
+
+v0.3.1 (31,437 images) against the US disc's 28,504 different textures (every `GVRT` image in
+its model files and archives, hashed as the game binds it, 2026-12-29):
+
+| | Disc textures with a replacement |
+|---|---|
+| Names that hash the texels, as Dolphin does | 24,886 (87%) |
+| With the palette-first names and `_arb` with a palette hash | 27,966 (98%) |
+
+5,097 of its C4 images are named with the hash of the palette and texels together and no
+palette hash: the archive image was hashed from the start of its built-in palette, 32
+bytes before the texels. 452 more carry `_m`, a palette hash and `_arb` at once, one part
+more than aurora's parser took; all but 17 are second copies of an image the pack also has
+without `_arb`. In play (the Pirate Isle hideout, me002e, 2026-12-29) seven textures had no
+replacement before and one after; the treasure's net is the plainest of the six. Most of what these add is smoke, water, fire, plants and netting.
 
 ## Compressed packs
 

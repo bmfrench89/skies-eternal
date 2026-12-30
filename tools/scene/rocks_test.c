@@ -109,3 +109,4 @@ int test_fine(float *to) {
 void skies_fine_rocks_ship(const float *place) { (void)place; }
 void skies_fine_rocks_wake(float wide, float seconds) { (void)wide, (void)seconds; }
 void skies_fine_rocks_forget(void) {}
+void skies_fine_rocks_cells(SkiesFineRock *rocks, int count, SkiesFineSheet *sheet) { (void)rocks, (void)count, (void)sheet; }

@@ -84,7 +84,7 @@ def run(options, what: str, goals: list[str], frames: int, args: list[str], chea
     command = [sys.executable, str(REPO / "tools/run/run.py"), "--build", str(binary),
                "--name", f"battles_{label}_{what}_{start['name']}", "--log", str(out / "run.log"),
                "--timeout", str(600 + frames // 20), "--",
-               "--disc", str(explore.DISC), "--font", str(explore.FONT), "--fast", "--mute", "--no-encounters",
+               *explore.DISC_ARGS, "--fast", "--mute", "--no-encounters",
                "--card-dir", str(out / "card"), "--import-card", str(start["gci"]),
                "--press", maptour.LOAD_ROUTE.read_text().strip(),
                "--route", str(route), "--route-log", str(out / "route-log.txt"),

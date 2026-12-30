@@ -191,6 +191,7 @@ struct Tunables {
     float disc;       /* how much of a sun stands in the sky: its disc, its glow and the clouds' lit edges */
     float walls;      /* 1: banks of cloud where the world map's cloud walls stand (cloud_walls.cpp) */
     float beams;      /* 1: lamps' beams are light in the air, drawn after the clouds (light_beams.cpp) */
+    float cards;      /* 1: a handheld draws the tornadoes first and lays them among its clouds (CardShader); 0: one march with all their code. Read once */
 };
 /* The world map: the Little Jack flies between -150 and 150 (lbl_80349E04,
  * lbl_80349E00), above a sea of cloud and under open sky. The default elsewhere too. */
@@ -218,6 +219,7 @@ constexpr Tunables DarkRift = {
     .extinction = 0.02f,
     .keep_sky = 1.0f, .tint_r = 0.5f, .tint_g = 0.4f, .tint_b = 0.56f, .soft = 0.0f, .opacity = 0.0f,
     .fog_fill = 1.0f, .smooth = 0.0f, .share = 4.0f, .grain = 1.0f, .disc = 0.0f, .walls = 0.0f, .beams = 0.0f,
+    .cards = 1.0f,
 };
 /* Glacia (route 123) lies under the ice: no clouds and no weather there either. Its sky is a pale blue haze, blinding
  * white where Fina says how hard it is to see (me123c), and clouds took both away (Mac, 2026-12-26). */
@@ -253,6 +255,7 @@ const Tunable tunables[] = {
     {"grain", &Tunables::grain},
     {"disc", &Tunables::disc},
     {"walls", &Tunables::walls},         {"beams", &Tunables::beams},
+    {"cards", &Tunables::cards},
 };
 
 /* A handheld's march: two thirds of the lines at 1080, half the steps, and smoothed. On the Odin 3 the desktop's took 21 ms of
@@ -368,6 +371,7 @@ constexpr uint32_t Weather = UniformSize / 4 - WeatherFloats;    /* where the we
 constexpr uint32_t Rift = Weather + 43;                          /* rift.w */
 constexpr uint32_t Tornadoes = Weather + 60;                     /* twisters */
 constexpr uint32_t NoiseSize = 128;
+constexpr uint32_t NoiseLevels = 5; /* halved down to 8 (HalveShader) */
 constexpr uint32_t StateSize = CloudStateSize;
 constexpr uint32_t BeforeSize = 80; /* ResolveShader's Before */
 
@@ -387,9 +391,22 @@ struct Payload {
     uint32_t lean;   /* whether that is the handheld's own (march_lean) */
     uint32_t twist;  /* whether a tornado can be in the picture (tornado_in_view) */
     uint32_t smooth; /* Tunables::smooth */
+    uint32_t plain;  /* 1 where the composite needs none of its rarer code (CompositeShader's Plain), 2 where no sun or lightning either (Sunless) */
     aurora::gfx::Range before; /* ResolveShader's Before: the camera of the picture before */
     uint32_t number;           /* of the picture, one more than that one's */
 };
+
+/* Payload::plain, by Params. */
+uint32_t composite_kind(const float *params) {
+    /* A debug view (row2.w), snow and its dusting (snow.x and w) or the desert's heat (heat.x). */
+    if (params[23] > 0.0f || params[Weather + 52] > 0.0f || params[Weather + 55] > 0.0f || params[Weather + 56] > 0.0f) {
+        return 0;
+    }
+    /* The sun as with_sun has it (disc.w and weather.x), and the two strikes' brightness. */
+    const bool sun = params[79] * (1.0f - params[Weather]) > 0.001f;
+    const bool lightning = params[Weather + 23] > 0.0f || params[Weather + 31] > 0.0f;
+    return params[Weather + 1] > 0.5f && !sun && !lightning ? 2 : 1;
+}
 
 /* As many as the ink's: with --fps a tick makes several pictures (aurora's replays). */
 constexpr uint32_t Slots = 16;
@@ -400,7 +417,7 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
-wgpu::ComputePipeline noise_pipeline, sky_pipeline, march_pipeline, resolve_pipeline, smooth_pipeline;
+wgpu::ComputePipeline noise_pipeline, halve_pipeline, sky_pipeline, march_pipeline, resolve_pipeline, smooth_pipeline;
 /* The march with the weather's code, made when weather first draws: without it the march is a third of the work on a
  * software GPU, and 1.8 to 2.9 ms a picture less on the Odin 3 (fa0f72e7, 2026-12-26). Its driver has been odd about that: earlier the
  * same day the short march was the slower one there (34.7 ms against 27.0; why is unknown), so time both when the march changes. */
@@ -408,15 +425,16 @@ wgpu::ComputePipeline march_stormy;
 /* A handheld's march with weather, without the code of the Dark Rift, the cloud walls and the sun breaking through a storm (Lean),
  * none of which it shows. The picture is the same. */
 wgpu::ComputePipeline march_lean;
-/* And the one for a picture that can have a tornado in it (real_clouds_tornado.hpp). */
-wgpu::ComputePipeline march_lean_twist;
+/* And the two for a picture that can have a tornado in it: the tornadoes alone (CardShader), and march_lean with them laid among its clouds
+ * (carded_march). With SKIES_REAL_CLOUDS=cards=0 one march with all their code instead, as it was (real_clouds_tornado.hpp). */
+wgpu::ComputePipeline cards_pipeline, march_carded, march_lean_twist;
 /* The storms as a map from above (map_storms in the march's shader), before a march with weather. */
 wgpu::ComputePipeline storm_map_pipeline;
-wgpu::BindGroupLayout noise_layout, sky_layout, storm_map_layout, march_layout, resolve_layout, smooth_layout, composite_layout;
-wgpu::ShaderModule composite_module;
+wgpu::BindGroupLayout noise_layout, halve_layout, sky_layout, storm_map_layout, march_layout, resolve_layout, smooth_layout, composite_layout;
+wgpu::ShaderModule composite_module, composite_plain_module, composite_sunless_module;
 wgpu::Texture noise;
 wgpu::TextureView noise_view;
-wgpu::Sampler noise_sampler;
+wgpu::Sampler noise_sampler, nearest_sampler, linear_sampler; /* the last two stop at a texture's edge */
 wgpu::Buffer state;
 std::atomic<bool> new_sky; /* set by the game thread: the state is loaded_sky now (a save state was loaded) */
 float loaded_sky[CloudStateSize / 4]; /* all 0: it begins again */
@@ -430,6 +448,7 @@ Samples part_marched; /* the part of them the picture has marched, when it isn't
 Samples pictures[2];  /* all of them, of this picture and of the one before in turn */
 uint32_t picture_now; /* which is this one's */
 uint32_t last_number; /* Payload::number of the picture last marched */
+Samples cards;        /* the tornadoes along each sample's ray (CardShader): cloud is their colour and what passes them, behind how far they are */
 Samples smoothed;     /* what the smoothing makes: cloud and behind alone */
 wgpu::Buffer no_before; /* a Before that says there is none */
 /* The picture's, for what is drawn with it. */
@@ -755,6 +774,21 @@ fn sky_toward(dir: vec3f) -> vec3f {
 fn sky_gradient(uv: vec2f) -> vec3f {
     return sky_toward(normalize(to_world(view_ray(uv))));
 }
+
+// Which size of the noise a look takes, by how far apart the picture's samples are out there: a handheld's few lines are 0.006 of the
+// distance apart, and from 1,500 on that is more than a texel of the finest noise. So each sample had texels of its own to fetch, which was
+// most of what its march cost (Odin 2 and 3, 2026-12-29, 84b3be9e). texel: how many units one of the whole noise's covers there.
+var<private> apart_there: f32 = 0.0; // how far apart two samples are where the march is; 0 on a computer, whose many lines are closer than the texels
+fn noise_lod(texel: f32) -> f32 {
+    return log2(max(apart_there / texel, 1.0));
+}
+// The noise that says where clouds are and their rough shape has no cell under eight texels: one size smaller shows the same.
+fn rough_lod(texel: f32) -> f32 {
+    return select(0.0, noise_lod(texel) + 1.0, apart_there > 0.0);
+}
+fn samples_apart(t: f32) -> f32 {
+    return 2.0 * t / (abs(p.proj.y) * p.size.w);
+}
 )";
 
 /* The cloud noise: R Perlin-Worley (shape), G B A Worley fbm at rising frequencies.
@@ -826,6 +860,24 @@ fn make_noise(@builtin(global_invocation_id) id: vec3u) {
     let shape = clamp(remap(perlin, low - 1.0, 1.0, 0.0, 1.0), 0.0, 1.0);
     textureStore(noise_out, id, vec4f(shape, low, w8 * 0.625 + w16 * 0.25 + w32 * 0.125,
                                       w16 * 0.625 + w32 * 0.25 + w64 * 0.125));
+}
+)";
+
+/* The noise at half the size, from the size before: for looks at cloud far off (noise_lod). */
+const char *const HalveShader = R"(
+@group(0) @binding(0) var half_out: texture_storage_3d<rgba8unorm, write>;
+@group(0) @binding(1) var whole: texture_3d<f32>;
+
+@compute @workgroup_size(4, 4, 4)
+fn halve(@builtin(global_invocation_id) id: vec3u) {
+    if (any(id >= textureDimensions(half_out))) {
+        return;
+    }
+    var sum = vec4f(0.0);
+    for (var k = 0u; k < 8u; k++) {
+        sum += textureLoad(whole, id * 2u + vec3u(k & 1u, (k >> 1u) & 1u, k >> 2u), 0);
+    }
+    textureStore(half_out, id, sum / 8.0);
 }
 )";
 
@@ -1139,10 +1191,10 @@ fn rags(w: vec3f, alt: f32) -> f32 {
     return large_rags(q) + small_rags(q);
 }
 fn large_rags(q: vec3f) -> f32 {
-    return (textureSampleLevel(noise_tex, noise_smp, vec3f(q.x, q.y + 0.71, q.z), 0.0).g - 0.5) * 1.25 + 0.5;
+    return (textureSampleLevel(noise_tex, noise_smp, vec3f(q.x, q.y + 0.71, q.z), rough_lod(p.wrap.z / 256.0)).g - 0.5) * 1.25 + 0.5;
 }
 fn small_rags(q: vec3f) -> f32 { // -0.3 to 0.3
-    return (textureSampleLevel(noise_tex, noise_smp, vec3f(q.x * 3.0, q.y * 2.0 + 0.13, q.z * 3.0), 0.0).g - 0.5) * 0.6;
+    return (textureSampleLevel(noise_tex, noise_smp, vec3f(q.x * 3.0, q.y * 2.0 + 0.13, q.z * 3.0), rough_lod(p.wrap.z / 768.0)).g - 0.5) * 0.6;
 }
 // Where the sun breaks through a storm (look2.w): the holes in its cloud, each a shaft along the
 // sun's direction, so the light that comes in at the top falls out at the bottom and on to the cloud
@@ -1214,7 +1266,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
     }
     let hf = clamp((alt - l.base) / (l.top - l.base), 0.0, 1.0);
     let wq = noise_coords(w, 0.0, p.wrap.zw);
-    let weather = textureSampleLevel(noise_tex, noise_smp, vec3f(wq.x, 0.37, wq.z), 0.0);
+    let weather = textureSampleLevel(noise_tex, noise_smp, vec3f(wq.x, 0.37, wq.z), rough_lod(p.wrap.z / 128.0));
     var cover = clamp(l.cover + (weather.g - 0.5) * 1.4, 0.0, 1.0);
     // Height profile: the deck flat-bottomed and full, its top lumpy; cumulus rounded,
     // wider at the base.
@@ -1229,7 +1281,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
         return 0.0; // no shape reaches it: most of the air, and one look-up instead of three
     }
     let q = noise_coords(w, alt, p.wrap.xy);
-    let n = textureSampleLevel(noise_tex, noise_smp, q, 0.0);
+    let n = textureSampleLevel(noise_tex, noise_smp, q, rough_lod(p.wrap.x / 128.0));
     let fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
     let shape = remap(n.r, fbm - 1.0, 1.0);
     var dens = remap(shape * profile, 1.0 - cover, 1.0) * cover;
@@ -1237,7 +1289,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
         return dens * l.density;
     }
     let dq = q * p.scale.y + vec3f(0.0, 0.0, p.depth.w * 0.002);
-    let d = textureSampleLevel(noise_tex, noise_smp, dq, 0.0);
+    let d = textureSampleLevel(noise_tex, noise_smp, dq, noise_lod(p.wrap.x / (128.0 * p.scale.y)));
     let hfbm = d.g * 0.625 + d.b * 0.25 + d.a * 0.125;
     let erode = mix(hfbm, 1.0 - hfbm, clamp(hf * 6.0, 0.0, 1.0));
     dens = remap(dens, erode * p.misc.z, 1.0);
@@ -1277,6 +1329,19 @@ fn lightning(w: vec3f, dens: f32) -> vec3f {
     return Lightning * sum * mix(1.2, 0.5, clamp(dens, 0.0, 1.0));
 }
 const Unseen = 0.012; // what a step's cloud must hide before it is lit
+
+// With a tornado in the picture a handheld's march finds them drawn already (CardShader), and lays them among its clouds when it comes to
+// where they stand. A line that begins with card is only in that march, and one that ends with plain only in the others (carded_march).
+//@card var<private> card: vec4f; // the tornadoes along the ray: their colour, hazed, and how much passes them
+//@card var<private> card_at: f32 = 1e9; // how far they are; 1e9 for none, or once the ray is past them
+//@card var<private> before_card: Result; // the clouds before them
+//@card fn meet_card(r: Result) -> Result {
+//@card     let struck = vec2f(distance(p.cam.xyz, p.strikes[0].at.xyz), distance(p.cam.xyz, p.strikes[1].at.xyz));
+//@card     let front = r.front * select(vec2f(1.0), vec2f(card.a), vec2f(card_at) < struck);
+//@card     before_card = r;
+//@card     card_at = 1e9;
+//@card     return Result(vec3f(0.0), r.trans * card.a, 0.0, 0.0, 0.0, front);
+//@card }
 
 // The share of its steps that a march takes: fewer where little of it shows, behind scenery in a light fog.
 var<private> share_of_steps: f32 = 1.0;
@@ -1356,8 +1421,15 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         if (t >= t1) {
             break;
         }
+//@card         if (t >= card_at) {
+//@card             r = meet_card(r);
+//@card             if (r.trans < 0.01) {
+//@card                 break;
+//@card             }
+//@card         }
         let w = o + dir * t;
         let alt = alt0 + dir_up * t;
+        apart_there = select(0.0, samples_apart(t), brisk);
         if (stormy) {
             if (l.deck) {
                 storm = storm_shadow(horizontal(w));
@@ -1374,7 +1446,7 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         if (tall && dens > 0.001 && outside && storm > 0.2) {
             var before = max(t - dt, t0);
             var after = t;
-            for (var k = 0; k < 4; k++) {
+            for (var k = 0; k < select(4, 2, brisk); k++) { // four show no better in a handheld's few lines
                 let half = 0.5 * (before + after);
                 let there = density(o + dir * half, alt0 + dir_up * half, l, false, storm);
                 if (there > 0.001) {
@@ -2256,6 +2328,8 @@ fn in_haze(o: vec3f, dir: vec3f, res: Result, cover: f32) -> vec4f {
 var<private> banked: f32 = 0.0;
 var<private> cloud_from: vec2f = vec2f(0.0); // how far the cloud of the span last marched is, and how much there is of it, as Result has them
 
+//@card var<private> found_at: f32 = 1e9; // card_at as CardShader left it
+
 fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32, jitter: f32) -> Result {
     var res = Result(vec3f(0.0), 1.0, 0.0, 0.0, 0.0, vec2f(1.0));
     if (weathered() && sun_breaks() > 0.0) {
@@ -2280,7 +2354,7 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
     var at = 0.0;
     var split = false; // the clouds before the walls are marched by themselves
     // Its walls reach from the sea into the clouds overhead and stand far off too: what lies before them, then they, then the rest.
-    // A handheld's march has none of the tornadoes' code: a picture that can have one in it has another (real_clouds_tornado.hpp).
+    // A handheld's march has none of the tornadoes' code: where one can be in the picture it lays them in from a texture (carded_march).
     let rift = weathered() && (rift_strength() > 0.0 || (!Lean && twisting()));
     // The pale banks alone stand between the cloud sea and the clouds overhead, where the camera is.
     let banks = !rift && !(Stormy && Lean) && p.walls.w > 0.5 && rift_strength() <= 0.0;
@@ -2337,11 +2411,13 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
         // As the loop below without what is before a wall, written out: a handheld's chip wants it the other way. With one call for all of
         // these its march took twice as long (Odin 3, 2026-12-29: 7.3 ms at 370bc722, 14.4 at 5fd00595), and with only the loop left 30.1 ms for
         // 20 on an Odin 2. With what is before a wall written out here too, never run as it was, the Odin 2 drew other clouds (2026-12-29,
-        // 8b2ebfc5): so tornadoes have a march of their own (real_clouds_tornado.hpp), and any change here wants its picture looked at on that chip.
+        // 8b2ebfc5): so it is given the tornadoes as a texture (meet_card), and any change here wants its picture looked at on that chip.
         near = res;
         through = res.trans;
         banked = ahead.trans - through;
         res = Result(vec3f(0.0), res.trans, 0.0, 0.0, 0.0, res.front);
+//@card         let carded = card.a < 0.999 && found_at < t_hi;
+//@card         card_at = select(1e9, found_at, carded);
         if (sd.x <= sc.x) {
             res = march_layer(o, dir, alt0, dir_up, sd.x, sd.y, sd_whole, deck, jitter, res);
             res = march_layer(o, dir, alt0, dir_up, sc.x, sc.y, sc_whole, cu, jitter, res);
@@ -2349,6 +2425,14 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
             res = march_layer(o, dir, alt0, dir_up, sc.x, sc.y, sc_whole, cu, jitter, res);
             res = march_layer(o, dir, alt0, dir_up, sd.x, sd.y, sd_whole, deck, jitter, res);
         }
+//@card         if (carded) {
+//@card             if (card_at < 1e9) {
+//@card                 res = meet_card(res);
+//@card             }
+//@card             ahead = before_card;
+//@card             through = ahead.trans * card.a;
+//@card             near = Result(card.rgb * ahead.trans, 1.0, found_at * (ahead.trans - through), ahead.trans - through, 0.0, vec2f(1.0));
+//@card         }
     } else {
         // 0 and 1: the sea of cloud and the clouds overhead before the walls; 2 and 3: both behind them, the nearer first.
         for (var k = select(2, 0, split); k < 4; k++) {
@@ -2422,7 +2506,8 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
         res.trans = mix(res.trans, 1.0, far.a);
     }
     if (through < ahead.trans) {
-        res.colour += in_haze(o, dir, near, ahead.trans - through).rgb;
+        res.colour += in_haze(o, dir, near, ahead.trans - through).rgb; //@plain
+//@card         res.colour += near.colour; // hazed already
     }
     if (ahead.trans < 1.0) {
         res.colour += in_haze(o, dir, ahead, 1.0 - ahead.trans).rgb;
@@ -2489,6 +2574,8 @@ fn march(@builtin(global_invocation_id) turn_id: vec3u) {
     // the fog has begun to hide, the clouds from it on (the composite fades the scenery
     // into them as the fog would into the sky); elsewhere none.
     var behind = vec4f(0.0, 0.0, 0.0, 1.0);
+//@card     card = textureLoad(wall_tex, vec2i(id.xy), 0);
+//@card     found_at = textureLoad(storm_tex, vec2i(id.xy), 0).x;
     if (Stormy && Lean) { // as the two calls below, with march_span written out: 7.3 ms for 8.6 at a storm on an Odin 3
         let res = march_span(o, dir, alt0, dir_up, 0.0, reach, jitter);
         cloud = vec4f(res.colour, res.trans);
@@ -2519,7 +2606,10 @@ fn march(@builtin(global_invocation_id) turn_id: vec3u) {
         cloud_at = min(cloud_from.x / max(cloud_from.y, 1e-5), 60000.0);
         // The banks have finer steps and billows that the smoothing would take, but for a handheld's march.
         // Nor the rift's from afar, whose edges showed the steps as dots and as teeth.
-        fine = select(banked, 0.0, is_brisk());
+        // But close by, where nine samples together are smaller than any billow, a bank is smoothed too: with few lines the jitter stood on
+        // it as rows of dots (a bank 200 to 400 off, 180 lines, tick 2694 of the storm's flight: Windows PC and Mac, 2026-12-29, 8355ddc6).
+        let apart = samples_apart(cloud_at); // two samples next to each other, that far off
+        fine = select(banked * smoothstep(2.2, 3.2, apart), 0.0, is_brisk());
         if (sky || weathered()) {
             // With scenery, at the least what lies before it: the open sky's colour shone out of the Dark Rift's black as dashes and
             // outlines, where a pixel of land in more fog than the samples round it stood (Mac, 2026-12-26, 1bd0a8d2).
@@ -2900,10 +2990,37 @@ const char *const CompositeShader = R"(
 @group(0) @binding(1) var cloud_tex: texture_2d<f32>;
 @group(0) @binding(2) var dist_tex: texture_2d<f32>;
 @group(0) @binding(3) var<uniform> p: Params;
-@group(0) @binding(4) var<storage, read> st: State;
+@group(0) @binding(4) var<uniform> st: State;
 @group(0) @binding(5) var color_tex: texture_2d<f32>;
 @group(0) @binding(6) var normal_tex: texture_2d<f32>;
 @group(0) @binding(7) var behind_tex: texture_2d<f32>;
+@group(0) @binding(8) var nearest_smp: sampler;
+@group(0) @binding(9) var linear_smp: sampler;
+
+// Plain is a constant (make_module): a picture without the desert's heat, snow or a debug view, which nearly all are, has a shader without
+// their code. On an Odin 2 laying the clouds over the scene took 5 to 6 ms, more than three times what the scene did (2026-12-29, 0223dd61).
+// Sunless is one more: such a picture deep in a storm, where no sun shows and no lightning strikes just then.
+fn has_weather() -> bool {
+    return Sunless || p.weather.y > 0.5;
+}
+fn heat_there() -> f32 {
+    if (Plain) {
+        return 0.0;
+    }
+    return p.heat.x;
+}
+fn snow_there() -> vec4f {
+    if (Plain) {
+        return vec4f(0.0);
+    }
+    return p.snow;
+}
+fn debug_view() -> f32 {
+    if (Plain) {
+        return 0.0;
+    }
+    return p.row2.w;
+}
 
 struct Corner {
     @builtin(position) pos: vec4f,
@@ -2925,7 +3042,7 @@ fn sun_size() -> f32 {
 // 13 places on and round it.
 fn sun_seen() -> f32 {
     let v = vec3f(dot(p.row0.xyz, p.disc.xyz), dot(p.row1.xyz, p.disc.xyz), dot(p.row2.xyz, p.disc.xyz));
-    if (p.disc.w <= 0.0 || v.z > -0.05) {
+    if (Sunless || p.disc.w <= 0.0 || v.z > -0.05) {
         return 0.0;
     }
     let at = vec2f(v.x * p.proj.x + v.z * p.proj.z, v.y * p.proj.y + v.z * p.proj.w) / -v.z;
@@ -2948,6 +3065,9 @@ fn sun_seen() -> f32 {
 // lies along the horizon. `through`: how much of what is behind the clouds shows here; `open`: 1 over
 // the sky, less over scenery, which only its glare spills over.
 fn with_sun(colour: vec3f, dir: vec3f, through_cloud: f32, open: f32, seen: f32) -> vec3f {
+    if (Sunless) {
+        return colour;
+    }
     let amount = p.disc.w * (1.0 - p.weather.x);
     if (amount <= 0.001) {
         return colour;
@@ -2956,7 +3076,7 @@ fn with_sun(colour: vec3f, dir: vec3f, through_cloud: f32, open: f32, seen: f32)
     // that a low sun's ended in a level line where the sea began.
     // Softly in weather: on the Dark Rift's black wall and in a storm's rain the glow's own beginning was a level line.
     let dip = dot(dir, p.up.xyz);
-    let through = max(through_cloud, (1.0 - smoothstep(0.0, 0.11, -dip)) * select(step(dip, 0.0), smoothstep(0.014, -0.014, dip), p.weather.y > 0.5) * open);
+    let through = max(through_cloud, (1.0 - smoothstep(0.0, 0.11, -dip)) * select(step(dip, 0.0), smoothstep(0.014, -0.014, dip), has_weather()) * open);
     let low = p.look2.y;
     let s = p.disc.xyz;
     let right = normalize(cross(p.up.xyz, s) + vec3f(1e-6));
@@ -2998,7 +3118,7 @@ fn in_weather(colour: vec3f, n: vec4f, uv: vec2f, vd: f32) -> vec3f {
     // Over Valua the game has darkened its scenery already: it keeps what colour that left it.
     let dark = dark_at(horizontal(p.cam.xyz));
     // Snow falls from a closed sky too, but the ice under it stays white.
-    let s = p.weather.x * (1.0 - 0.8 * dark) * (1.0 - 0.9 * p.snow.x);
+    let s = p.weather.x * (1.0 - 0.8 * dark) * (1.0 - 0.9 * snow_there().x);
     let grey = mix(colour, vec3f(luma(colour)), 0.42 * s);
     let dim = 0.5 * (1.0 - smoothstep(0.2, 0.7, luma(st.sky.rgb))); // little, where it is dim already
     // Nothing stays white: the game's own banks of cloud and high streaks come down to the storm's.
@@ -3011,16 +3131,16 @@ fn in_weather(colour: vec3f, n: vec4f, uv: vec2f, vd: f32) -> vec3f {
     let ray = view_ray(uv);
     let at = p.cam.xyz + to_world(ray) * (vd / max(-ray.z, 1e-4) / p.row0.w);
     let clear = length(facing);
-    if (p.snow.w > 0.0 && n.a > 0.9 && clear > 0.05) {
+    if (snow_there().w > 0.0 && n.a > 0.9 && clear > 0.05) {
         // What faces up is dusted white, never darker than it was.
-        let h = horizontal(at) / max(p.snow.z, 1e-3);
+        let h = horizontal(at) / max(snow_there().z, 1e-3);
         let uneven = sin(h.x * 1.7 + 1.9 * sin(h.y * 1.1)) + sin(h.y * 2.3 + 1.4 * sin(h.x * 1.9)) + 0.5 * sin(5.1 * (h.x + h.y));
-        let dust = p.snow.w * smoothstep(0.35, 0.85, dot(to_world(facing / clear), p.up.xyz) + 0.10 * p.snow.y * uneven) * 0.85 * clear;
+        let dust = snow_there().w * smoothstep(0.35, 0.85, dot(to_world(facing / clear), p.up.xyz) + 0.10 * snow_there().y * uneven) * 0.85 * clear;
         // What is white already keeps its colours, as Glacia's ice.
         let white = max(storm_sky(), 0.3) * vec3f(0.94, 0.98, 1.04);
         c = mix(c, max(c, max(white, vec3f(luma(c) * 1.2))), dust * (1.0 - smoothstep(0.40, 0.70, luma(c))));
     }
-    for (var k = 0; k < 2; k++) {
+    for (var k = 0; k < 2 && !Sunless; k++) {
         let strike = p.strikes[k];
         if (strike.at.w > 0.0) {
             let to = strike.at.xyz - at;
@@ -3032,10 +3152,10 @@ fn in_weather(colour: vec3f, n: vec4f, uv: vec2f, vd: f32) -> vec3f {
             c += (grey * 1.5 + 0.10) * Lightning * lit * near * strike.at.w;
         }
     }
-    if (p.snow.x > 0.12 && p.snow.y < 0.5) {
+    if (snow_there().x > 0.12 && snow_there().y < 0.5) {
         // On the world map the snow that falls before it is laid over it here, before the clouds are, and not over what the fog has
         // taken: over the finished picture, land stood out grey where the Dark Rift's black hid it (Mac, 2026-12-27, 1af96b30).
-        let lost = snow_before(distance(at, p.cam.xyz), p.snow.z * SnowBox, smoothstep(0.12, 0.5, p.snow.x) * p.snow.x);
+        let lost = snow_before(distance(at, p.cam.xyz), snow_there().z * SnowBox, smoothstep(0.12, 0.5, snow_there().x) * snow_there().x);
         c = c * (1.0 - lost.a) + lost.rgb * clear;
     }
     return c;
@@ -3055,17 +3175,15 @@ fn shape_in_fog(behind: vec3f, vd: f32) -> f32 {
     return 0.65 * darker * (1.0 - smoothstep(1500.0, 6000.0, vd / p.row0.w)) * p.weather.x;
 }
 
-fn closeness(a: f32, b: f32) -> f32 {
-    if (a >= 1e29 && b >= 1e29) {
-        return 1.0;
-    }
-    let r = abs(a - b) / max(min(a, b), 1e-3);
-    return exp(-r * 8.0);
+// How much four samples count for a pixel, by how far each lies and it.
+fn closeness_of(a: f32, b: vec4f) -> vec4f {
+    let r = abs(a - b) / max(min(vec4f(a), b), vec4f(1e-3));
+    return select(exp(-r * 8.0), vec4f(1.0), (b >= vec4f(1e29)) & vec4<bool>(a >= 1e29));
 }
 
 // The scene's colour at a place in the frame. The air's shimmer moves it by parts of a pixel, so it is blended then.
 fn scene_at(at: vec2f) -> vec3f {
-    if (p.heat.x <= 0.0) {
+    if (heat_there() <= 0.0) {
         return textureLoad(color_tex, vec2i(at), 0).rgb;
     }
     let q = at - 0.5;
@@ -3081,7 +3199,7 @@ fn scene_at(at: vec2f) -> vec3f {
 
 @fragment
 fn fs(in: Corner) -> @location(0) vec4f {
-    if (p.heat.x <= 0.0 || p.row2.w > 0.5) {
+    if (heat_there() <= 0.0 || debug_view() > 0.5) {
         return composed(in, in.pos.xy);
     }
     let uv = in.pos.xy / p.size.xy;
@@ -3089,7 +3207,7 @@ fn fs(in: Corner) -> @location(0) vec4f {
     let up = dot(dir, p.up.xyz);
     let d = min(view_distance_of(textureLoad(depth_tex, vec2i(in.pos.xy), 0).r) / p.row0.w, 1e5);
     var at = in.pos.xy;
-    let air = hot_air_in(p.heat.x, d, up, 0.16);
+    let air = hot_air_in(heat_there(), d, up, 0.16);
     if (air > 0.01) {
         let moved = clamp(at + shimmer(dir, up, air, p.depth.w, p.size.y), vec2f(0.5), p.size.xy - 0.5);
         let there = view_distance_of(textureLoad(depth_tex, vec2i(moved), 0).r) / p.row0.w;
@@ -3104,14 +3222,14 @@ fn fs(in: Corner) -> @location(0) vec4f {
         let place = horizontal(p.cam.xyz + dir * d);
         let pools = sin(place.x * 0.011 + 1.3 * sin(place.y * 0.007)) + sin(place.y * 0.013 + 1.1 * sin(place.x * 0.009));
         let glance = smoothstep(0.26, 0.08, -up) * smoothstep(550.0, 1500.0, d);
-        let wet = p.heat.x * glance * smoothstep(0.90, 0.985, level) * smoothstep(-0.1, 0.9, pools + 0.35 * sin(p.depth.w * 1.7 + place.x * 0.05));
+        let wet = heat_there() * glance * smoothstep(0.90, 0.985, level) * smoothstep(-0.1, 0.9, pools + 0.35 * sin(p.depth.w * 1.7 + place.x * 0.05));
         c = vec4f(mix(c.rgb, sky_toward(vec3f(dir.x, dir.y, dir.z) - 2.0 * up * p.up.xyz) * vec3f(1.10, 1.04, 0.94), 0.62 * wet * c.a), c.a);
     }
     // The dust in it: a pale gold, as bright as the sky there.
-    let dust = 0.60 * hot_air_in(p.heat.x, d, up, 0.36);
+    let dust = 0.60 * hot_air_in(heat_there(), d, up, 0.36);
     let gold = vec3f(1.13, 0.96, 0.70) * mix(luma(c.rgb), luma(sky_toward(dir)), 0.75);
     c = vec4f(mix(c.rgb, gold, dust * c.a), c.a);
-    c = vec4f(c.rgb * mix(vec3f(1.0), vec3f(1.07, 1.01, 0.90), p.heat.x), c.a);
+    c = vec4f(c.rgb * mix(vec3f(1.0), vec3f(1.07, 1.01, 0.90), heat_there()), c.a);
     return c;
 }
 
@@ -3123,15 +3241,15 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
     var normal = vec4f(1.0, 0.5, 0.5, 0.0);
     if (!is_sky(vd)) {
         normal = textureLoad(normal_tex, clamp(full, vec2i(0), nd - vec2i(1)), 0);
-        if (p.row2.w > 7.5) {
+        if (debug_view() > 7.5) {
             return vec4f(fog_of(normal), normal.a, 0.0, 1.0);
         }
         vd = select(vd, 1e30, lost_in(fog_of(normal)) >= 1.0);
-    } else if (p.row2.w > 7.5) {
+    } else if (debug_view() > 7.5) {
         return vec4f(0.0, 0.0, 0.0, 1.0);
     }
     let uv = pos.xy / p.size.xy;
-    if (p.row2.w > 0.5 && p.row2.w < 1.5) {
+    if (debug_view() > 0.5 && debug_view() < 1.5) {
         // World altitude, as 16 bits in r and g; b: sky.
         let vray = view_ray(uv);
         let dir = normalize(to_world(vray));
@@ -3143,7 +3261,7 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         let a = u32(clamp(alt + 32768.0, 0.0, 65535.0));
         return vec4f(f32(a >> 8u) / 255.0, f32(a & 255u) / 255.0, select(0.0, 1.0, is_sky(vd)), 1.0);
     }
-    if (p.row2.w > 1.5 && p.row2.w < 2.5) {
+    if (debug_view() > 1.5 && debug_view() < 2.5) {
         let raw = textureLoad(depth_tex, vec2i(pos.xy), 0).r;
         return vec4f(select(0.0, 1.0, is_sky(vd)), clamp(raw * 1000.0, 0.0, 1.0), clamp(raw * 1e6, 0.0, 1.0), 1.0);
     }
@@ -3151,39 +3269,51 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
     let q = uv * vec2f(lo) - 0.5;
     let base = vec2i(floor(q));
     let f = fract(q);
-    var sum = vec4f(0.0);
-    var total = 0.0;
+    // The four samples round it, (0, 0), (1, 0), (0, 1) and (1, 1) from `base`: how far each lies, and its share of the pixel.
+    let there = textureGather(0, dist_tex, nearest_smp, (vec2f(base) + 1.0) / vec2f(lo)).wzxy;
+    let bws = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    var cl: vec4f;
+    var best_w = 1.0;
     var best = vec4f(0.0, 0.0, 0.0, 1.0);
-    var best_w = -1.0;
-    for (var k = 0; k < 4; k++) {
-        let o = vec2i(k & 1, k >> 1);
-        let c = clamp(base + o, vec2i(0), lo - vec2i(1));
-        let bw = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
-        let near = closeness(vd, textureLoad(dist_tex, c, 0).r);
-        let s = textureLoad(cloud_tex, c, 0);
-        let w = bw * near + 1e-5 * bw;
-        sum += s * w;
-        total += w;
-        if (near > best_w) {
-            best_w = near;
-            best = s;
-        }
+    if (is_sky(vd) && all(there >= vec4f(1e29))) {
+        cl = textureSampleLevel(cloud_tex, linear_smp, uv, 0.0); // most of a picture: open sky, and nothing else round it
+    } else {
+        let near = closeness_of(vd, there);
+        let c0 = clamp(base, vec2i(0), lo - vec2i(1));
+        let c1 = clamp(base + vec2i(1), vec2i(0), lo - vec2i(1));
+        let s0 = textureLoad(cloud_tex, c0, 0);
+        let s1 = textureLoad(cloud_tex, vec2i(c1.x, c0.y), 0);
+        let s2 = textureLoad(cloud_tex, vec2i(c0.x, c1.y), 0);
+        let s3 = textureLoad(cloud_tex, c1, 0);
+        let w = bws * near + 1e-5 * bws;
+        cl = (s0 * w.x + s1 * w.y + s2 * w.z + s3 * w.w) / (w.x + w.y + w.z + w.w);
+        best_w = max(max(near.x, near.y), max(near.z, near.w));
+        best = select(select(select(s3, s2, near.z >= best_w), s1, near.y >= best_w), s0, near.x >= best_w);
     }
-    var cl = sum / total;
     if (best_w < 0.05) {
         // Something so small, or of which so little is there, that no sample round it met it: a mast, the last of a ship that
         // dissolves (skies_scene_dissolve), or the sky in its gaps. A sample that lies as far has the clouds before it; one of the
         // sky has all of them, and laid over the ship they took a strip out of it (by Sailors' Island, tick 2725: Mac, 2026-12-28,
         // 02512862).
+        // The 36 round it, four at a time: in a field of rocks a good part of the picture is grit that comes here.
         var nearest = 1e9;
-        for (var k = 0; k < 36; k++) {
-            let c = clamp(base + vec2i(k % 6, k / 6) - vec2i(2), vec2i(0), lo - vec2i(1));
-            let off = vec2f(c) - q;
-            let near = closeness(vd, textureLoad(dist_tex, c, 0).r);
-            if (near > 0.3 && dot(off, off) < nearest) {
-                nearest = dot(off, off);
-                best = textureLoad(cloud_tex, c, 0);
+        var found = base;
+        for (var k = 0; k < 9; k++) {
+            let c = base + 2 * vec2i(k % 3, k / 3) - vec2i(2);
+            let far = textureGather(0, dist_tex, nearest_smp, (vec2f(c) + 1.0) / vec2f(lo)).wzxy;
+            let near = select(abs(far - vd) < 0.1505 * max(min(far, vec4f(vd)), vec4f(1e-3)), vec4<bool>(is_sky(vd)), far >= vec4f(1e29));
+            let x = vec2f(f32(c.x), f32(c.x + 1)) - q.x;
+            let y = vec2f(f32(c.y), f32(c.y + 1)) - q.y;
+            let off = select(vec4f(1e9), x.xyxy * x.xyxy + y.xxyy * y.xxyy, near);
+            let least = min(min(off.x, off.y), min(off.z, off.w));
+            if (least < nearest) {
+                nearest = least;
+                let at = select(select(select(3, 2, off.z == least), 1, off.y == least), 0, off.x == least);
+                found = c + vec2i(at & 1, at >> 1);
             }
+        }
+        if (nearest < 1e9) {
+            best = textureLoad(cloud_tex, clamp(found, vec2i(0), lo - vec2i(1)), 0);
         }
         cl = best;
         if (is_sky(vd) && p.fog.w > 0.5) {
@@ -3196,10 +3326,10 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         }
     }
     cl = vec4f(cl.rgb * p.look2.x, 1.0 - (1.0 - cl.a) * p.look2.x);
-    if (p.row2.w > 6.5) {
+    if (debug_view() > 6.5) {
         discard;
     }
-    if (p.row2.w > 2.5 && p.row2.w < 3.5) {
+    if (debug_view() > 2.5 && debug_view() < 3.5) {
         return vec4f(cl.rgb, 1.0);
     }
     if (is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
@@ -3218,27 +3348,22 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         let gone = max(lost_in(fog_of(normal)), mist);
         let fog = mix(fog_of(normal), 1.0, gone);
         if (fog > 0.002) {
-            var b = vec4f(0.0);
-            var b_total = 0.0;
-            for (var k = 0; k < 4; k++) {
-                let o = vec2i(k & 1, k >> 1);
-                let c = clamp(base + o, vec2i(0), lo - vec2i(1));
-                var bw = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
-                if (p.weather.y > 0.5) { // nothing of what lies behind far land is known from a sample of something near
-                    bw *= select(1.0, 1e-3, textureLoad(dist_tex, c, 0).r < 0.5 * vd);
-                    bw += 1e-6;
-                }
-                b += textureLoad(behind_tex, c, 0) * bw;
-                b_total += bw;
+            var bw = bws;
+            if (has_weather()) { // nothing of what lies behind far land is known from a sample of something near
+                bw = bws * select(vec4f(1.0), vec4f(1e-3), there < vec4f(0.5 * vd)) + 1e-6;
             }
-            if (p.weather.y > 0.5) {
-                b /= b_total;
+            let c0 = clamp(base, vec2i(0), lo - vec2i(1));
+            let c1 = clamp(base + vec2i(1), vec2i(0), lo - vec2i(1));
+            var b = textureLoad(behind_tex, c0, 0) * bw.x + textureLoad(behind_tex, vec2i(c1.x, c0.y), 0) * bw.y +
+                    textureLoad(behind_tex, vec2i(c0.x, c1.y), 0) * bw.z + textureLoad(behind_tex, c1, 0) * bw.w;
+            if (has_weather()) {
+                b /= bw.x + bw.y + bw.z + bw.w;
             }
             b = vec4f(b.rgb * p.look2.x, 1.0 - (1.0 - b.a) * p.look2.x);
             let behind = b.rgb + sky_gradient(uv) * b.a;
             let scene = scene_at(pos);
             let faded = mix(max(scene + fog * (behind - p.fog.rgb), vec3f(0.0)), behind, gone);
-            if (p.weather.y > 0.5) {
+            if (has_weather()) {
                 // The scenery's own part takes the weather, with the clouds before it. What the fog put there becomes the
                 // whole sky as it is beside the land (`behind`), so that nothing tells where the fog has hidden all of it.
                 let own = in_weather(max(scene - fog * p.fog.rgb, vec3f(0.0)) * (1.0 - gone), normal, uv, vd);
@@ -3270,11 +3395,11 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
             return vec4f(with_sun(cl.rgb + faded * cl.a, normalize(to_world(view_ray(uv))), cl.a * b.a, fog, in.seen), 1.0);
         }
     }
-    if (!is_sky(vd) && (st.seen.x > 0.5 || p.look2.z > 0.5) && p.weather.y > 0.5) {
+    if (!is_sky(vd) && (st.seen.x > 0.5 || p.look2.z > 0.5) && has_weather()) {
         let scene = in_weather(scene_at(pos), normal, uv, vd);
         return vec4f(with_sun(cl.rgb + scene * cl.a, normalize(to_world(view_ray(uv))), cl.a, 0.0, in.seen), 1.0);
     }
-    if (p.disc.w > 0.0 && in.seen > 0.01 && !is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
+    if (!Sunless && p.disc.w > 0.0 && in.seen > 0.01 && !is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
         // Near scenery: the sun's glare spills over what stands in front of it.
         let dir = normalize(to_world(view_ray(uv)));
         if (dot(dir, p.disc.xyz) > 0.5) {
@@ -3290,12 +3415,32 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
 
 /* A shader with the common declarations (WGSL's module scope is order-free); those that have no uniforms
  * (the noise and the smoothing) go alone. */
+/* MarchShader for a picture with tornadoes in it: with the lines that lay them among the clouds. The other marches have those as comments, so
+ * that their text stays what it was once it is compiled (an Apple chip went wrong over less: tools/scene/clouds, jobs/again.json). */
+std::string carded_march() {
+    static constexpr std::string_view Card = "//@card ", Plain = "//@plain";
+    std::string text;
+    for (std::string_view rest = MarchShader; !rest.empty();) {
+        const size_t end = std::min(rest.find('\n'), rest.size() - 1) + 1;
+        const std::string_view line = rest.substr(0, end);
+        rest.remove_prefix(end);
+        if (line.starts_with(Card)) {
+            text += line.substr(Card.size());
+        } else if (line.find(Plain) == line.npos) {
+            text += line;
+        }
+    }
+    return text;
+}
+
 wgpu::ShaderModule make_module(const wgpu::Device &device, const char *body, const char *label, bool stormy = false,
-                                bool lean = false) {
-    const std::string code = body == NoiseShader || body == SmoothShader
+                                bool lean = false, bool plain = false, bool sunless = false) {
+    const std::string code = body == NoiseShader || body == HalveShader || body == SmoothShader
                                  ? std::string(body)
                                  : std::string(stormy ? "const Stormy = true;\n" : "const Stormy = false;\n") +
                                        (lean ? "const Lean = true;\n" : "const Lean = false;\n") + Common +
+                                       (body == CompositeShader ? plain ? "const Plain = true;\n" : "const Plain = false;\n" : "") +
+                                       (body == CompositeShader ? sunless ? "const Sunless = true;\n" : "const Sunless = false;\n" : "") +
                                        (body == CompositeShader ? ShimmerShader : "") + body;
     wgpu::ShaderSourceWGSL source;
     source.code = code.c_str();
@@ -3307,6 +3452,12 @@ wgpu::BindGroupLayoutEntry texture_entry(uint32_t binding, wgpu::ShaderStage sta
                                          wgpu::TextureViewDimension dimension = wgpu::TextureViewDimension::e2D) {
     wgpu::BindGroupLayoutEntry entry{.binding = binding, .visibility = stage};
     entry.texture = {.sampleType = type, .viewDimension = dimension};
+    return entry;
+}
+
+wgpu::BindGroupLayoutEntry sampler_entry(uint32_t binding, wgpu::ShaderStage stage, wgpu::SamplerBindingType type) {
+    wgpu::BindGroupLayoutEntry entry{.binding = binding, .visibility = stage};
+    entry.sampler = {.type = type};
     return entry;
 }
 
@@ -3404,6 +3555,13 @@ void make_shaders(const wgpu::Device &device) {
     }
     {
         const wgpu::BindGroupLayoutEntry entries[] = {
+            storage_entry(0, wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureViewDimension::e3D),
+            texture_entry(1, C, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e3D)};
+        halve_layout = make_layout(device, entries, 2, "skies clouds noise, halved");
+        halve_pipeline = make_compute(device, halve_layout, HalveShader, "halve", "skies clouds noise, halved");
+    }
+    {
+        const wgpu::BindGroupLayoutEntry entries[] = {
             texture_entry(0, C, wgpu::TextureSampleType::UnfilterableFloat),
             texture_entry(1, C, wgpu::TextureSampleType::UnfilterableFloat),
             buffer_entry(2, C, wgpu::BufferBindingType::Uniform, UniformSize),
@@ -3480,16 +3638,20 @@ void make_shaders(const wgpu::Device &device) {
     {
         const wgpu::BindGroupLayoutEntry entries[] = {
             texture_entry(0, F, wgpu::TextureSampleType::UnfilterableFloat),
-            texture_entry(1, VF, wgpu::TextureSampleType::UnfilterableFloat),
+            texture_entry(1, VF, wgpu::TextureSampleType::Float),
             texture_entry(2, VF, wgpu::TextureSampleType::UnfilterableFloat),
             buffer_entry(3, VF, wgpu::BufferBindingType::Uniform, UniformSize),
-            buffer_entry(4, F, wgpu::BufferBindingType::ReadOnlyStorage, StateSize),
+            buffer_entry(4, F, wgpu::BufferBindingType::Uniform, StateSize),
             texture_entry(5, F, wgpu::TextureSampleType::UnfilterableFloat),
             texture_entry(6, F, wgpu::TextureSampleType::UnfilterableFloat),
             texture_entry(7, F, wgpu::TextureSampleType::UnfilterableFloat),
+            sampler_entry(8, F, wgpu::SamplerBindingType::NonFiltering),
+            sampler_entry(9, F, wgpu::SamplerBindingType::Filtering),
         };
-        composite_layout = make_layout(device, entries, 8, "skies clouds composite");
+        composite_layout = make_layout(device, entries, std::size(entries), "skies clouds composite");
         composite_module = make_module(device, CompositeShader, "skies clouds composite");
+        composite_plain_module = make_module(device, CompositeShader, "skies clouds composite, plain", false, false, true);
+        composite_sunless_module = make_module(device, CompositeShader, "skies clouds composite, sunless", false, false, true, true);
     }
 }
 
@@ -3504,6 +3666,7 @@ void make_resources(const wgpu::Device &device) {
         .dimension = wgpu::TextureDimension::e3D,
         .size = {NoiseSize, NoiseSize, NoiseSize},
         .format = wgpu::TextureFormat::RGBA8Unorm,
+        .mipLevelCount = NoiseLevels,
     };
     noise = device.CreateTexture(&noise_descriptor);
     noise_view = noise.CreateView();
@@ -3516,9 +3679,14 @@ void make_resources(const wgpu::Device &device) {
         .minFilter = wgpu::FilterMode::Linear,
     };
     noise_sampler = device.CreateSampler(&sampler_descriptor);
+    wgpu::SamplerDescriptor clamped{.label = "skies clouds nearest"};
+    nearest_sampler = device.CreateSampler(&clamped);
+    clamped.label = "skies clouds linear";
+    clamped.magFilter = clamped.minFilter = wgpu::FilterMode::Linear;
+    linear_sampler = device.CreateSampler(&clamped);
     const wgpu::BufferDescriptor state_descriptor{
         .label = "skies clouds state",
-        .usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc,
+        .usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc,
         .size = StateSize,
     };
     state = device.CreateBuffer(&state_descriptor);
@@ -3658,8 +3826,8 @@ uint32_t march_size(uint32_t full, uint32_t height) {
     return std::max(1u, uint32_t(std::lround(float(full) * part)));
 }
 
-/* The composite's pipeline for a layout (look_pipelines.hpp). */
-wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+/* The composite's pipeline for a layout, of either module. */
+wgpu::RenderPipeline composite_of(const wgpu::ShaderModule &module, const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies clouds composite", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -3684,7 +3852,7 @@ wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gf
         }
     }
     const wgpu::FragmentState fragment{
-        .module = composite_module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
+        .module = module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
     wgpu::DepthStencilState depth{
         .format = layout.depthStencilFormat,
         .depthWriteEnabled = wgpu::OptionalBool::False,
@@ -3693,7 +3861,7 @@ wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gf
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies clouds composite",
         .layout = pipeline_layout,
-        .vertex = {.module = composite_module, .entryPoint = "vs"},
+        .vertex = {.module = module, .entryPoint = "vs"},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
         .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
         .multisample = {.count = layout.sampleCount},
@@ -3702,15 +3870,50 @@ wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gf
     return device.CreateRenderPipeline(&descriptor);
 }
 
+wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return composite_of(composite_module, device, layout);
+}
+wgpu::RenderPipeline make_plain_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return composite_of(composite_plain_module, device, layout);
+}
+wgpu::RenderPipeline make_sunless_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return composite_of(composite_sunless_module, device, layout);
+}
+void make_no_shaders(const wgpu::Device &) {}
+int storms_wanted() { return skies_real_clouds_wanted() && skies_weather_enabled(); }
+
 LookPipelines pipelines("real clouds", skies_real_clouds_wanted, make_shaders, make_composite);
+/* The composite without the code of what a picture seldom has (CompositeShader's Plain); until it is built the other draws. */
+LookPipelines plain_pipelines("real clouds, plain", skies_real_clouds_wanted, make_no_shaders, make_plain_composite);
+/* And that without the sun and the lightning, for a storm; until it is built the plain one draws. */
+LookPipelines sunless_pipelines("real clouds in a storm", storms_wanted, make_no_shaders, make_sunless_composite);
 
 /* The tornadoes' march of a handheld, after all the others: the clouds are there sooner on a first start, and until it is built (some
  * seconds) a tornado's storm has none. */
 int tornadoes_wanted() {
     return skies_real_clouds_wanted() && skies_weather_enabled() && skies_handheld();
 }
+/* Whether the chip is an Adreno 8xx ("Adreno (TM) 830" is an Odin 3's), which runs the tornadoes' march quicker as loops; an older one
+ * much slower, and no other handheld's chip has been timed. */
+bool quick_at_loops(const wgpu::Device &device) {
+    wgpu::AdapterInfo info;
+    if (device.GetAdapterInfo(&info) != wgpu::Status::Success) {
+        return false;
+    }
+    const std::string name(info.device.data != nullptr ? std::string_view(info.device) : std::string_view());
+    const size_t at = name.find("Adreno"), number = at != name.npos ? name.find_first_of("0123456789", at) : name.npos;
+    return number != name.npos && atoi(name.c_str() + number) / 100 == 8;
+}
 void make_tornado_march(const wgpu::Device &device) {
-    march_lean_twist = make_compute(device, march_layout, TornadoMarchShader, "march", "skies clouds march, a handheld's with tornadoes", true, true);
+    const std::string body = tornado_march(quick_at_loops(device));
+    for (const auto &[field, value] : overrides) {
+        if (field == &Tunables::cards && value < 0.5f) {
+            march_lean_twist = make_compute(device, march_layout, body.c_str(), "march", "skies clouds march, a handheld's with tornadoes", true, true);
+            return;
+        }
+    }
+    cards_pipeline = make_compute(device, march_layout, (body + CardShader).c_str(), "draw_cards", "skies clouds, a handheld's tornadoes", true, true);
+    march_carded = make_compute(device, march_layout, carded_march().c_str(), "march", "skies clouds march, a handheld's round tornadoes", true, true);
 }
 wgpu::RenderPipeline make_no_drawing(const wgpu::Device &, const aurora::gfx::RenderTargetLayout &) {
     return {};
@@ -3754,12 +3957,25 @@ void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEnc
     const wgpu::ComputePassEncoder pass = cmd.BeginComputePass(&timed);
     if (!noise_made) {
         noise_made = true;
-        const wgpu::BindGroupEntry entries[] = {{.binding = 0, .textureView = noise_view}};
+        const auto level = [](uint32_t which) {
+            const wgpu::TextureViewDescriptor one{.label = "skies clouds noise, one size", .baseMipLevel = which, .mipLevelCount = 1};
+            return noise.CreateView(&one);
+        };
+        const wgpu::BindGroupEntry entries[] = {{.binding = 0, .textureView = level(0)}};
         const wgpu::BindGroupDescriptor descriptor{
             .label = "skies clouds noise", .layout = noise_layout, .entryCount = 1, .entries = entries};
         pass.SetPipeline(noise_pipeline);
         pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
         pass.DispatchWorkgroups(NoiseSize / 4, NoiseSize / 4, NoiseSize / 4);
+        pass.SetPipeline(halve_pipeline);
+        for (uint32_t which = 1; which < NoiseLevels; which++) {
+            const wgpu::BindGroupEntry from_to[] = {{.binding = 0, .textureView = level(which)}, {.binding = 1, .textureView = level(which - 1)}};
+            const wgpu::BindGroupDescriptor halving{
+                .label = "skies clouds noise, halved", .layout = halve_layout, .entryCount = 2, .entries = from_to};
+            pass.SetBindGroup(0, ctx.device.CreateBindGroup(&halving));
+            const uint32_t groups = std::max(NoiseSize >> which, 4u) / 4;
+            pass.DispatchWorkgroups(groups, groups, groups);
+        }
     }
     {
         const wgpu::BindGroupEntry entries[] = {
@@ -3789,30 +4005,44 @@ void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEnc
         pass.DispatchWorkgroups(StormMapSize / 8, StormMapSize / 8);
     }
     {
-        const wgpu::BindGroupEntry entries[] = {
-            {.binding = 0, .textureView = views.depth},
-            {.binding = 1, .textureView = noise_view},
-            {.binding = 2, .sampler = noise_sampler},
-            {.binding = 3, .buffer = ctx.uniformBuffer, .offset = payload.uniforms.offset, .size = UniformSize},
-            {.binding = 4, .buffer = state, .size = StateSize},
-            {.binding = 5, .textureView = marched.cloud},
-            {.binding = 6, .textureView = marched.distance},
-            {.binding = 7, .textureView = views.normal ? views.normal : no_normals},
-            {.binding = 8, .textureView = marched.behind},
-            {.binding = 9, .textureView = marched.front},
-            {.binding = 10, .textureView = wall_view(ctx.device, payload.wall_map)},
-            {.binding = 11, .textureView = rift_view(ctx.device, payload.stormy != 0)},
-            {.binding = 12, .textureView = payload.stormy && !payload.lean ? storm_map(ctx.device) : no_walls},
-        };
-        const wgpu::BindGroupDescriptor descriptor{
-            .label = "skies clouds march", .layout = march_layout, .entryCount = 13, .entries = entries};
         const bool twist = payload.stormy && payload.lean && payload.twist && tornado_pipelines.shared_ready(ctx.device);
-        pass.SetPipeline(trial != nullptr ? trial->pipeline
-                         : twist          ? march_lean_twist
-                         : payload.stormy ? stormy_march(ctx.device, payload.lean != 0)
-                                          : march_pipeline);
-        pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
-        pass.DispatchWorkgroups((lw + 8 * payload.across - 1) / (8 * payload.across), (lh + 8 * payload.down - 1) / (8 * payload.down));
+        const bool carded = twist && march_carded && trial == nullptr;
+        const uint32_t across = (lw + 8 * payload.across - 1) / (8 * payload.across), down = (lh + 8 * payload.down - 1) / (8 * payload.down);
+        const auto march = [&](const wgpu::ComputePipeline &pipeline, const wgpu::TextureView &cloud, const wgpu::TextureView &front,
+                               const wgpu::TextureView &walls, const wgpu::TextureView &storms) {
+            const wgpu::BindGroupEntry entries[] = {
+                {.binding = 0, .textureView = views.depth},
+                {.binding = 1, .textureView = noise_view},
+                {.binding = 2, .sampler = noise_sampler},
+                {.binding = 3, .buffer = ctx.uniformBuffer, .offset = payload.uniforms.offset, .size = UniformSize},
+                {.binding = 4, .buffer = state, .size = StateSize},
+                {.binding = 5, .textureView = cloud},
+                {.binding = 6, .textureView = marched.distance},
+                {.binding = 7, .textureView = views.normal ? views.normal : no_normals},
+                {.binding = 8, .textureView = marched.behind},
+                {.binding = 9, .textureView = front},
+                {.binding = 10, .textureView = walls},
+                {.binding = 11, .textureView = rift_view(ctx.device, payload.stormy != 0)},
+                {.binding = 12, .textureView = storms},
+            };
+            const wgpu::BindGroupDescriptor descriptor{
+                .label = "skies clouds march", .layout = march_layout, .entryCount = 13, .entries = entries};
+            pass.SetPipeline(pipeline);
+            pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
+            pass.DispatchWorkgroups(across, down);
+        };
+        if (carded) {
+            make_samples(ctx.device, cards, lw, lh, false);
+            march(cards_pipeline, cards.cloud, cards.behind, no_walls, no_walls);
+            march(march_carded, marched.cloud, marched.front, cards.cloud, cards.behind);
+        } else {
+            march(trial != nullptr ? trial->pipeline
+                  : twist          ? march_lean_twist
+                  : payload.stormy ? stormy_march(ctx.device, payload.lean != 0)
+                                   : march_pipeline,
+                  marched.cloud, marched.front, wall_view(ctx.device, payload.wall_map),
+                  payload.stormy && !payload.lean ? storm_map(ctx.device) : no_walls);
+        }
     }
     if (in_turns) {
         const bool follows = past.cloud && payload.number == last_number + 1;
@@ -3876,7 +4106,13 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.depth || !views.color || !cloud_view) {
         return;
     }
-    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    wgpu::RenderPipeline pipeline = payload.plain == 2 ? sunless_pipelines.drawing_for(ctx.device, ctx.layout) : nullptr;
+    if (!pipeline && payload.plain != 0) {
+        pipeline = plain_pipelines.drawing_for(ctx.device, ctx.layout);
+    }
+    if (!pipeline) {
+        pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    }
     if (!pipeline) {
         return;
     }
@@ -3889,9 +4125,11 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
         {.binding = 5, .textureView = views.color},
         {.binding = 6, .textureView = views.normal ? views.normal : no_normals},
         {.binding = 7, .textureView = behind_view},
+        {.binding = 8, .sampler = nearest_sampler},
+        {.binding = 9, .sampler = linear_sampler},
     };
     const wgpu::BindGroupDescriptor descriptor{
-        .label = "skies clouds composite", .layout = composite_layout, .entryCount = 8, .entries = entries};
+        .label = "skies clouds composite", .layout = composite_layout, .entryCount = std::size(entries), .entries = entries};
     pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
     pass.SetViewport(0.0f, 0.0f, float(payload.width), float(payload.height), 0.0f, 1.0f);
@@ -4096,7 +4334,7 @@ void submit(const float *uniforms) {
     cover_now = uniforms[56] > 0.5f ? uniforms[68] : 0.0f;
     if (task_type == aurora::gfx::InvalidEncoderTask) {
         task_type = aurora::gfx::register_encoder_task_type({.label = "skies clouds", .callback = run_task});
-        draw_type = aurora::gfx::register_draw_type({.label = "skies clouds", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies clouds", .draw = draw, .colorOnly = true});
     }
     float params[UniformSize / 4];
     memcpy(params, uniforms, sizeof(params));
@@ -4133,6 +4371,7 @@ void submit(const float *uniforms) {
         .twist = tornado_in_view(params) ? 1u : 0u,
         /* Under a storm the few bright tops of the cloud sea showed the jitter as rows of dots. */
         .smooth = t.smooth > 0.5f || params[Weather + 1] > 0.5f ? 1u : 0u,
+        .plain = composite_kind(params),
         .before = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(before), sizeof(before)),
         .number = number,
     };

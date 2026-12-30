@@ -3353,18 +3353,10 @@ static inline s32 camera_follow_heading_step_angle_delta(s32 base, s32 angle)
     return (s32)(u16)(base + (0x8000 - (u16)angle)) - 0x8000;
 }
 
-/*
- * camera_follow_heading_step: step the follow camera's heading.
- *
- * Game: works out the pitch and yaw from focus to view point, applies a pending turn request
- *   (+0x10C) when the heading is within 0x1000 of the anchor direction, lets the side probes
- *   choose a turn otherwise, and resolves the distance limit (+0xD4) against the walls.
- * In: camera.
- * Out: none.
- * Side effects: writes the pitch (+0x70), heading (+0x74), limit and request.
- * Confirmed: read from the code and the decompiled source; not traced in a run
- */
-void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
+/* skies: the step itself, with what --mouse-camera changes of it while he stands. `steer`: with no turn
+ * asked for, let the side probes choose one, as retail does; a camera the mouse placed stays there.
+ * `settle`: take the new pitch and a longer distance without a turn, after a tilt. */
+static inline void camera_follow_heading_step_with(CameraFollowHeadingStepCamera *camera, int steer, int settle)
 {
     s32 rotation[3];
     Vec3f direction;
@@ -3401,11 +3393,11 @@ void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
         }
         camera->request_10C = 0;
     }
-    if (step == 0) {
+    if (step == 0 && steer) {
         step = ((s32 (*)(s32, s32, Vec3f *, CameraFollowHeadingStepCamera *))camera_probe_path_sides)(rotation[1], 0, &camera->focus_064, camera);
     }
     limit = camera_probe_step_toward(rotation, step, &camera->focus_064, camera);
-    if (step == 0) {
+    if (step == 0 && !settle) {
         if (limit < camera->limit_0D4) {
             camera->limit_0D4 = limit;
         }
@@ -3414,10 +3406,26 @@ void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
     }
     camera->heading_074 = (u16)camera->heading_074;
     rotation[1] = (u16)rotation[1];
-    if (camera->heading_074 != rotation[1]) {
+    if (settle || camera->heading_074 != rotation[1]) {
         camera->pitch_070 = rotation[0];
         camera->heading_074 = rotation[1];
     }
+}
+
+/*
+ * camera_follow_heading_step: step the follow camera's heading.
+ *
+ * Game: works out the pitch and yaw from focus to view point, applies a pending turn request
+ *   (+0x10C) when the heading is within 0x1000 of the anchor direction, lets the side probes
+ *   choose a turn otherwise, and resolves the distance limit (+0xD4) against the walls.
+ * In: camera.
+ * Out: none.
+ * Side effects: writes the pitch (+0x70), heading (+0x74), limit and request.
+ * Confirmed: read from the code and the decompiled source; not traced in a run
+ */
+void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
+{
+    camera_follow_heading_step_with(camera, 1, 0);
 }
 
 /* --- 0x800949BC: turn the follow camera and resolve it against walls --- */
@@ -4170,7 +4178,9 @@ s32 camera_look_mode_enter(void) {
  * player's tilt and zoom of the wanted angle (+0x104) and distance (+0xD0), which are
  * put back once they have run, and for a while after the player moves the camera a
  * standing player's step takes the full resolve (camera_follow_heading_resolve) in place of
- * the heading step (src/features/camera/camera_control.c).
+ * the heading step (src/features/camera/camera_control.c). With --mouse-camera (off by
+ * default too) the mouse's turn joins the stick's before the probes run, and the eye is taken
+ * along after them (src/features/camera/mouse_camera.c).
  */
 
 /* Follows the tracked object and returns the squared distance the camera target moved. */
@@ -4217,6 +4227,11 @@ static inline void camera_follow_step_lift(CameraFollowStepCamera *camera, Vec3f
 /* skies: --camera-control (src/features/camera/camera_control.c), off by default. */
 extern int skies_camera_control(void);
 extern int skies_camera_control_apply(f32 *distance, s32 *angle, int input_allowed);
+/* skies: --mouse-camera (src/features/camera/mouse_camera.c), off by default: nothing without a turn. */
+extern int skies_mouse_camera(void);
+extern int skies_mouse_camera_placed(int walks);
+extern s32 skies_mouse_camera_begin(const void *base, void *focus, void *eye, int wanted, int input_allowed, s32 request);
+extern void skies_mouse_camera_end(const void *base, const void *focus, void *eye);
 
 void camera_follow_step(CameraFollowStepCamera *camera)
 {
@@ -4262,6 +4277,8 @@ void camera_follow_step(CameraFollowStepCamera *camera)
      * for this step's probes, put back after them (src/features/camera/camera_control.c). */
     area_distance = camera->limit_D0;
     area_angle = camera->angle_104;
+    camera->handle_10C = skies_mouse_camera_begin(&camera->base_F0, &camera->focus_64, &camera->eye_4C, camera->angle_104,
+                                                  controlled, camera->handle_10C);
     settling = skies_camera_control() &&
                skies_camera_control_apply(&camera->limit_D0, &camera->angle_104, controlled);
     reset = 0;
@@ -4286,7 +4303,11 @@ void camera_follow_step(CameraFollowStepCamera *camera)
             camera->base_F0.x = camera->follow_AC.x;
             camera->base_F0.y = camera->follow_AC.y + camera->height_34;
             camera->base_F0.z = camera->follow_AC.z;
-            if (settling) {
+            if (skies_mouse_camera()) {
+                /* skies: --mouse-camera: retail's step, whose turn the side probes don't fight. */
+                camera_follow_heading_step_with((CameraFollowHeadingStepCamera *)camera, !skies_mouse_camera_placed(0),
+                                                settling);
+            } else if (settling) {
                 /* skies: --camera-control: standing still, the heading step keeps the old
                  * pitch and lets the distance only shrink; the full resolve takes the new. */
                 camera_follow_heading_resolve((CameraFollowHeadingStepCamera *)camera);
@@ -4310,6 +4331,7 @@ void camera_follow_step(CameraFollowStepCamera *camera)
     camera->focus_64.y = camera->base_F0.y + offset.y;
     camera->focus_64.z = camera->base_F0.z + offset.z;
     camera_follow_step_lift(camera, &camera->focus_64);
+    skies_mouse_camera_end(&camera->base_F0, &camera->focus_64, &camera->eye_4C);
     camera->eye_4C.x = camera->eye_4C.x + (camera->focus_64.x - camera->eye_4C.x) / 5.0f;
     camera->eye_4C.y = camera->eye_4C.y + (camera->focus_64.y - camera->eye_4C.y) / 5.0f;
     camera->eye_4C.z = camera->eye_4C.z + (camera->focus_64.z - camera->eye_4C.z) / 5.0f;
@@ -4335,6 +4357,7 @@ void camera_follow_step(CameraFollowStepCamera *camera)
     camera->view_24.y = camera->base_F0.y + camera->lift_FC;
     camera->view_24.z = camera->base_F0.z;
     if (reset) {
+        skies_mouse_camera_placed(1); /* skies: he walks: the side probes may steer again */
         camera->previous_18.x = camera->position_0C.x;
         camera->previous_18.y = camera->position_0C.y;
         camera->previous_18.z = camera->position_0C.z;

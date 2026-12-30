@@ -232,7 +232,7 @@ extern "C" void skies_soften_picture(void) {
         return;
     }
     if (draw_type == aurora::gfx::InvalidDrawType) {
-        draw_type = aurora::gfx::register_draw_type({.label = "skies soften", .draw = draw});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies soften", .draw = draw, .colorOnly = true});
     }
     const float half_width = 2.0f * std::max(float(snapshot.height) / ConsoleLines, 1.0f);
     const float params[4] = {float(snapshot.width), float(snapshot.height), half_width, 0.0f};

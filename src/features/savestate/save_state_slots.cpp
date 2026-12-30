@@ -16,13 +16,19 @@
  * of its own, from the state in memory. The quick slot's stays in memory, so that F8 is instant;
  * not on Android, where the memory is dearer than the wait.
  *
- * The files are in <user folder>/States: quick.state and slot1.state to slot8.state. For tests,
+ * With --auto-save (src/features/saves/auto_save.c) three more slots fill themselves, each new state
+ * in place of the oldest. They stand in a column of their own on the screen, newest first, where
+ * the player can load and delete them but not save.
+ *
+ * The files are in <user folder>/States: quick.state, slot1.state to slot8.state and auto1.state to
+ * auto3.state. For tests,
  * SKIES_STATE_FOLDER=<folder> puts them there instead, and lets the keys work while a --replay-pad
  * file plays, which otherwise has them do nothing: an unattended replay would wait here for good.
  */
 
 #include "hold.h"
 #include "save_state.h"
+#include "save_state_room.h"
 #include "save_state_slots.h"
 
 #include <aurora/aurora.h>
@@ -48,6 +54,7 @@
 
 extern "C" {
 #include "../../host/platform.h"
+#include "../saves/auto_save.h"
 
 #include "../controls/controls.h"
 }
@@ -61,8 +68,11 @@ ImFont *skies_dialogue_log_japanese_font();
 
 namespace {
 
-constexpr int kSlots = 9; /* the quick slot, then 1 to 8 */
-constexpr int kColumns = 3;
+constexpr int kOwn = 9; /* the player's: the quick slot, then 1 to 8 */
+constexpr int kAutomatic = 3; /* and the ones that fill themselves */
+constexpr int kSlots = kOwn + kAutomatic;
+constexpr int kColumns = 3, kRows = kOwn / kColumns; /* the player's; the automatic ones are one more */
+static_assert(kAutomatic == kRows);
 constexpr uint16_t kCombo = PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_X;
 constexpr int kStickStep = 48; /* stick past this counts as a D-pad press */
 constexpr int kTriggerDead = 24;
@@ -87,7 +97,13 @@ Slot slots[kSlots];
 bool slots_read;
 std::shared_ptr<uint8_t> quick; /* the quick slot's state, unpacked */
 
-std::string slot_name(int slot) { return slot == 0 ? "Quick slot" : "Slot " + std::to_string(slot); }
+int newest_first[kAutomatic]; /* the automatic slots, as their column shows them */
+
+bool automatic(int slot) { return slot >= kOwn; }
+
+std::string slot_name(int slot) {
+    return slot == 0 ? "Quick slot" : automatic(slot) ? "Automatic" : "Slot " + std::to_string(slot);
+}
 
 /* SKIES_STATE_FOLDER, for tests; empty without it. */
 const std::string &test_folder() {
@@ -103,7 +119,11 @@ std::string slot_path(int slot) {
     const std::string folder =
         !test_folder().empty() ? test_folder() + "/" : std::string(user != nullptr ? user : "") + "States/";
     SDL_CreateDirectory(folder.c_str());
-    return folder + (slot == 0 ? std::string("quick") : "slot" + std::to_string(slot)) + ".state";
+    return folder +
+           (slot == 0         ? std::string("quick")
+            : automatic(slot) ? "auto" + std::to_string(slot - kOwn + 1)
+                              : "slot" + std::to_string(slot)) +
+           ".state";
 }
 
 void read_slot(int index) {
@@ -112,6 +132,41 @@ void read_slot(int index) {
     const int found = skies_state_file_peek(slot_path(index).c_str(), &slot.header, slot.picture.data());
     slot.kind = found == 1 ? Kind::Filled : found == 0 ? Kind::Empty : Kind::Damaged;
     slot.texture_old = true;
+}
+
+/* The first look at the files. */
+void finish_writing();
+void read_slots() {
+    if (!slots_read) {
+        slots_read = true;
+        skies_at_exit(finish_writing); /* a state is never left half packed */
+        for (int i = 0; i < kSlots; i++) {
+            read_slot(i);
+        }
+    }
+}
+
+/* The automatic slots by their age; the ones without a state last. */
+void sort_automatic() {
+    for (int i = 0; i < kAutomatic; i++) {
+        newest_first[i] = kOwn + i;
+    }
+    std::stable_sort(std::begin(newest_first), std::end(newest_first), [](int a, int b) {
+        const auto age = [](const Slot &slot) { return slot.kind == Kind::Filled ? slot.header.time : INT64_MIN; };
+        return age(slots[a]) > age(slots[b]);
+    });
+}
+
+/* The automatic slot the next state goes in: one with no use, or else the oldest. */
+int automatic_next() {
+    sort_automatic();
+    for (int i = kAutomatic - 1; i >= 0; i--) {
+        const Slot &slot = slots[newest_first[i]];
+        if (slot.kind != Kind::Filled || skies_state_refusal(&slot.header) != nullptr) {
+            return newest_first[i];
+        }
+    }
+    return newest_first[kAutomatic - 1];
 }
 
 /* --- the thread that writes a file --- */
@@ -146,6 +201,7 @@ void finish_writing() {
 enum class Want { Nothing, Save, Load, Slots };
 Want want;
 int waited; /* ticks, for the picture */
+bool automatic_wanted; /* a state no one asked for; gives way to what the player asks */
 std::string script;
 
 /* --- the pad outside the screen --- */
@@ -158,6 +214,7 @@ unsigned int last_pad_frame = ~0u;
 
 struct Screen {
     bool open = false;
+    bool automatic = false; /* the automatic slots are shown */
     int chosen = 0;
     enum class Ask { Nothing, Replace, Delete } ask = Ask::Nothing;
     std::string say; /* a line at the foot, until the next press */
@@ -385,7 +442,9 @@ void draw_slot(ImDrawList *list, int index, float x, float y, float width, float
     if (area_font == nullptr) {
         put_text(list, 19.0f * unit, name_x, under, 0, chosen ? kGold : kWhite, slot_name(index));
     } else {
-        const std::string number = index == 0 ? "Quick  " : "#" + std::to_string(index) + "  ";
+        const std::string number = index == 0         ? "Quick  "
+                                   : automatic(index) ? ""
+                                                      : "#" + std::to_string(index) + "  ";
         const float wide = put_text(nullptr, 19.0f * unit, 0, 0, 0, 0, number) +
                            put_text(nullptr, 19.0f * unit, 0, 0, 0, 0, slot.header.area, false, area_font);
         const float text = 19.0f * unit * std::min(1.0f, (width - 4.0f * unit) / wide);
@@ -400,10 +459,12 @@ void draw_slot(ImDrawList *list, int index, float x, float y, float width, float
 void draw_screen() {
     const ImGuiIO &io = ImGui::GetIO();
     const ImVec2 size = io.DisplaySize;
-    const float unit = std::min(size.y / 720.0f, size.x / 860.0f);
+    const float unit = std::min(size.y / 720.0f, size.x / (screen.automatic ? 1130.0f : 860.0f));
     const float center = size.x * 0.5f;
+    const float apart = 26.0f * unit; /* of the automatic slots, on top of the gap */
     const float width = 240.0f * unit, height = 138.0f * unit, gap_x = 26.0f * unit, gap_y = 50.0f * unit;
-    const float left = center - (width * kColumns + gap_x * (kColumns - 1)) * 0.5f;
+    const float left = center - (width * kColumns + gap_x * (kColumns - 1) +
+                                 (screen.automatic ? width + gap_x + apart : 0.0f)) * 0.5f;
     const float top = size.y * 0.5f - 262.0f * unit;
     const ImVec2 pointer(screen.x * size.x, screen.y * size.y);
 
@@ -419,10 +480,22 @@ void draw_screen() {
     hold_picture_draw(list, size, IM_COL32(6, 12, 28, 165));
 
     put_text(list, 38.0f * unit, center, top - 76.0f * unit, 0.5f, kGold, "Save states", true);
-    put_text(list, 20.0f * unit, center, top - 33.0f * unit, 0.5f, kWhite,
-             "They stop loading when the game is updated. Keep saving in the game too.");
-    for (int i = 0; i < kSlots; i++) {
-        const float x = left + float(i % kColumns) * (width + gap_x), y = top + float(i / kColumns) * (height + gap_y);
+    /* Clear of the automatic slots' heading, whichever the font. */
+    const char *const warning = "They stop loading when the game is updated. Keep saving in the game too.";
+    const float warning_size =
+        20.0f * unit * std::min(1.0f, 640.0f * unit / put_text(nullptr, 20.0f * unit, 0, 0, 0, 0, warning));
+    put_text(list, warning_size, center, top - 33.0f * unit, 0.5f, kWhite, warning);
+    if (screen.automatic) {
+        const float x = left + float(kColumns) * (width + gap_x) + apart;
+        list->AddLine(ImVec2(x - (gap_x + apart) * 0.5f, top), ImVec2(x - (gap_x + apart) * 0.5f, top + 3.0f * height + 2.6f * gap_y),
+                      IM_COL32(120, 130, 150, 110), 1.5f * unit);
+        put_text(list, 19.0f * unit, x + width * 0.5f, top - 27.0f * unit, 0.5f, kGold, "Automatic");
+    }
+    for (int place = 0; place < (screen.automatic ? kSlots : kOwn); place++) {
+        const bool own = place < kOwn;
+        const int i = own ? place : newest_first[place - kOwn];
+        const int column = own ? place % kColumns : kColumns, row = own ? place / kColumns : place - kOwn;
+        const float x = left + float(column) * (width + gap_x) + (own ? 0.0f : apart), y = top + float(row) * (height + gap_y);
         if (screen.pointed && screen.ask == Screen::Ask::Nothing && pointer.x >= x && pointer.x < x + width &&
             pointer.y >= y && pointer.y < y + height) {
             screen.pointed = false;
@@ -444,7 +517,9 @@ void draw_screen() {
         if (slots[screen.chosen].kind == Kind::Filled && skies_state_refusal(&slots[screen.chosen].header) == nullptr) {
             hints.push_back({PAD_BUTTON_A, "A", "Enter", "Load"});
         }
-        hints.push_back({PAD_BUTTON_X, "X", "S", "Save here"});
+        if (!automatic(screen.chosen)) {
+            hints.push_back({PAD_BUTTON_X, "X", "S", "Save here"});
+        }
         if (slots[screen.chosen].kind != Kind::Empty) {
             hints.push_back({PAD_BUTTON_Y, "Y", "Delete", "Delete"});
         }
@@ -452,7 +527,9 @@ void draw_screen() {
         put_hints(list, unit, center, foot + 26.0f * unit, hints, pointer);
     } else {
         const ImVec2 middle(center, size.y * 0.5f), half(250.0f * unit, 72.0f * unit);
-        const std::string name = screen.chosen == 0 ? "the quick slot" : slot_name(screen.chosen);
+        const std::string name = screen.chosen == 0         ? "the quick slot"
+                                 : automatic(screen.chosen) ? "this automatic slot"
+                                                            : slot_name(screen.chosen);
         list->AddRectFilled(ImVec2(0, 0), size, IM_COL32(0, 0, 0, 120));
         list->AddRectFilled(ImVec2(middle.x - half.x, middle.y - half.y), ImVec2(middle.x + half.x, middle.y + half.y),
                             IM_COL32(14, 22, 44, 250), 10.0f * unit);
@@ -563,7 +640,9 @@ bool act(uint16_t pressed) {
         }
         screen.say = problem;
     } else if (pressed & PAD_BUTTON_X) {
-        if (slot.kind == Kind::Empty) {
+        if (automatic(screen.chosen)) {
+            screen.say = "The game fills these by itself";
+        } else if (slot.kind == Kind::Empty) {
             save_chosen();
         } else {
             screen.ask = Screen::Ask::Replace;
@@ -573,11 +652,17 @@ bool act(uint16_t pressed) {
             screen.ask = Screen::Ask::Delete;
         }
     } else {
+        const int columns = kColumns + screen.automatic;
         int column = screen.chosen % kColumns, row = screen.chosen / kColumns;
-        const int rows = kSlots / kColumns;
-        column += (pressed & PAD_BUTTON_RIGHT) ? 1 : (pressed & PAD_BUTTON_LEFT) ? kColumns - 1 : 0;
-        row += (pressed & PAD_BUTTON_DOWN) ? 1 : (pressed & PAD_BUTTON_UP) ? rows - 1 : 0;
-        screen.chosen = row % rows * kColumns + column % kColumns;
+        if (automatic(screen.chosen)) {
+            column = kColumns;
+            row = int(std::find(std::begin(newest_first), std::end(newest_first), screen.chosen) - newest_first);
+        }
+        column += (pressed & PAD_BUTTON_RIGHT) ? 1 : (pressed & PAD_BUTTON_LEFT) ? columns - 1 : 0;
+        row += (pressed & PAD_BUTTON_DOWN) ? 1 : (pressed & PAD_BUTTON_UP) ? kRows - 1 : 0;
+        column %= columns;
+        row %= kRows;
+        screen.chosen = column == kColumns ? newest_first[row] : row * kColumns + column;
     }
     return false;
 }
@@ -598,6 +683,11 @@ bool show_slots() {
 
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the slots open", frame);
     screen.open = true;
+    sort_automatic();
+    screen.automatic = skies_auto_save_enabled() || slots[newest_first[0]].kind == Kind::Filled;
+    if (automatic(screen.chosen)) {
+        screen.chosen = screen.automatic ? newest_first[0] : 0; /* they have moved since */
+    }
     screen.ask = Screen::Ask::Nothing;
     screen.say.clear();
     screen.held = script.empty() ? 0xFFFF : 0; /* what the player holds as it opens is no press */
@@ -715,21 +805,43 @@ void skies_save_state_event(const SDL_Event *event) {
     waited = 0;
 }
 
+void skies_state_slots_read(void) {
+    if (enabled) {
+        read_slots();
+    }
+}
+
+void skies_state_slots_automatic_soon(void) {
+    if (enabled) {
+        skies_state_room_prepare();
+    }
+}
+
+int skies_state_slots_automatic(void) {
+    if (!enabled || want != Want::Nothing) {
+        return 0;
+    }
+    automatic_wanted = true;
+    waited = 0;
+    return 1;
+}
+
 int skies_state_slots_poll(void) {
     if (write_failed.exchange(false)) {
         skies_save_state_notice("The state could not be written to disk");
     }
-    if (want == Want::Nothing) {
+    if (want != Want::Nothing) {
+        automatic_wanted = false;
+    } else if (!automatic_wanted) {
         return 0;
     }
-    if (!slots_read) {
-        slots_read = true;
-        skies_at_exit(finish_writing); /* a state is never left half packed */
-        for (int i = 0; i < kSlots; i++) {
-            read_slot(i);
-        }
-    }
+    read_slots();
     if (const char *blocked = skies_state_blocked()) {
+        if (automatic_wanted) { /* a menu came up meanwhile; the next one will do */
+            automatic_wanted = false;
+            hold_picture_done();
+            return 0;
+        }
         skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: left out: %s", skies_vi_frames(), blocked);
         skies_save_state_notice(blocked);
         script.clear();
@@ -745,12 +857,20 @@ int skies_state_slots_poll(void) {
     /* Asked for at the first look, then waited for while the game runs on. */
     if (waited++ == 0) {
         hold_picture_ask();
+        if (want != Want::Slots) { /* the screen holds the game anyway */
+            skies_state_room_prepare();
+        }
     }
     if (hold_picture_waiting() && waited < kHoldPictureWait) {
         return 0;
     }
     bool loaded = false;
-    if (want == Want::Save) {
+    if (automatic_wanted) {
+        automatic_wanted = false;
+        if (save_to(automatic_next())) {
+            skies_save_state_notice("Autosaved");
+        }
+    } else if (want == Want::Save) {
         /* F5 can be all a player ever uses, so the first one after each start says what a state is not. */
         static bool warned;
         if (!save_to(0)) {

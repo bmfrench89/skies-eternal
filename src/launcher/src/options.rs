@@ -935,6 +935,20 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         owners: &["--save-files"],
         ..OPT
     });
+    // On from the start as well: it is there for the player who never looked at this list
+    // (docs/decisions/0063-automatic-saves.md).
+    o.push(Opt {
+        id: "auto_save",
+        deck: Deck::Gameplay,
+        kind: Kind::Toggle,
+        label: "Automatic saves",
+        help: "Every few minutes the game saves by itself, in places of its own: three save states beside \
+               yours, and three saves on Continue's Automatic page. Your own saves are never touched.",
+        flag: Some("--auto-save"),
+        initial: "on",
+        owners: &["--auto-save"],
+        ..OPT
+    });
     o.push(Opt {
         id: "import_card",
         deck: Deck::Gameplay,
@@ -1199,6 +1213,44 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         owners: &["--camera-control"],
         ..OPT
     });
+    // The mouse camera (src/features/camera/mouse_camera.c, docs/camera-control.md), where there is a mouse.
+    if !android {
+        o.push(Opt {
+            id: "mouse_camera",
+            deck: Deck::Gameplay,
+            kind: Kind::Choice,
+            label: "Mouse camera",
+            help: "On foot, move the mouse to look around Vyse, all the way round and up and down. The \
+                   pointer comes back for menus, conversations and battles. A controller works as it did.",
+            choices: vec![
+                choice("off", "Off", ""),
+                choice("on", "On", "--mouse-camera"),
+                choice("inverted", "Inverted up and down", "--mouse-camera=inverted"),
+            ],
+            initial: "off",
+            owners: &["--mouse-camera"],
+            ..OPT
+        });
+        o.push(Opt {
+            id: "mouse_sensitivity",
+            deck: Deck::Gameplay,
+            kind: Kind::Choice,
+            label: "Mouse sensitivity",
+            help: "How far the Mouse camera turns for the same move of your hand.",
+            choices: vec![
+                choice("25", "25%", "--mouse-sensitivity 25"),
+                choice("50", "50%", "--mouse-sensitivity 50"),
+                choice("75", "75%", "--mouse-sensitivity 75"),
+                choice("100", "100%", ""),
+                choice("150", "150%", "--mouse-sensitivity 150"),
+                choice("200", "200%", "--mouse-sensitivity 200"),
+                choice("300", "300%", "--mouse-sensitivity 300"),
+            ],
+            initial: "100",
+            owners: &["--mouse-sensitivity"],
+            ..OPT
+        });
+    }
     // Field of view (src/features/camera/camera_control.c, docs/camera-control.md).
     o.push(Opt {
         id: "field_of_view",
@@ -1312,20 +1364,6 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
     });
 
     // Prototypes.
-    o.push(Opt {
-        id: "live_battles",
-        deck: Deck::Prototypes,
-        kind: Kind::Toggle,
-        label: "Live battles",
-        help: "Battles in real time: the leader moves with the stick, strikes with A and guards with \
-               R, and X opens the command ring while time crawls. No balance work has been done yet, \
-               so expect some fights to be far too easy or too hard.",
-        flag: Some("--live-battles"),
-        initial: "off",
-        owners: &["--live-battles"],
-        prototype: true,
-        ..OPT
-    });
     o.push(Opt {
         id: "new_game_plus",
         deck: Deck::Prototypes,

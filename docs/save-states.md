@@ -23,6 +23,10 @@ place and the time it was saved:
 | Delete it (asks first) | Delete | Y | The line at the foot |
 | Back to the game | Esc or F6 | B or L + R + X | The line at the foot |
 
+With automatic saves on ([saves.md](saves.md#automatic-saves)) a fourth column, "Automatic", has the
+last three states the game saved by itself, newest at the top. They can be loaded and deleted, not
+saved to.
+
 F5, F6 and F8 step aside when the player puts a GameCube control on them.
 
 ## What to know
@@ -39,8 +43,37 @@ F5, F6 and F8 step aside when the player puts a GameCube control on them.
 - The place is the one the scene is in. A battle has the place it began in, the world map the
   game's name for that part of the sky, a ship battle "Ship battle", and a scene that jumps between
   places "Cutscene".
-- The files are `quick.state` and `slot1.state` to `slot8.state` in `<user folder>/States`, 8 to
-  30 MB each. They hold the disc's data: don't share them, and keep them out of git.
+- The files are `quick.state`, `slot1.state` to `slot8.state` and `auto1.state` to `auto3.state` in
+  `<user folder>/States`, 8 to 30 MB each. They hold the disc's data: don't share them, and keep them out of git.
+
+## The time it takes
+
+The game stands still while a state is taken: 120 MB on an Odin 2, 160 MB on a Mac, of which the
+copied frames (a menu's backdrop) are 33 and 79 MB. Packing and writing it go on beside the game.
+
+- **New memory is the slow part.** The system hands out each page at its first touch, and room that
+  grew from 96 MB was copied once more. `save_state_room.c` gets the room ready on a thread: when a
+  key asks for a state, which then waits a tick or two for its picture anyway, and for an automatic
+  one as its moment comes (`auto_save_soon`). It is 176 MB, so not before that, or a long scene or
+  battle would hold it.
+- Blocks of 4 MB or more are copied on up to four threads.
+- The copied frames are asked of the GPU together (`skies_state_renderer_begin`), which works while
+  the game's memory is copied, and are waited for once.
+- What the first automatic save reads (the slots' files, the card's banner and icon) is read at the
+  title screen. On Android that cost the first one 100 ms more.
+
+The late frame of five automatic saves in Pirate Isle, past the usual 33.3 ms (2026-12-29, one run
+each; on Windows four saves in the village, played twice):
+
+| | Before | Now |
+|---|---|---|
+| Mac | 25 to 31 ms | 8 to 10 ms |
+| Steam Deck (OLED) | not measured | 13 to 15 ms |
+| Odin 2 | 79 to 95 ms, the first 201 | 15 to 21 ms |
+| Windows | 56 to 68 ms, the first 80 to 89 | 17 to 27 ms |
+
+The log has the parts: `state of 118766988 bytes taken in 17.8 ms, at "Pirate Isle" (0.0 to settle,
+10.3 for the game's memory)`; the rest is the copied frames.
 
 ## Tests
 

@@ -355,6 +355,8 @@ extern void skies_new_game_plus_note_slot(int slot, const u8 *image); /* --new-g
 /* --save-files (src/features/saves/save_files.c, decision 0032): the list's page decides
  * the file number of each row. */
 extern int skies_save_files;
+extern void skies_save_files_note_slot(int slot, const u8 *image);
+extern void skies_auto_save_restart(void); /* --auto-save (docs/saves.md) */
 extern unsigned int skies_save_files_number(unsigned int slot);
 extern void skies_save_files_choose_page(s32 channel);
 
@@ -1090,6 +1092,7 @@ static void scan_step(Task *task) {
       CARD_MENU(owner)->slots_20[task->state->slot].party_0E[3] = data->party[3];
       memcpy(&CARD_MENU(owner)->slots_20[task->state->slot].saved_12, &data->saved, 8);
       skies_new_game_plus_note_slot(task->state->slot, (const u8 *)data); /* skies: --new-game-plus */
+      skies_save_files_note_slot(task->state->slot, (const u8 *)data); /* skies: --auto-save, the place's name */
     }
     arena_free_list0_clone(task->buffer);
     task->buffer = 0;
@@ -1771,6 +1774,7 @@ static s32 save_step(MemoryCardWriteSaveObject *object, s32 *output)
             (f32)((MemoryCardWriteSaveProgress *)&card_channel_records)[channel].transferred_0C / (f32)((MemoryCardWriteSaveProgress *)&card_channel_records)[channel].total_10;
         if (status == 0) {
             STATE(object)->phase_268 = 9;
+            skies_auto_save_restart(); /* skies: --auto-save, the next one is a while off */
             done = 1;
             cleanup = 1;
         } else if (status != -1) {

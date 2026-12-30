@@ -1,9 +1,21 @@
 /*
- * real_clouds_tornado: a handheld's march of the clouds when a tornado can be in the picture (march_lean_twist, real_clouds.cpp).
+ * real_clouds_tornado: a handheld's tornadoes. CardShader, at the end, draws them alone, for the ordinary march to lay among its clouds
+ * (carded_march, real_clouds.cpp). It calls the functions of the march before it, which is the one march for clouds and tornadoes that a handheld had
+ * until 2026-12-30 (march_lean_twist, now only for SKIES_REAL_CLOUDS=cards=0).
  *
- * It is 2.0.1's MarchShader as it was at d85f9e54, without its comments, and it stays that way: the march there has grown quicker since,
- * but every quicker one drew wrong clouds by the tornadoes on an Odin 2 or an Odin 3, though all of them draw the same in the test scene
- * (docs/real-clouds.md, 2026-12-29). A change to how the clouds look has to be made here as well, and seen on both.
+ * It is 2.0.1's MarchShader as it was at d85f9e54, without its comments. The march there has grown quicker since, but every quicker one
+ * drew wrong clouds by the tornadoes on an Odin 2 or an Odin 3, though all of them draw the same in the test scene (docs/real-clouds.md,
+ * 2026-12-29). Newer here are the sizes of the noise it looks at (rough_lod, noise_lod), two halvings for four, and what march_twisters
+ * works out once for each funnel. A change to how the clouds look has to be made here as well, and seen on both.
+ *
+ * Two parts are there twice (tornado_march): written out (//@long), and as loops that call march_span and march_layer from one place and
+ * two (//@short). They draw the same. An Adreno 830 (Odin 3) takes 2.0 ms for 3.1 with the loops, and an Adreno 740 (Odin 2) 18.3 for 11.7
+ * (2026-12-30, a storm flown through). Change both.
+ * A handheld never has the cloud walls in this march (Payload::lean). The written out part says so with a constant: up to 0.4 ms less
+ * by the tornadoes on the Odin 2, and 4.0 s to build for 5.4. The loops only ask a number, for with the constant the Odin 3 took
+ * 2.27 ms for 2.07 (a32a684a).
+ * All of the picture is marched with it. With march_lean's text for the samples that can meet no tornado, in a second dispatch, the picture was
+ * the same and took 1.2 to 3.3 ms longer on the Odin 2 and 0.4 to 0.9 on the Odin 3 (7895fdcf).
  */
 #pragma once
 
@@ -194,8 +206,8 @@ struct Layer {
 };
 fn rags(w: vec3f, alt: f32) -> f32 {
     let q = noise_coords(w, alt * 0.8, p.wrap.zw * 0.5);
-    let n = textureSampleLevel(noise_tex, noise_smp, vec3f(q.x, q.y + 0.71, q.z), 0.0);
-    let m = textureSampleLevel(noise_tex, noise_smp, vec3f(q.x * 3.0, q.y * 2.0 + 0.13, q.z * 3.0), 0.0);
+    let n = textureSampleLevel(noise_tex, noise_smp, vec3f(q.x, q.y + 0.71, q.z), rough_lod(p.wrap.z / 256.0));
+    let m = textureSampleLevel(noise_tex, noise_smp, vec3f(q.x * 3.0, q.y * 2.0 + 0.13, q.z * 3.0), rough_lod(p.wrap.z / 768.0));
     return (n.g - 0.5) * 1.25 + (m.g - 0.5) * 0.6 + 0.5;
 }
 fn sunbreak(w: vec3f, alt: f32) -> vec2f {
@@ -247,7 +259,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
     }
     let hf = clamp((alt - l.base) / (l.top - l.base), 0.0, 1.0);
     let wq = noise_coords(w, 0.0, p.wrap.zw);
-    let weather = textureSampleLevel(noise_tex, noise_smp, vec3f(wq.x, 0.37, wq.z), 0.0);
+    let weather = textureSampleLevel(noise_tex, noise_smp, vec3f(wq.x, 0.37, wq.z), rough_lod(p.wrap.z / 128.0));
     var cover = clamp(l.cover + (weather.g - 0.5) * 1.4, 0.0, 1.0);
     var profile: f32;
     if (l.deck) {
@@ -260,7 +272,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
         return 0.0;
     }
     let q = noise_coords(w, alt, p.wrap.xy);
-    let n = textureSampleLevel(noise_tex, noise_smp, q, 0.0);
+    let n = textureSampleLevel(noise_tex, noise_smp, q, rough_lod(p.wrap.x / 128.0));
     let fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
     let shape = remap(n.r, fbm - 1.0, 1.0);
     var dens = remap(shape * profile, 1.0 - cover, 1.0) * cover;
@@ -268,7 +280,7 @@ fn density(at: vec3f, alt: f32, slab_of: Layer, cheap: bool, storm: f32) -> f32 
         return dens * l.density;
     }
     let dq = q * p.scale.y + vec3f(0.0, 0.0, p.depth.w * 0.002);
-    let d = textureSampleLevel(noise_tex, noise_smp, dq, 0.0);
+    let d = textureSampleLevel(noise_tex, noise_smp, dq, noise_lod(p.wrap.x / (128.0 * p.scale.y)));
     let hfbm = d.g * 0.625 + d.b * 0.25 + d.a * 0.125;
     let erode = mix(hfbm, 1.0 - hfbm, clamp(hf * 6.0, 0.0, 1.0));
     dens = remap(dens, erode * p.misc.z, 1.0);
@@ -359,6 +371,7 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         }
         let w = o + dir * t;
         let alt = alt0 + dir_up * t;
+        apart_there = samples_apart(t);
         if (weather) {
             storm = select(storm_at(horizontal(w)), storm_shadow(horizontal(w)), l.deck);
             storm = storm_seen(storm, t);
@@ -367,7 +380,7 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         if (tall && dens > 0.001 && outside && storm > 0.2) {
             var before = max(t - dt, t0);
             var after = t;
-            for (var k = 0; k < 4; k++) {
+            for (var k = 0; k < 2; k++) {
                 let half = 0.5 * (before + after);
                 let there = density(o + dir * half, alt0 + dir_up * half, l, false, storm);
                 if (there > 0.001) {
@@ -810,7 +823,7 @@ fn twister_pipe(alt: f32, k: f32) -> vec3f {
     let sway = p.depth.w * 0.32 + k * 2.1;
     let bend = (1.0 - up) * vec2f(sin(sway + 2.6 * up), cos(0.8 * sway + 2.1 * up)) * 0.55 +
                0.12 * vec2f(sin(sway * 1.9 + 9.0 * up), cos(sway * 1.6 + 8.0 * up)) * up * (1.0 - up) * 4.0;
-    let wide = 0.20 + 0.18 * up + 0.95 * pow(up, 4.0) + 1.25 * exp(-up * 14.0);
+    let wide = 0.20 + 0.18 * up + 0.95 * up * up * up * up + 1.25 * exp(-up * 14.0);
     return vec3f(bend, wide);
 }
 fn march_twisters(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, jitter: f32, res_in: Result) -> Result {
@@ -854,13 +867,22 @@ fn march_twisters(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32
         let c = p.twisters[which];
         let seed = f32(which);
         let near = 1.0 - smoothstep(500.0, 2500.0, span.x);
-        let flat_dir = sqrt(flat2);
+        // As at its middle: a funnel is narrow beside the storm it hangs from.
+        let storm = storm_at(c.xy);
+        let gloom = gloom_at(c.xy);
+        let shade = storm_sky_in(gloom) * 0.60 * vec3f(0.88, 0.97, 1.08);
+        let lit = mix(mix(st.sky.rgb, vec3f(1.0), 0.30) * p.sunc.w, shade, max(storm, gloom));
+        let shone = p.sunc.rgb * p.sun.w * 1.15 * (1.0 - 0.9 * storm) * (1.0 - gloom);
+        let sun_flat = horizontal(p.sun.xyz) / max(length(horizontal(p.sun.xyz)), 1e-3);
+        let spin = p.depth.w * 1.7;
+        let spun = vec2f(cos(spin), sin(spin));
         var t = start;
         var landed = false;
         for (var i = 0; i < select(72, 40, brisk); i++) {
             if (r.trans < 0.01 || t >= stop) {
                 break;
             }
+            apart_there = samples_apart(t);
             let w = o + dir * t;
             let alt = alt0 + dir_up * t;
             let pipe = twister_pipe(alt, seed);
@@ -879,19 +901,17 @@ fn march_twisters(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32
             }
             let dt = fine;
             let up = clamp((alt - TwisterFoot) / (TwisterTop - TwisterFoot), 0.0, 1.0);
-            let round = atan2(off.y, off.x);
-            let spin = p.depth.w * 1.7;
-            let turned = vec2f(cos(round + spin), sin(round + spin)) * away;
-            let heap = textureSampleLevel(noise_tex, noise_smp, vec3f(turned.x, 0.7 * alt - p.depth.w * 30.0, turned.y) / (2.1 * c.z) + vec3f(0.13 + 0.29 * seed), 0.0);
+            let turned = vec2f(off.x * spun.x - off.y * spun.y, off.y * spun.x + off.x * spun.y);
+            let heap = textureSampleLevel(noise_tex, noise_smp, vec3f(turned.x, 0.7 * alt - p.depth.w * 30.0, turned.y) / (2.1 * c.z) + vec3f(0.13 + 0.29 * seed), noise_lod(0.0328 * c.z));
             let heaped = (heap.g - 0.5) * 0.55 + (heap.b - 0.5) * 0.26;
             let skirt = exp(-up * 13.0);
             if (brisk && 0.98 + (heaped + 0.27) * mix(1.05, 1.9, skirt) <= away / wide) {
                 t += dt;
                 continue;
             }
-            let turn = (round + spin) / 6.2831853 - alt / (3.1 * c.z) + 0.30 * (heap.g - 0.5);
-            let n1 = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 2.0, alt / (9.0 * c.z) - p.depth.w * 0.03, 0.31 + 0.17 * seed), 0.0);
-            let n2 = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 5.0, alt / (3.2 * c.z) - p.depth.w * 0.09, 0.73 + away / (4.0 * c.z)), 0.0);
+            let turn = (atan2(off.y, off.x) + spin) / 6.2831853 - alt / (3.1 * c.z) + 0.30 * (heap.g - 0.5);
+            let n1 = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 2.0, alt / (9.0 * c.z) - p.depth.w * 0.03, 0.31 + 0.17 * seed), noise_lod(0.08 * c.z));
+            let n2 = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 5.0, alt / (3.2 * c.z) - p.depth.w * 0.09, 0.73 + away / (4.0 * c.z)), noise_lod(0.03 * c.z));
             let band = (n1.g - 0.5) * 0.66 + (n2.g - 0.5) * 0.30 + (n2.b - 0.5) * 0.12 * near + heaped;
             var skin = 0.98 + band * mix(1.05, 1.9, skirt) - away / wide;
             let edge = mix(mix(0.42, 0.60, up * up), 0.85, skirt);
@@ -899,10 +919,10 @@ fn march_twisters(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32
                 t += dt;
                 continue;
             }
-            let shred = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 9.0, alt / (1.7 * c.z) - p.depth.w * 0.16, 0.41 + away / (1.6 * c.z)), 0.0);
+            let shred = textureSampleLevel(noise_tex, noise_smp, vec3f(turn * 9.0, alt / (1.7 * c.z) - p.depth.w * 0.16, 0.41 + away / (1.6 * c.z)), noise_lod(0.016 * c.z));
             var puff = 0.5;
             if (near > 0.0) {
-                puff = mix(0.5, textureSampleLevel(noise_tex, noise_smp, vec3f(turned.x, alt - p.depth.w * 40.0, turned.y) / (0.55 * c.z) + vec3f(0.37 * seed), 0.0).g, near);
+                puff = mix(0.5, textureSampleLevel(noise_tex, noise_smp, vec3f(turned.x, alt - p.depth.w * 40.0, turned.y) / (0.55 * c.z) + vec3f(0.37 * seed), noise_lod(0.0086 * c.z)).g, near);
             }
             var torn = 0.60 * shred.g + 0.40 * puff;
             let close = 1.0 - smoothstep(160.0, 620.0, t);
@@ -918,18 +938,12 @@ fn march_twisters(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32
                 continue;
             }
             let out = off / max(away, 1e-3);
-            let sun_flat = horizontal(p.sun.xyz);
-            let side = 0.5 + 0.5 * dot(out, sun_flat) / max(length(sun_flat), 1e-3);
+            let side = 0.5 + 0.5 * dot(out, sun_flat);
             let hollow = smoothstep(-0.34, 0.30, band);
             let open = mix(0.36, 1.05, hollow) * mix(1.0, 0.55, smoothstep(0.55, 1.0, up));
-            let storm = storm_at(horizontal(w));
-            let gloom = gloom_at(horizontal(w));
-            var ambient = mix(st.sky.rgb, vec3f(1.0), 0.30) * p.sunc.w * open;
-            ambient = mix(ambient, storm_sky_in(gloom) * 0.60 * open * vec3f(0.88, 0.97, 1.08), max(storm, gloom));
-            let sunlight = p.sunc.rgb * p.sun.w * side * side * open * 1.15 * (1.0 - 0.9 * storm) * (1.0 - gloom);
             let pale = max(0.62 * smoothstep(0.0, 0.34, band + 0.5 * (torn - 0.5)), smoothstep(0.04, 0.35, skirt));
             let blue = mix(vec3f(0.42, 0.50, 0.57), vec3f(1.02, 1.04, 1.06), pale);
-            let lum = (sunlight + ambient) * blue * p.look.rgb + lightning(w, dens);
+            let lum = (shone * side * side + lit) * open * blue * p.look.rgb + lightning(w, dens);
             let ext = exp(-dens * dt * mix(4.6, 3.4, skirt) / wide);
             let piece = r.trans * (1.0 - ext);
             r.colour += lum * piece;
@@ -973,6 +987,7 @@ fn rain_shafts(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f3
     var dark = 0.0;
     for (var i = 0; i < steps; i++) {
         let t = s.x + (f32(i) + 0.4 + 0.2 * jitter) * dt;
+        apart_there = samples_apart(t);
         let w = o + dir * t;
         let h = horizontal(w);
         let storm = storm_seen(storm_alone(ragged(h)), t) * (1.0 - rift_from(h).z);
@@ -981,7 +996,7 @@ fn rain_shafts(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f3
         }
         let alt = alt0 + dir_up * t;
         let lean = h + vec2f(0.22, 0.08) * (alt - p.front.z);
-        let n = textureSampleLevel(noise_tex, noise_smp, vec3f(lean.x / 3300.0, p.depth.w * 0.006, lean.y / 2900.0), 0.0);
+        let n = textureSampleLevel(noise_tex, noise_smp, vec3f(lean.x / 3300.0, p.depth.w * 0.006, lean.y / 2900.0), noise_lod(24.0));
         let piece = smoothstep(0.35, 1.0, storm) * (0.12 + smoothstep(0.30, 0.62, n.g)) * dt * 0.00042 * p.weather.w * thin;
         od += piece;
         far += t * piece;
@@ -1072,6 +1087,7 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
     sc.x = max(sc.x, t_lo);
     let sd_whole = sd.y - sd.x;
     let sc_whole = sc.y - sc.x;
+//@long
     var ahead = res;
     if (weathered() && (rift_strength() > 0.0 || twisting())) {
         var sw = slab(alt0, dir_up, -950.0, 1650.0, min(t_hi, RiftSeen));
@@ -1082,7 +1098,7 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
             if (p.snow.x >= 0.57) {
                 to = min(to, max(SnowHides, 2350.0) / max(length(horizontal(dir)), 1e-3));
             }
-            if (rift_strength() > 0.0 || p.walls.w > 0.5) {
+            if (rift_strength() > 0.0 || (!Lean && p.walls.w > 0.5)) {
                 black_part = 0.0;
                 walls = march_walls(o, dir, alt0, dir_up, sw.x, to, jitter, res);
                 let left = rift_left(horizontal(o + dir * (walls.dist / max(walls.weight, 1e-5))));
@@ -1143,6 +1159,86 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
         res = march_layer(o, dir, alt0, dir_up, sc.x, sc.y, sc_whole, cu, jitter, res);
         res = march_layer(o, dir, alt0, dir_up, sd.x, sd.y, sd_whole, deck, jitter, res);
     }
+//@short
+    var ahead = res;
+    var walls = res;
+    var split = false;
+    if (weathered() && (rift_strength() > 0.0 || twisting())) {
+        var sw = slab(alt0, dir_up, -950.0, 1650.0, min(t_hi, RiftSeen));
+        sw.x = max(sw.x, t_lo);
+        if (sw.y > sw.x) {
+            var to = sw.y;
+            if (p.snow.x >= 0.57) {
+                to = min(to, max(SnowHides, 2350.0) / max(length(horizontal(dir)), 1e-3));
+            }
+            if (rift_strength() > 0.0 || p.walls.w > 0.5) {
+                black_part = 0.0;
+                walls = march_walls(o, dir, alt0, dir_up, sw.x, to, jitter, res);
+                let left = rift_left(horizontal(o + dir * (walls.dist / max(walls.weight, 1e-5))));
+                let shown = mix(1.0, left, clamp(black_part / max(walls.weight, 1e-5), 0.0, 1.0));
+                walls.colour *= shown;
+                walls.dist *= shown;
+                walls.weight *= shown;
+                walls.trans = 1.0 - (1.0 - walls.trans) * shown;
+                walls.front = 1.0 - (1.0 - walls.front) * shown;
+            }
+            if (twisting()) {
+                let tall = slab(alt0, dir_up, TwisterFoot, TwisterTop, sw.y);
+                let wall_from = walls.dist / max(walls.weight, 1e-5);
+                let twister = march_twisters(o, dir, alt0, dir_up, max(tall.x, sw.x), min(tall.y, select(sw.y, wall_from, walls.trans < 0.5)), jitter, res);
+                walls.colour = twister.colour + twister.trans * walls.colour;
+                walls.dist = twister.dist + twister.trans * walls.dist;
+                walls.weight = twister.weight + twister.trans * walls.weight;
+                walls.storm = twister.storm + twister.trans * walls.storm;
+                walls.trans *= twister.trans;
+                walls.front *= twister.front;
+            }
+            walls.trans = max(walls.trans - 0.01, 0.0) / 0.99;
+            split = walls.trans < 0.999;
+        }
+    }
+    if (!(Stormy && Lean) && p.walls.w > 0.5 && rift_strength() <= 0.0 && !(weathered() && twisting())) {
+        var sw = slab(alt0, dir_up, -900.0, 900.0, min(t_hi, walls_end() / max(length(horizontal(dir)), 1e-3)));
+        sw.x = max(sw.x, t_lo);
+        if (sw.y > sw.x) {
+            res = march_walls(o, dir, alt0, dir_up, sw.x, sw.y, jitter, res);
+            res.trans = max(res.trans - 0.01, 0.0) / 0.99;
+        }
+    }
+    var near = res;
+    var through = res.trans;
+    let at = walls.dist / max(walls.weight, 1e-5);
+    var deck_first = true;
+    for (var k = select(2, 0, split); k < 4; k++) {
+        if (k == 2) {
+            if (split) {
+                ahead = res;
+                walls.colour *= ahead.trans;
+                walls.dist *= ahead.trans;
+                walls.weight *= ahead.trans;
+                walls.trans *= ahead.trans;
+                walls.front *= ahead.front;
+                near = walls;
+                sd.x = max(sd.x, at);
+                sc.x = max(sc.x, at);
+            }
+            through = near.trans;
+            banked = ahead.trans - through;
+            if (rift_strength() > 0.0) {
+                banked *= 1.0 - smoothstep(500.0, 1200.0, near.dist / max(near.weight, 1e-5));
+            }
+            res = Result(vec3f(0.0), near.trans, 0.0, 0.0, 0.0, near.front);
+            deck_first = sd.x <= sc.x;
+        }
+        let before = k < 2;
+        let of_deck = select((k == 2) == deck_first, k == 0, before);
+        if (of_deck) {
+            res = march_layer(o, dir, alt0, dir_up, sd.x, select(sd.y, min(sd.y, at), before), select(sd_whole, clamp(at - sd.x, 0.35 * sd_whole, sd_whole), before), deck, jitter, res);
+        } else {
+            res = march_layer(o, dir, alt0, dir_up, sc.x, select(sc.y, min(sc.y, at), before), sc_whole, cu, jitter, res);
+        }
+    }
+//@both
     if (weathered()) {
         res = rain_shafts(o, dir, alt0, dir_up, t_lo, t_hi, jitter, res);
     }
@@ -1230,6 +1326,7 @@ fn march(@builtin(global_invocation_id) turn_id: vec3u) {
     let dir_up = dot(dir, up);
     let frame = f32(u32(p.depth.w * 60.0) % 64u);
     let jitter = fract(52.9829189 * fract(dot(vec2f(id.xy) + frame * vec2f(5.588, 3.391), vec2f(0.06711056, 0.00583715))));
+//@long
     var res = march_span(o, dir, alt0, dir_up, 0.0, reach, jitter);
     let cloud_at = min(cloud_from.x / max(cloud_from.y, 1e-5), 60000.0);
     let fine = select(banked, 0.0, is_brisk());
@@ -1254,6 +1351,40 @@ fn march(@builtin(global_invocation_id) turn_id: vec3u) {
             }
         }
     }
+//@short
+    var res = Result(vec3f(0.0), 1.0, 0.0, 0.0, 0.0, vec2f(1.0));
+    var behind = vec4f(0.0, 0.0, 0.0, 1.0);
+    var cloud_at = 60000.0;
+    var fine = 0.0;
+    var from_t = 0.0;
+    var to_t = reach;
+    let twice = !sky && fog > select(0.004, 0.04, weathered());
+    for (var pass_of = 0; pass_of < 2; pass_of++) {
+        let got = march_span(o, dir, alt0, dir_up, from_t, to_t, jitter);
+        if (pass_of == 0) {
+            res = got;
+            cloud_at = min(cloud_from.x / max(cloud_from.y, 1e-5), 60000.0);
+            fine = select(banked, 0.0, is_brisk());
+            if (sky || weathered()) {
+                behind = vec4f(res.colour, res.trans);
+            }
+            if (!twice) {
+                break;
+            }
+            if (weathered()) {
+                share_of_steps = mix(0.45, 1.0, smoothstep(0.25, 0.70, fog));
+                kept_dark = max(murk(), 1.0 - sun_may(horizontal(o + dir * reach))) * (1.0 - smoothstep(0.62, 0.90, fog));
+                kept_from = reach;
+            }
+            from_t = select(reach, 0.0, weathered());
+            to_t = p.march.z;
+        } else if (weathered()) {
+            behind = mix(behind, vec4f(got.colour, got.trans), smoothstep(0.04, 0.10, fog));
+        } else {
+            behind = vec4f(got.colour, got.trans);
+        }
+    }
+//@both
     if (p.row2.w > 5.5 && (any(res.colour != res.colour) || res.trans != res.trans)) {
         res.colour = vec3f(1.0, 0.0, 1.0);
         res.trans = 0.0;
@@ -1263,4 +1394,62 @@ fn march(@builtin(global_invocation_id) turn_id: vec3u) {
     textureStore(front_out, id.xy, vec4f(res.front, fine, cloud_at));
 }
 )";
+/* After that march's text, whose functions it calls: the tornadoes along each sample's ray and nothing else, for the march that lays them among
+ * its clouds (carded_march, real_clouds.cpp). */
+const char *const CardShader = R"(
+@compute @workgroup_size(8, 8)
+fn draw_cards(@builtin(global_invocation_id) turn_id: vec3u) {
+    let id = sample_of(turn_id.xy);
+    if (id.x >= u32(p.size.z) || id.y >= u32(p.size.w)) {
+        return;
+    }
+    let uv = (vec2f(id) + 0.5) / p.size.zw;
+    let full = clamp(vec2i(uv * p.size.xy), vec2i(0), vec2i(p.size.xy) - vec2i(1));
+    let vd = view_distance_of(textureLoad(depth_tex, full, 0).r);
+    let vray = view_ray(uv);
+    let dir = normalize(to_world(vray));
+    var reach = p.march.z;
+    if (!is_sky(vd)) {
+        // Behind scenery they are wanted where the fog has begun to hide it (march's second march_span).
+        let size = vec2i(textureDimensions(normal_tex));
+        let fog = fog_of(textureLoad(normal_tex, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - vec2i(1)), 0));
+        reach = select(reach, min(reach, vd / max(-vray.z, 1e-4) / p.row0.w), fog <= 0.04);
+    }
+    let o = p.cam.xyz;
+    let alt0 = dot(o, p.up.xyz);
+    let dir_up = dot(dir, p.up.xyz);
+    let frame = f32(u32(p.depth.w * 60.0) % 64u);
+    let jitter = fract(52.9829189 * fract(dot(vec2f(id) + frame * vec2f(5.588, 3.391), vec2f(0.06711056, 0.00583715))));
+    var card = vec4f(0.0, 0.0, 0.0, 1.0);
+    var at = 60000.0;
+    let tall = slab(alt0, dir_up, TwisterFoot, TwisterTop, min(reach, RiftSeen));
+    if (st.seen.x > 0.5 && twisting() && tall.y > tall.x) {
+        let r = march_twisters(o, dir, alt0, dir_up, tall.x, tall.y, jitter, Result(vec3f(0.0), 1.0, 0.0, 0.0, 0.0, vec2f(1.0)));
+        // The march stops at a hundredth.
+        let trans = max(r.trans - 0.01, 0.0) / 0.99;
+        if (trans < 0.999) {
+            card = vec4f(in_haze(o, dir, r, 1.0 - trans).rgb, trans);
+            at = r.dist / max(r.weight, 1e-5);
+        }
+    }
+    textureStore(cloud_out, id, card);
+    textureStore(front_out, id, vec4f(at, 0.0, 0.0, 0.0));
+}
+)";
+/* The march's text with the one or the other of the parts it has twice. */
+std::string tornado_march(bool loops) {
+    std::string text;
+    bool taken = true;
+    for (const char *line = TornadoMarchShader; *line != 0;) {
+        const char *const end = strchr(line, '\n');
+        const std::string_view here(line, end != nullptr ? size_t(end + 1 - line) : strlen(line));
+        if (here.starts_with("//@")) {
+            taken = here == "//@both\n" || (here == "//@short\n") == loops;
+        } else if (taken) {
+            text += here;
+        }
+        line += here.size();
+    }
+    return text;
+}
 } // namespace

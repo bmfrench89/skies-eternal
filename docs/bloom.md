@@ -28,7 +28,9 @@ which would glow the sprites without touching anything else; see "Next" below.
 
 ## The pass
 
-1. **Snapshot.** `aurora::gfx::resolve_pass` copies the scene colour and depth.
+1. **The scene.** `aurora::gfx::resolve_pass` copies the depth, unless an earlier pass's copy still
+   holds. The colour is read where it was drawn, inside the encoder task (`aurora::gfx::scene_color_view`):
+   no copy.
 2. **Local brightness.** Two passes make a 1/8 then a 1/64 size map of the scene's luma.
 3. **Prefilter** (half size): a 13-tap downsample (Jimenez's, as in Call of Duty's bloom)
    whose five boxes are each weighted by `1 / (1 + brightness)` (Karis's average), so a
@@ -43,10 +45,15 @@ which would glow the sprites without touching anything else; see "Next" below.
 
    Then the light fades with view distance, to `sky` of it between `near` and `far`
    (fractions of the far plane, from depth: aurora stores `d = 1 - m22 - m23 / z`,
-   reversed when `uses_reversed_z`, the same as the outlines read).
+   reversed when `uses_reversed_z`, the same as the outlines read). A tap below the threshold
+   doesn't look its distance up.
+
+   A handheld makes a quarter-size level in its place (`first=4`): sixteen taps under a tent two of
+   its pixels wide.
 4. **Blur.** Down a chain of ever smaller RGBA16F targets (13-tap each), then back up
    (a tent filter), each level mixed into the next larger one by `scatter` (the blend
-   constant).
+   constant). In a chain that starts at a quarter the largest level is mixed by `scatter` squared, so
+   that every wider level keeps the share it has with a half-size one, and only that one's share moves.
 5. **Composite.** A full-screen custom draw adds the result, as HDR light under the
    `1 - e^-x` tone curve the god rays use: scene `s` and bloom `b` give
    `1 - (1 - s) e^-(intensity b)` (a screen blend), so the glow never clips to white and
@@ -57,7 +64,10 @@ which would glow the sprites without touching anything else; see "Next" below.
 Where the outlines are inked: after the 3D scene, before the 2D overlay, never in an
 offscreen pass (the battle-intro swirl's capture). The hook is the frame's first switch
 from the perspective to the orthographic projection (`GXSetProjection`'s adapter), or
-`GXCopyDisp` for a frame with no 2D. Bloom runs before the ink, so the outlines stay
+`GXCopyDisp` for a frame with no 2D. It waits for the frame's first 3D draw, not only for a perspective projection: a
+frame starts in the one the last frame ended with, and until 2026-12-30 a switch to 2D before anything was drawn
+bloomed the empty frame, which the scene then covered. Flying over the world map had no bloom at all, in fair weather (a Mac, tick 2740: the picture of `--bloom` was the one without) as in a storm (an Odin 2, ticks
+2742 to 2984, aurora's `AURORA_PASS_LOG`), and paid for it. Bloom runs before the ink, so the outlines stay
 crisp, and after the real clouds and the god rays ([real-clouds.md](real-clouds.md),
 [god-rays.md](god-rays.md)).
 
@@ -83,6 +93,7 @@ doesn't bloom; the HUD's 2D load after the effects does.
 | `intensity` | the bloom's scale before the tone curve | 3.5 | 4.0 |
 | `scatter` | how much each wider level counts against the one above it | 0.65 | 0.8 |
 | `levels` | blur levels below the half-size one | 5 | 5 |
+| `first` | the largest level's size: 2 for half, 4 for a quarter of the picture's (a handheld's) | 2 | 2 |
 | `near`, `far` | view distance (fraction of the far plane) over which light fades | 0.003, 0.009 | 0.003, 0.009 |
 | `sky` | the far scene's (sky, sea, distant islands) share of the light | 0.25 | 0.4 |
 
@@ -130,8 +141,24 @@ Mac, 2026-11-06, `tools/run/run.py`, captures against the same frames with the f
 
 ## Cost
 
-One colour and depth snapshot and about a dozen small passes, the largest at half size:
-well under a millisecond at 1080p on an M-series Mac.
+At most a depth snapshot, and about a dozen small passes, the largest at half size: well under a
+millisecond at 1080p on an M-series Mac.
+
+A handheld is another matter. In a storm among the rocks the bloom took 2.4 ms of an Odin 2's picture and 1.3
+of an Odin 3's, for a glow that changed at most 99 pixels there, and no list of GPU times had it: its passes had no
+timestamps (2026-12-30, 5ad4e57a, the rocks' flight, 1920x1080, clouds at 100 lines). They are in `AURORA_GPU_TIMES`' list now,
+as Bloom luma, prefilter, down and up. Milliseconds a tick of two pictures by the clock:
+
+| | bloom as it was | the colour in place, no needless depth | from a quarter of the size too | without bloom |
+|---|---|---|---|---|
+| Odin 2, standing at (1400, 1365) | 43.5 | 42.5 | 41.2 | 38.7 |
+| Odin 2, flown | 40.5 | 39.5 | 38.3 | 35.7 |
+| Odin 3, standing | 16.05 | 15.17 | 14.98 | 13.37 |
+| Odin 3, flown | 14.65 | 14.63 | 14.24 | 12.14 |
+
+The first step changes no pixel. The second moves 24,000 to 37,000 pixels in flight with lightning, 9 to 77 of them by more than 2 of 255 and none by more than
+5; by a bright attack in battle 2.5% of them by more than 2 and 22 at most, at the attack's edges, with the same mean brightness and no more
+change from picture to picture than before (Odin 3, ticks 15805 to 15807). A computer keeps the half-size level.
 
 ## Next
 

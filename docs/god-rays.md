@@ -93,6 +93,9 @@ everything for every pixel, shafts or not; now it leaves out what adds nothing: 
 rims where the real clouds draw the sun and `rim` is 0. The picture is the same to the pixel in
 four views toward the sun (Mac), and takes 0.9 ms less there on the Odin 3 (17.6 to 16.7 ms, 24d0d2c4).
 
+Over real clouds that have drawn the sun the draw has a text of its own (`Clouded`, 2026-12-30), without the debug views, the made-up cloud layer, the disc and the lit edges. None of it ran
+there, and it cost all the same: with the sun out by Pirate Isle a picture took 10.27 ms for 10.97 on an Odin 2 and 4.25 for 4.43 on an Odin 3 (9002a736), the same to the pixel.
+
 ## Tuning and debugging
 
 `SKIES_GOD_RAYS="name=value,..."` overrides any tunable (the table in the source:

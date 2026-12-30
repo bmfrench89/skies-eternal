@@ -96,12 +96,40 @@ void skies_camera_control_enable(int on, int invert_tilt) {
         skies_log(SKIES_LOG_INFO, MODULE, "camera control on: right stick up and down tilts%s, D-pad up and down zooms",
                   invert_tilt ? " (inverted)" : "");
     } else {
-        tilt = 0;
         zoom = 1.0f;
+        if (!skies_mouse_camera()) {
+            tilt = 0;
+        }
     }
 }
 
-int skies_camera_control(void) { return enabled; }
+/* Whether the player tilts or zooms the camera at all: with the stick, or the mouse (mouse_camera.c). */
+int skies_camera_control(void) { return enabled || skies_mouse_camera(); }
+
+static int32_t tilted(int angle) {
+    /* The wanted angle as a signed 16-bit angle, tilted and kept in range. */
+    const int32_t wanted = (int32_t)(int16_t)(uint16_t)angle + tilt;
+    return tilt == 0 ? wanted : wanted < ANGLE_HIGHEST ? ANGLE_HIGHEST : wanted > ANGLE_LOWEST ? ANGLE_LOWEST : wanted;
+}
+
+static void tilt_by(int32_t units) {
+    tilt += units;
+    if (tilt < TILT_HIGHEST) {
+        tilt = TILT_HIGHEST;
+    } else if (tilt > TILT_LOWEST) {
+        tilt = TILT_LOWEST;
+    }
+    settle = SETTLE_TICKS;
+}
+
+/* The mouse's tilt (mouse_camera.c), above 0 to look up, on the area's angle: returns how far the
+ * wanted angle went, less than asked at the limits. The follow camera's step then runs its full
+ * resolve for a while, as after the stick's (_apply), which a turn alone needs too. */
+int skies_camera_control_tilt(int units, int angle) {
+    const int32_t before = tilted(angle);
+    tilt_by(units);
+    return tilted(angle) - before;
+}
 
 static float stick(int16_t value) {
     float v;
@@ -149,16 +177,10 @@ static void read_input(void) {
         settle = SETTLE_TICKS;
     }
 
-    v = stick(pad->substick_y);
+    v = enabled ? stick(pad->substick_y) : 0.0f; /* the mouse alone leaves the stick as it was */
     if (v != 0.0f) {
         /* Up looks up: the eye goes lower (a larger angle). Inverted, up raises it. */
-        tilt += (int32_t)((float)TILT_PER_TICK * (inverted ? -v : v));
-        if (tilt < TILT_HIGHEST) {
-            tilt = TILT_HIGHEST;
-        } else if (tilt > TILT_LOWEST) {
-            tilt = TILT_LOWEST;
-        }
-        settle = SETTLE_TICKS;
+        tilt_by((int32_t)((float)TILT_PER_TICK * (inverted ? -v : v)));
     }
 }
 
@@ -190,23 +212,14 @@ int skies_camera_control_dpad(unsigned int held) {
  * camera stayed behind while he walked away: Mac run, 2026-11-24.)
  */
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed) {
-    int32_t wanted;
-
-    if (!enabled) {
+    if (!skies_camera_control()) {
         return 0;
     }
     if (input_allowed && player_control_locked == 0) {
         read_input();
     }
     if (tilt != 0) {
-        /* The wanted angle as a signed 16-bit angle, tilted and kept in range. */
-        wanted = (int32_t)(int16_t)(uint16_t)*angle + tilt;
-        if (wanted < ANGLE_HIGHEST) {
-            wanted = ANGLE_HIGHEST;
-        } else if (wanted > ANGLE_LOWEST) {
-            wanted = ANGLE_LOWEST;
-        }
-        *angle = wanted;
+        *angle = tilted(*angle);
     }
     *distance *= zoom;
     if (settle > 0) {

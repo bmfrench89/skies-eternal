@@ -13,6 +13,10 @@
  * cursor on the newest save) and reads the page buttons. src/game/menus/memory_card.c
  * and save_menu.c call it where they name a file or read the list's buttons.
  *
+ * The automatic saves (--auto-save, auto_save.c) have three files of their own past those,
+ * SA_LEGENDS.098 to .100, and a page of their own, "Automatic", between the last page and the
+ * first. Only Continue shows it, and only when there is one, so the game never saves there.
+ *
  * --import-card <file> copies the Skies saves out of a Dolphin memory card image (.raw,
  * .gcp) or a single .gci into the folder as the card starts, each into the lowest free
  * number. It never overwrites a file, and skips a save the folder already holds. It
@@ -23,6 +27,9 @@
 
 #include "platform.h"
 
+#include "auto_save.h"
+#include "../scripting/scripting.h"
+
 #include <aurora/card.h>
 #include <dolphin/card.h>
 
@@ -30,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define MODULE "skies::save"
 
@@ -43,6 +51,10 @@
 /* 98 files: the card's directory has 127 entries (aurora lib/card/Constants.hpp
  * MaxFiles), so a folder of saves leaves room for other games' files. */
 #define FILES (SLOTS_PER_PAGE * PAGES)
+/* The automatic saves' page and files, just past the player's. */
+#define AUTOMATIC_PAGE PAGES
+#define AUTOMATIC_FILES 3
+#define ALL_FILES (FILES + AUTOMATIC_FILES)
 
 /* A save's card file: the 0x40-byte GCI header (the card's directory entry) and
  * 0x6000 bytes of file (decision 0016). The header names the file at +0x08. */
@@ -50,12 +62,17 @@
 #define GCI_NAME 0x08
 #define SAVE_BYTES 0x6000
 #define GCI_BYTES (GCI_HEADER + SAVE_BYTES)
+#define SECONDS_TO_2000 946684800 /* the card's clock starts there */
 
 /* The image's last-save date (src/formats/save_data.c): +0x31F2 in the image at file
  * +0x1440, a big-endian halfword year, then month, day, hours, minutes, seconds. Read
  * from the card in one 0x200-byte segment. */
 #define DATE_SEGMENT 0x4600
 #define DATE_IN_SEGMENT (0x1440 + 0x31F2 - DATE_SEGMENT)
+#define FILE_IMAGE 0x1440
+#define IMAGE_ROUTE 0x16B0
+#define IMAGE_LETTER 0x16B4
+#define IMAGE_FLAGS 0x2370 /* event_flag_bits, 0xD58 bytes */
 
 #define BUTTON_RIGHT 0x0002u
 #define BUTTON_LEFT 0x0001u
@@ -75,6 +92,9 @@ int skies_save_files;
 static int page;
 static int page_chosen;
 static int list_shown;
+static int loading; /* the menu loads, rather than saves */
+static int have_automatic; /* it loads, and there are automatic saves */
+static char slot_place[SLOTS_PER_PAGE][32]; /* where the page's saves were made; empty where unknown */
 #include "../savestate/kept_end.h"
 static const char *import_path;
 
@@ -94,9 +114,40 @@ unsigned int skies_save_files_number(unsigned int slot) {
     return skies_save_files ? (unsigned int)page * SLOTS_PER_PAGE + slot : slot;
 }
 
-void skies_save_files_menu_opened(void) {
+/* The number a row shows: the automatic saves count from 1 again. */
+unsigned int skies_save_files_row_number(unsigned int slot) {
+    return skies_save_files && page == AUTOMATIC_PAGE ? slot + 1 : skies_save_files_number(slot) + 1;
+}
+
+/* The card menu opens, to load (1) or to save (0). */
+void skies_save_files_menu_opened(int to_load) {
     page_chosen = 0;
     list_shown = 0;
+    loading = to_load;
+    have_automatic = 0;
+}
+
+/* The slot scan has read the save in `slot` of the page (its image in host order). */
+void skies_save_files_note_slot(int slot, const uint8_t *image) {
+    if (slot >= 0 && slot < SLOTS_PER_PAGE) {
+        const char *place;
+        uint32_t flags[0xD58 / 4];
+        int32_t route;
+
+        memcpy(&route, image + IMAGE_ROUTE, sizeof(route));
+        memcpy(flags, image + IMAGE_FLAGS, sizeof(flags));
+        place = skies_state_scene_place(route, (char)image[IMAGE_LETTER], flags);
+        snprintf(slot_place[slot], sizeof(slot_place[slot]), "%s", place != NULL ? place : "");
+    }
+}
+
+/* The place a row shows. A save point leaves its name for the save made at it, and it stays
+ * whatever scene comes next, so an automatic save shows the name the save states have for its scene
+ * (save_state_area.c); the world map's regions have names of the game's. */
+const signed char *skies_save_files_place(unsigned int slot, const signed char *name) {
+    return skies_save_files && page == AUTOMATIC_PAGE && slot < SLOTS_PER_PAGE && slot_place[slot][0] != '\0'
+               ? (const signed char *)slot_place[slot]
+               : name;
 }
 
 int skies_save_files_list_shown(void) {
@@ -153,6 +204,9 @@ void skies_card_menu_trace_state(int state) {
 const char *skies_save_files_page_label(void) {
     static char label[24];
 
+    if (page == AUTOMATIC_PAGE) {
+        return "Automatic";
+    }
     snprintf(label, sizeof(label), "Page %d/%d", page + 1, PAGES);
     return label;
 }
@@ -191,11 +245,20 @@ static uint64_t save_date(s32 channel, s32 file) {
     return date;
 }
 
+static void log_page(const char *more) {
+    if (page == AUTOMATIC_PAGE) {
+        skies_log(SKIES_LOG_INFO, MODULE, "save files: the automatic saves%s", more);
+    } else {
+        skies_log(SKIES_LOG_INFO, MODULE, "save files: page %d of %d%s", page + 1, PAGES, more);
+    }
+}
+
 /* Called by the slot scan once it has mounted the card (memory_card_scan_slot): the
  * first scan of a menu opens it on the page of the newest save, by the date the game
  * stamps in it, the later save winning a tie as on retail's load list
- * (card_menu_file_list_entry); with no save, page 1. Page flips scan again and keep
- * their page. */
+ * (card_menu_file_list_entry); with no save, page 1. To load, the automatic saves count
+ * too: after a crash, or a session that ended without a save, theirs is the page wanted.
+ * Page flips scan again and keep their page. */
 void skies_save_files_choose_page(s32 channel) {
     uint64_t newest = 0;
     int newest_number = -1;
@@ -214,9 +277,10 @@ void skies_save_files_choose_page(s32 channel) {
             continue;
         }
         number = save_number(stat.fileName);
-        if (number < 0 || number >= FILES) {
+        if (number < 0 || number >= (loading ? ALL_FILES : FILES)) {
             continue;
         }
+        have_automatic |= number >= FILES;
         date = save_date(channel, file);
         if (newest_number < 0 || date > newest || (date == newest && number > newest_number)) {
             newest = date;
@@ -224,14 +288,14 @@ void skies_save_files_choose_page(s32 channel) {
         }
     }
     page = newest_number < 0 ? 0 : newest_number / SLOTS_PER_PAGE;
-    skies_log(SKIES_LOG_INFO, MODULE, "save files: page %d of %d%s", page + 1, PAGES,
-              newest_number < 0 ? " (no saves yet)" : ", with the newest save");
+    log_page(newest_number < 0 ? " (no saves yet)" : ", with the newest save");
 }
 
 /* Called by the save list each frame it takes input (card_menu_probe_then_slot_choice):
  * L or left turns back a page, R or right on, wrapping at the ends. Returns 1 when the
  * page changed, so the list scans the new page. */
 int skies_save_files_flip(void) {
+    const int pages = PAGES + have_automatic;
     uint32_t pressed;
 
     if (!skies_save_files || pad_record_table[0] == NULL) {
@@ -239,13 +303,13 @@ int skies_save_files_flip(void) {
     }
     pressed = pad_record_table[0]->pressed_08;
     if ((pressed & (BUTTON_L | BUTTON_LEFT)) != 0) {
-        page = (page + PAGES - 1) % PAGES;
+        page = (page + pages - 1) % pages;
     } else if ((pressed & (BUTTON_R | BUTTON_RIGHT)) != 0) {
-        page = (page + 1) % PAGES;
+        page = (page + 1) % pages;
     } else {
         return 0;
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "save files: page %d of %d", page + 1, PAGES);
+    log_page("");
     return 1;
 }
 
@@ -277,6 +341,116 @@ static int folder_file(const char *folder, int number, char *path, size_t capaci
         return 0;
     }
     return snprintf(path, capacity, "%s/%s", folder, file) < (int)capacity;
+}
+
+/* The save's last-save date in a file's bytes, as save_date has it. */
+static uint64_t gci_date(const uint8_t *gci) {
+    const uint8_t *stamp = gci + GCI_HEADER + DATE_SEGMENT + DATE_IN_SEGMENT;
+    uint64_t date = 0;
+
+    for (int i = 0; i < 7; i++) {
+        date = date << 8 | stamp[i];
+    }
+    return date;
+}
+
+static void put_big_endian(uint8_t *to, uint32_t value, int bytes) {
+    for (int i = bytes - 1; i >= 0; i--, value >>= 8) {
+        to[i] = (uint8_t)value;
+    }
+}
+
+/* The seconds since 2000 on the player's clock, as a console and aurora's card have them. */
+static uint32_t card_time(void) {
+    const time_t now = time(NULL);
+    const int summer = localtime(&now)->tm_isdst > 0;
+    struct tm utc = *gmtime(&now);
+
+    return (uint32_t)(now + (now - mktime(&utc)) + (summer ? 3600 : 0) - SECONDS_TO_2000);
+}
+
+/*
+ * skies_save_files_write_automatic (port; --auto-save).
+ * Game: none; an automatic save (auto_save.c), while the card is not in use.
+ * In: file, the save's 0x6000 bytes as the card has them.
+ * Out: 1 when it is on the disk.
+ * Side effects: replaces the first of the three automatic files that is missing or damaged, or else
+ *   the oldest, whole or not at all (a file beside it takes its name); its dialogue log goes too.
+ *   Aurora reads the folder again, so the menu sees it.
+ * Confirmed: tests/host/save_import_tests.c.
+ */
+int skies_save_files_write_automatic(const uint8_t *file) {
+    static uint8_t gci[GCI_BYTES + 1], replaced[GCI_BYTES + 1];
+    char folder[1100], path[1200], fresh[1210];
+    uint64_t oldest = UINT64_MAX;
+    int number = FILES;
+    FILE *out;
+    int written;
+
+    if (aurora_card_get_path(GAME, AURORA_CARD_GCI_DIRECTORY, 0, folder, sizeof(folder)) == 0 || folder[0] == '\0') {
+        return 0;
+    }
+    for (int i = FILES; i < ALL_FILES; i++) {
+        size_t size;
+        const uint64_t date = folder_file(folder, i, path, sizeof(path)) && read_whole(path, gci, sizeof(gci), &size) &&
+                                      size == GCI_BYTES
+                                  ? gci_date(gci)
+                                  : 0;
+        if (date < oldest) {
+            oldest = date;
+            number = i;
+        }
+    }
+    if (!folder_file(folder, number, path, sizeof(path))) {
+        return 0;
+    }
+    if (oldest != 0) {
+        size_t size;
+        if (!read_whole(path, replaced, sizeof(replaced), &size) || size != GCI_BYTES) {
+            oldest = 0;
+        }
+    }
+
+    /* The directory entry as memory_card_write_save sets it: a banner and one icon with palettes of
+     * their own from +0x40, the comment at 0, three blocks. */
+    memset(gci, 0, GCI_HEADER);
+    memcpy(gci, GAME, 4);
+    memcpy(gci + 4, MAKER, 2);
+    gci[6] = 0xFF;
+    gci[7] = 1; /* the banner's format */
+    snprintf((char *)gci + GCI_NAME, CARD_FILENAME_MAX, SAVE_PREFIX "%03d", number);
+    put_big_endian(gci + 0x28, card_time(), 4);
+    put_big_endian(gci + 0x2C, 0x40, 4);
+    put_big_endian(gci + 0x30, 1, 2); /* the icon's format */
+    put_big_endian(gci + 0x32, 3, 2); /* and its speed */
+    gci[0x34] = 4; /* anyone may copy it */
+    put_big_endian(gci + 0x36, 5, 2); /* the first block, as aurora writes it */
+    put_big_endian(gci + 0x38, SAVE_BYTES / 0x2000, 2);
+    put_big_endian(gci + 0x3A, 0xFFFF, 2);
+    memcpy(gci + GCI_HEADER, file, SAVE_BYTES);
+
+    snprintf(fresh, sizeof(fresh), "%s.new", path);
+    out = fopen(fresh, "wb");
+    written = out != NULL && fwrite(gci, 1, GCI_BYTES, out) == GCI_BYTES;
+    if (out != NULL && fclose(out) != 0) {
+        written = 0;
+    }
+    if (!written || !skies_script_rename(fresh, path)) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "the automatic save could not be written to %s", path);
+        remove(fresh);
+        return 0;
+    }
+    if (oldest != 0) { /* gone for good only now */
+        skies_dialogue_log_forget(replaced + GCI_HEADER + FILE_IMAGE);
+    }
+    if (!aurora_card_remount(0)) {
+        /* A folder shared with other games' saves can be full, and then none of them would load. */
+        skies_log(SKIES_LOG_ERROR, MODULE, "the card's folder cannot take the automatic save");
+        remove(path);
+        aurora_card_remount(0);
+        return 0;
+    }
+    return 1;
 }
 
 /*

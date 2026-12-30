@@ -115,6 +115,14 @@ the Windows build reports for itself (`src/host/crash_report.c`):
   minidump (threads, stacks, modules), beside the log, and lets Windows Error Reporting
   have the exception as before.
 - **abort()** (an assert, a FATAL line, `std::terminate`) logs the stack it came from.
+- **`skies-eternal-crash.txt`**, in the same folder, gets either of those two reports as
+  well, with the version, the Windows version (and Wine's, where Wine runs the game) and
+  the time. It is written whatever the log is: a program that starts the game with its
+  output taken leaves no `skies-eternal.log`, and the report used to go only where that
+  output went. It holds no folder, no user name and none of the log's other lines, so a
+  player can post it as it is; keep it so (`report_log_only` is for a line with a path).
+  Each line is written as it is made and the .dmp comes last, so a report cut short keeps
+  what it had. The next crash replaces it.
 - **A stall**: once the game starts, a watchdog thread logs the game thread's stack when
   no frame has ended (VIWaitForRetrace) for 10 seconds, again at 30 and 60, and for the
   first two minutes a line every 10 seconds with the frames so far, so a black window
@@ -134,7 +142,24 @@ llvm-symbolizer --relative-address --obj=skies-eternal.exe 0x1234AB 0x56CD10
 
 or open the .dmp in Visual Studio or WinDbg with the .pdb on the symbol path. The Build
 workflow's Windows job runs the packed .exe with `SKIES_CRASH_TEST=crash`, `abort` and
-`stall` and checks each report reaches the log.
+`stall` and checks each report reaches the log and `skies-eternal-crash.txt`.
+
+How it came about (2026-12-29): a player ran the portable version on a PS5 through Playden,
+which has a port of Wine, and a crash on every save left no log and an empty .dmp. A small
+program with the same crash code under Wine 9 in a cloud session shows the missing log:
+Wine hands the program its output streams, so `skies_log_to_file_without_console` leaves
+them alone. The empty .dmp did not happen there (Wine wrote a whole one). The same test
+found that a crash with the output sent to `NUL` or a terminal left nothing at all: the
+console's own SIGSEGV handler (`log.c`) took the crash first. Windows no longer sets it.
+Under Wine a stack overflow still ends the program without a report, before and after.
+The real .exe, ordinary and portable, wrote the file on Windows 10.0.26100 for a crash, an
+abort and a crash after a stall (Build workflow, 2026-12-30).
+
+The crash itself was the time zone: opening the save menu dates the save, aurora asked
+`std::chrono::current_zone()`, and that throws where the system's `icu.dll` is a stub, as in
+Wine. Windows now takes local time from `localtime_s` (aurora's `lib/dolphin/os/OSTime.cpp`;
+the development notes have the case). The Build workflow's Windows job fails if
+`current_zone` is linked into the .exe again.
 
 A player can also find a crash in Windows' own log, which names the faulting module and
 offset even for builds without these reports:

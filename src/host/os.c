@@ -116,6 +116,9 @@ static OSTime state_offset;
 
 OSTime skies_os_get_time(void) { return fast ? fast_time : OSGetTime() + state_offset; }
 
+/* The date and time for the player: a save after an old state was loaded is still made today. */
+OSTime skies_os_get_date_time(void) { return fast ? fast_time : OSGetTime(); }
+
 OSTick skies_os_get_tick(void) { return (OSTick)skies_os_get_time(); }
 
 /* Save states (src/features/savestate): the clock and the sound mode. */

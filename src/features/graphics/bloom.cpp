@@ -3,8 +3,8 @@
  * counterpart.
  *
  * Bright parts of the 3D scene (Moon Stones, spells, lamps, furnaces, sunlit water)
- * spill a soft glow over their surroundings. The pass snapshots the scene colour with
- * aurora::gfx::resolve_pass and, in an encoder task between two of the frame's render
+ * spill a soft glow over their surroundings. The pass reads the scene colour in place
+ * (aurora::gfx::scene_color_view) and, in an encoder task between two of the frame's render
  * passes, keeps what is brighter than a threshold (a soft knee, so nothing pops in at
  * the threshold) in a half-size target, blurs it down a chain of ever smaller targets
  * (each a 13-tap filter of the one before) and back up (a tent filter, each level mixed
@@ -25,6 +25,10 @@
  * - The first downsample weights each 2x2 block by 1 / (1 + brightness) (Karis's
  *   average), so a single bright pixel (a sparkle, a texel of a moving model) can't
  *   flare up for a frame and flicker.
+ *
+ * A handheld (skies_handheld) starts the chain at a quarter of the size (`first`): two
+ * thirds of the blur's work are the half-size level's, and all it adds is the glow's
+ * innermost two pixels (docs/bloom.md "Cost").
  *
  * The pass runs where the cel-shading outlines do (src/features/graphics/cel_shade.cpp): over the
  * 3D scene, before the 2D overlay (menus, the battle HUD, text, which never bloom),
@@ -51,6 +55,7 @@
 #include <vector>
 
 #include "look_pipelines.hpp"
+#include "../../../extern/aurora/lib/webgpu/gpu_prof.hpp"
 
 extern "C" {
 #include "platform.h"
@@ -75,6 +80,7 @@ struct Tunables {
     float sky;       /* the far scene's (sky, sea, distant islands) share of the light, 0 to 1 */
     float adapt;     /* how much higher the threshold is per unit of the surroundings' brightness */
     float pivot;     /*   above this (luma, 0 to 1): open sky and lit walls, not a spell over a dark deck */
+    float first;     /* the largest level's share of the picture's size: 2 for half, 4 for a quarter */
 };
 Tunables t;
 
@@ -82,11 +88,11 @@ Tunables t;
  * threshold and a wider, stronger glow, for a soft-focus look. */
 constexpr Tunables SubtlePreset = {
     .threshold = 0.62f, .knee = 0.18f, .white = 0.25f, .intensity = 3.5f, .scatter = 0.65f, .levels = 5.0f,
-    .near = 0.003f, .far = 0.009f, .sky = 0.25f, .adapt = 1.2f, .pivot = 0.4f,
+    .near = 0.003f, .far = 0.009f, .sky = 0.25f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f,
 };
 constexpr Tunables DreamyPreset = {
     .threshold = 0.45f, .knee = 0.3f, .white = 0.2f, .intensity = 4.0f, .scatter = 0.8f, .levels = 5.0f,
-    .near = 0.003f, .far = 0.009f, .sky = 0.4f, .adapt = 1.2f, .pivot = 0.4f,
+    .near = 0.003f, .far = 0.009f, .sky = 0.4f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f,
 };
 
 struct Tunable {
@@ -98,6 +104,7 @@ const Tunable tunables[] = {
     {"intensity", &Tunables::intensity}, {"scatter", &Tunables::scatter}, {"levels", &Tunables::levels},
     {"near", &Tunables::near},           {"far", &Tunables::far},         {"sky", &Tunables::sky},
     {"adapt", &Tunables::adapt},         {"pivot", &Tunables::pivot},
+    {"first", &Tunables::first},
 };
 float debug_view; /* SKIES_BLOOM_DEBUG */
 
@@ -118,7 +125,8 @@ struct Chain {
     uint32_t up[MaxLevels];
     uint32_t luma[2];
     float scatter;
-    uint32_t raw; /* debug views 2 and 3: the prefilter's output alone */
+    uint8_t raw;     /* debug views 2 and 3: the prefilter's output alone */
+    uint8_t quarter; /* levels[0] is a quarter of the snapshot's size, not half */
 };
 static_assert(sizeof(Chain) <= aurora::gfx::InlineDrawPayloadSize, "the encoder task's payload");
 
@@ -146,7 +154,7 @@ wgpu::PipelineLayout pipeline_layout;
 wgpu::Sampler sampler;
 wgpu::TextureView no_depth; /* 1x1, far */
 wgpu::TextureView no_luma;  /* 1x1, black */
-wgpu::RenderPipeline prefilter_pipeline, luma_pipeline, down_pipeline, up_pipeline;
+wgpu::RenderPipeline prefilter_pipeline, prefilter_quarter_pipeline, luma_pipeline, down_pipeline, up_pipeline;
 struct Level {
     wgpu::Texture texture;
     wgpu::TextureView view;
@@ -169,7 +177,10 @@ constexpr wgpu::TextureFormat ChainFormat = wgpu::TextureFormat::RGBA16Float;
  * keeps only its light above the threshold, and the five 2x2 boxes of Jimenez's
  * filter (the centre one, weight 1/2, and the four corner ones, 1/8 each) are each
  * weighted by 1 / (1 + brightness), against fireflies.
- * fs_down: the same filter without threshold or weights.
+ * fs_prefilter_quarter: in its place where the chain starts at a quarter of the size.
+ * Sixteen taps, each the mean of a 2x2 block, under a tent two target texels wide: every
+ * pixel of the picture counts, and one that moves fades from texel to texel.
+ * fs_down: the same filter as fs_prefilter without threshold or weights.
  * fs_up: a 3x3 tent over the smaller level; the pipeline mixes it into the larger
  * level with the blend constant (scatter).
  * fs_composite: the bloom over the scene, tone mapped; with the screen blend
@@ -234,10 +245,15 @@ fn by_distance(uv: vec2f) -> f32 {
     return mix(1.0, p.fade.z, smoothstep(p.fade.x, p.fade.y, distance_at(uv)));
 }
 
-// A prefilter tap: its light above the threshold, scaled by its distance.
+// A prefilter tap: its light above the threshold, scaled by its distance. Most of a
+// picture is below the threshold, and its distance is never looked up.
 fn lit(uv: vec2f, dx: f32, dy: f32, local: f32) -> vec3f {
     let at = uv + vec2f(dx, dy) * p.texel.xy;
-    return bright(textureSampleLevel(src, smp, at, 0.0).rgb, local) * by_distance(at);
+    let light = bright(textureSampleLevel(src, smp, at, 0.0).rgb, local);
+    if (max(light.r, max(light.g, light.b)) <= 0.0) {
+        return vec3f(0.0);
+    }
+    return light * by_distance(at);
 }
 
 // The luma map: the mean luma of the 8x8 source texels under a target texel (16
@@ -310,6 +326,18 @@ fn fs_prefilter(in: Out) -> @location(0) vec4f {
     let sum = karis(j, k, l, m) * 0.5 + (karis(a, b, d, e) + karis(b, c, e, f) + karis(d, e, g, h) +
         karis(e, f, h, i)) * 0.125;
     return vec4f(sum.rgb / max(sum.a, 1e-4), 1.0);
+}
+
+@fragment
+fn fs_prefilter_quarter(in: Out) -> @location(0) vec4f {
+    let n = local_luma(in.uv);
+    var sum = vec3f(0.0);
+    for (var y = -3; y <= 3; y += 2) {
+        for (var x = -3; x <= 3; x += 2) {
+            sum += lit(in.uv, f32(x), f32(y), n) * f32((4 - abs(x)) * (4 - abs(y)));
+        }
+    }
+    return vec4f(sum / 64.0, 1.0);
 }
 
 @fragment
@@ -427,6 +455,9 @@ void make_shaders(const wgpu::Device &device) {
                   .dstFactor = wgpu::BlendFactor::One},
     };
     prefilter_pipeline = make_pipeline(device, "fs_prefilter", ChainFormat, nullptr, 1, nullptr);
+    if (t.first == 4.0f) {
+        prefilter_quarter_pipeline = make_pipeline(device, "fs_prefilter_quarter", ChainFormat, nullptr, 1, nullptr);
+    }
     luma_pipeline = make_pipeline(device, "fs_luma", ChainFormat, nullptr, 1, nullptr);
     down_pipeline = make_pipeline(device, "fs_down", ChainFormat, nullptr, 1, nullptr);
     up_pipeline = make_pipeline(device, "fs_up", ChainFormat, &mix_blend, 1, nullptr);
@@ -500,9 +531,9 @@ wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gf
 
 LookPipelines pipelines("bloom", skies_bloom_enabled, make_shaders, make_composite);
 
-/* The chain's levels for a snapshot of this size: half size, then halving. */
-void size_levels(const wgpu::Device &device, uint32_t width, uint32_t height, uint32_t count) {
-    uint32_t w = std::max(1u, (width + 1) / 2), h = std::max(1u, (height + 1) / 2);
+/* The chain's levels for a snapshot of this size: 1/first of it, then halving. */
+void size_levels(const wgpu::Device &device, uint32_t width, uint32_t height, uint32_t first, uint32_t count) {
+    uint32_t w = std::max(1u, (width + first - 1) / first), h = std::max(1u, (height + first - 1) / first);
     if (count == level_count && levels[0].width == w && levels[0].height == h) {
         return;
     }
@@ -538,9 +569,10 @@ void size_levels(const wgpu::Device &device, uint32_t width, uint32_t height, ui
     }
 }
 
-void run_pass(const wgpu::Device &device, const wgpu::CommandEncoder &cmd, const wgpu::RenderPipeline &pipeline,
-              const wgpu::TextureView &source, const wgpu::TextureView &depth, const wgpu::TextureView &local,
-              const Level &target, const wgpu::Buffer &uniforms, uint32_t offset, bool load, float blend_constant) {
+void run_pass(const wgpu::Device &device, const wgpu::CommandEncoder &cmd, const char *name,
+              const wgpu::RenderPipeline &pipeline, const wgpu::TextureView &source, const wgpu::TextureView &depth,
+              const wgpu::TextureView &local, const Level &target, const wgpu::Buffer &uniforms, uint32_t offset, bool load,
+              float blend_constant) {
     const wgpu::RenderPassColorAttachment attachment{
         .view = target.view,
         .loadOp = load ? wgpu::LoadOp::Load : wgpu::LoadOp::Clear,
@@ -548,7 +580,11 @@ void run_pass(const wgpu::Device &device, const wgpu::CommandEncoder &cmd, const
         .clearValue = {0.0, 0.0, 0.0, 1.0},
     };
     const wgpu::RenderPassDescriptor descriptor{
-        .label = "skies bloom", .colorAttachmentCount = 1, .colorAttachments = &attachment};
+        .label = name,
+        .colorAttachmentCount = 1,
+        .colorAttachments = &attachment,
+        .timestampWrites = aurora::webgpu::gpu_prof::pass_writes(name), /* null unless AURORA_GPU_TIMES is set */
+    };
     const wgpu::RenderPassEncoder pass = cmd.BeginRenderPass(&descriptor);
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = source},
@@ -586,25 +622,30 @@ void blur(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEncoder
         return;
     }
     make_stand_ins(ctx.device);
-    size_levels(ctx.device, chain.width, chain.height, chain.levels);
-    run_pass(ctx.device, cmd, luma_pipeline, scene.color, no_depth, no_luma, luma_maps[0], ctx.uniformBuffer,
-             chain.luma[0], false, 0.0f);
-    run_pass(ctx.device, cmd, luma_pipeline, luma_maps[0].view, no_depth, no_luma, luma_maps[1], ctx.uniformBuffer,
-             chain.luma[1], false, 0.0f);
-    run_pass(ctx.device, cmd, prefilter_pipeline, scene.color, scene.depth ? scene.depth : no_depth,
-             luma_maps[1].view, levels[0], ctx.uniformBuffer, chain.down[0], false, 0.0f);
+    size_levels(ctx.device, chain.width, chain.height, chain.quarter ? 4 : 2, chain.levels);
+    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, scene.color, no_depth, no_luma, luma_maps[0],
+             ctx.uniformBuffer, chain.luma[0], false, 0.0f);
+    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, luma_maps[0].view, no_depth, no_luma, luma_maps[1],
+             ctx.uniformBuffer, chain.luma[1], false, 0.0f);
+    /* Debug view 3 (the distance) is fs_prefilter's. */
+    const bool quarter_filter = chain.quarter && debug_view != 3.0f;
+    run_pass(ctx.device, cmd, "Bloom prefilter", quarter_filter ? prefilter_quarter_pipeline : prefilter_pipeline,
+             scene.color, scene.depth ? scene.depth : no_depth, luma_maps[1].view, levels[0], ctx.uniformBuffer, chain.down[0], false, 0.0f);
     /* Debug views 2 and 3 show the first level as the prefilter left it. */
     if (chain.raw) {
         result = levels[0].view;
         return;
     }
     for (uint32_t i = 1; i < chain.levels; i++) {
-        run_pass(ctx.device, cmd, down_pipeline, levels[i - 1].view, no_depth, no_luma, levels[i], ctx.uniformBuffer,
-                 chain.down[i], false, 0.0f);
+        run_pass(ctx.device, cmd, "Bloom down", down_pipeline, levels[i - 1].view, no_depth, no_luma, levels[i],
+                 ctx.uniformBuffer, chain.down[i], false, 0.0f);
     }
     for (uint32_t i = chain.levels - 1; i-- > 0;) {
-        run_pass(ctx.device, cmd, up_pipeline, levels[i + 1].view, no_depth, no_luma, levels[i], ctx.uniformBuffer,
-                 chain.up[i], true, chain.scatter);
+        /* Without a half-size level the quarter-size one takes its share too, so that every
+         * wider level keeps the share it has with one. */
+        const float scatter = i == 0 && chain.quarter ? chain.scatter * chain.scatter : chain.scatter;
+        run_pass(ctx.device, cmd, "Bloom up", up_pipeline, levels[i + 1].view, no_depth, no_luma, levels[i],
+                 ctx.uniformBuffer, chain.up[i], true, scatter);
     }
     result = levels[0].view;
 }
@@ -665,6 +706,9 @@ extern "C" int skies_bloom_configure(const char *mode) {
         skies_log(SKIES_LOG_ERROR, MODULE, "--bloom=%s: expected subtle or dreamy", mode);
         return 0;
     }
+    if (skies_handheld()) {
+        t.first = 4.0f;
+    }
     if (const char *view = getenv("SKIES_BLOOM_DEBUG")) {
         debug_view = float(atoi(view));
     }
@@ -695,13 +739,14 @@ extern "C" int skies_bloom_configure(const char *mode) {
         }
     }
     t.levels = std::clamp(std::round(t.levels), 1.0f, float(MaxLevels - 1));
+    t.first = t.first >= 4.0f ? 4.0f : 2.0f;
     t.scatter = std::clamp(t.scatter, 0.0f, 1.0f);
     enabled = true;
     skies_log(SKIES_LOG_INFO, MODULE,
-              "bloom %s: threshold %.2f, knee %.2f, white %.2f, adapt %.2f over %.2f, intensity %.2f, scatter %.2f, %d levels, "
+              "bloom %s: threshold %.2f, knee %.2f, white %.2f, adapt %.2f over %.2f, intensity %.2f, scatter %.2f, %d levels from 1/%d size, "
               "far scene %.2f from %.4f to %.4f of the far plane%s",
               mode != nullptr ? mode : "subtle", t.threshold, t.knee, t.white, t.adapt, t.pivot, t.intensity, t.scatter,
-              int(t.levels), t.sky, t.near, t.far, debug_view > 0.0f ? " (debug view)" : "");
+              int(t.levels), int(t.first), t.sky, t.near, t.far, debug_view > 0.0f ? " (debug view)" : "");
     return 1;
 }
 
@@ -714,8 +759,9 @@ extern "C" int skies_bloom_enabled(void) { return enabled; }
  * Game: none; runs over the 3D scene before the 2D overlay, as the ink does.
  * In: none.
  * Out: none.
- * Side effects: snapshots the scene colour (a pass break), records the blur as an
- *   encoder task (another) and the composite as a custom draw.
+ * Side effects: snapshots the scene's depth (a pass break, unless an earlier pass's copy
+ *   still holds), records the blur as an encoder task (another) and the composite as a
+ *   custom draw.
  * Confirmed: Mac runs, 2026-11-06 (docs/bloom.md "Testing"): a battle with Pyri and
  *   Wevli, the Nasrad Inn's save crystal, the Lower City, the world map, Crescent
  *   Isle and the telescope, each against the same frames without --bloom; the HUD, text
@@ -726,27 +772,35 @@ extern "C" void skies_bloom_scene(float m22, float m23) {
         return;
     }
     aurora::gfx::ResolvedTargets snapshot;
-    if (!aurora::gfx::resolve_pass({.color = true, .depth = true}, snapshot) || !snapshot.color) {
+    /* The colour is read where the scene was drawn, inside the encoder task: no copy. */
+    if (!aurora::gfx::resolve_pass({.color = false, .depth = true}, snapshot)) {
+        return;
+    }
+    snapshot.color = aurora::gfx::scene_color_view(snapshot.width, snapshot.height);
+    if (!snapshot.color) {
         return;
     }
     proj_m22 = m22;
     proj_m23 = m23;
     if (task_type == aurora::gfx::InvalidEncoderTask) {
         task_type = aurora::gfx::register_encoder_task_type({.label = "skies bloom", .callback = blur});
-        draw_type = aurora::gfx::register_draw_type({.label = "skies bloom", .draw = composite});
+        draw_type = aurora::gfx::register_draw_type({.label = "skies bloom", .draw = composite, .colorOnly = true});
     }
-    const uint32_t count = uint32_t(t.levels) + 1;
+    /* The smallest level is the same either way: a chain from a quarter has one fewer. */
+    const uint32_t first = uint32_t(t.first), count = uint32_t(t.levels) + (first == 4 ? 0 : 1);
     Chain chain{.width = snapshot.width,
                 .height = snapshot.height,
                 .levels = count,
                 .scatter = t.scatter,
-                .raw = debug_view >= 2.0f};
+                .raw = debug_view >= 2.0f,
+                .quarter = first == 4};
     /* Each pass's source texel: the snapshot's for the first downsample, then each
-     * level's, which halve (rounding up) from half the snapshot's size. */
+     * level's, which halve (rounding up) from half or a quarter of the snapshot's size. */
     uint32_t sizes[MaxLevels + 1][2] = {{snapshot.width, snapshot.height}};
     for (uint32_t i = 1; i <= count; i++) {
-        sizes[i][0] = std::max(1u, (sizes[i - 1][0] + 1) / 2);
-        sizes[i][1] = std::max(1u, (sizes[i - 1][1] + 1) / 2);
+        const uint32_t step = i == 1 ? first : 2;
+        sizes[i][0] = std::max(1u, (sizes[i - 1][0] + step - 1) / step);
+        sizes[i][1] = std::max(1u, (sizes[i - 1][1] + step - 1) / step);
     }
     for (uint32_t i = 0; i < count; i++) {
         chain.down[i] = push_params(1.0f / float(sizes[i][0]), 1.0f / float(sizes[i][1]), float(sizes[i + 1][0]),

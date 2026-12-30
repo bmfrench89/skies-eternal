@@ -60,3 +60,4 @@
 | [0059](0059-scene-drawing-by-default.md) | On 2.0's branch the scene path draws every tick by default, with true half-way poses and what is out of sight left out; `SKIES_SCENE=0` draws as 1.x does |
 | [0061](0061-new-game-plus.md) | A New Game+ hands over the characters, gear, items and gold of a save from Soltis, not the crew, ship or key items, and enemies rise to the party's level |
 | [0062](0062-portable-download.md) | A second Windows zip, the same program with `portable.txt` beside it, keeps everything it writes in its own `userdata/`; it stops rather than fall back to AppData |
+| [0063](0063-automatic-saves.md) | Automatic saves: every few minutes, when nobody is steering, a save state and an ordinary save together, three of each in places of their own; Continue opens on the newest, on in the launcher |

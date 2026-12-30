@@ -553,7 +553,7 @@ extern void save_file_name_for_index(u16 index, char *path);
 extern int skies_save_files;
 extern unsigned int skies_save_files_number(unsigned int slot);
 extern int skies_new_game_plus_refuses(int slot); /* --new-game-plus (docs/new-game-plus.md) */
-extern void skies_save_files_menu_opened(void);
+extern void skies_save_files_menu_opened(int loading);
 extern void skies_event_save_menu(int location); /* skies: --trace-events (src/devtools/events.c) */
 extern void card_menu_note(SkiesTask *task); /* skies: the menu the pilot reads (card_access.c) */
 extern int skies_save_files_list_shown(void);
@@ -3282,7 +3282,7 @@ SkiesTask *card_menu_open_to_save(SkiesTask *parent, int value_10_wide) {
     s32 i;
 
     card_menu_result = 0;
-    skies_save_files_menu_opened(); /* skies: --save-files, the newest save's page */
+    skies_save_files_menu_opened(0); /* skies: --save-files, the newest save's page */
     skies_event_save_menu(value_10); /* skies: --trace-events */
     task = task_create_after_parent(parent, card_menu_task);
     task->slots[0] = arena_allocate_counted_flagged_list0(1, 0x270);
@@ -3327,7 +3327,7 @@ SkiesTask *card_menu_open_to_load(SkiesTask *owner, s32 value) {
         return 0;
     }
 
-    skies_save_files_menu_opened(); /* skies: --save-files, the newest save's page */
+    skies_save_files_menu_opened(1); /* skies: --save-files, the newest save's page */
     object = task_create_after_parent(owner, card_menu_task);
     object->slots[0] = arena_allocate_counted_flagged_list0(1, 0x270);
     menu = CARD_MENU(object);
