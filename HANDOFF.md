@@ -1,60 +1,63 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2026-12-28 at the end of a night's session on the PC with the Thor, for whoever takes over: the owner, or
-the next Claude session. Replace it at the end of each session rather than adding to it.
+Written 2026-12-30 at the end of a cloud session (no Thor, no disc), for whoever takes over: the owner, or the next
+Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** two big mods are built and wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the
-Crewless Ship (version 3). The pilot has played both on the Thor.
+**In one line:** the second screen has been made anew and has to be looked at on the Thor; the two big mods still wait for a
+person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Where the work is
 
 | What | Where |
 | --- | --- |
-| The live project | `bmfrench89/skies-eternal`, branch **`claude/sharp-lamport-ga46rb`** |
-| The renderer, a submodule | `bmfrench89/aurora`, branch of the same name, commit `297efa9` |
+| The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** (it goes on from `claude/sharp-lamport-ga46rb`) |
+| The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
 
 **The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of
 the fork's own is on the branch above, so a new session has to start from that branch. Its base is
-upstream's v2.0.1.
+upstream's v2.0.1. Upstream is at v2.0.3; a trial merge conflicts in `docs/routes.md`, the renderer's commit, and five files of
+the battle and the pilot (`battle_driver.c`, `battle_watch.c`, `pilot.c`, `battle_access.c` and its header). It was not kept.
 
 Open the next session on `skies-eternal`, not on `skiesofarcadiadecomp`, choose the branch above,
 and say "Read HANDOFF.md, then continue". The `aurora` fork only needs attaching when the renderer
 itself is to be changed.
 
+## What upstream's owner asked for (2026-12-28)
+
+Endymion would take the fork's work in several pull requests against upstream's `main`, each about one thing:
+
+1. the second screen, as an option that is off by default;
+2. the fixes for battles that stand still;
+3. what the new mods need from the port;
+4. then the mods. Whether they ship with the game or are downloads of their own is not decided.
+
+He works in a private repository, brings a change in with its author named, and it goes out with the next release. None of these has
+been opened. The owner wanted the second screen better first, and says when.
+
 ## What the last session did
 
-1. **Upstream's v1.6.3**, then **v2.0.0** and **v2.0.1**, were merged. 2.0 draws the game from a scene layer in Rust, and the launcher is Rust
-   too, so the build needs cargo and `rustup target add aarch64-linux-android`. The fork's switch for the second screen is in
-   `src/launcher/src/options.rs` now. A test that links the converters without save states takes `tests/formats/state_stub.c`.
-2. **Slice 9 of the pagoda** (versions 24 and 25): random battles in nine rooms, notes on the second screen, the README, and the
-   play-through on the Thor. The notes under slice 9 in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md) have the results.
-3. **Three ways for a battle to stand still for ever** were found by playing and mended, in the game's own code and marked `skies:`:
-   a dodge cut off by the end of a turn, a hurt stance that ends as a move begins, and battle effect 0x47, which the disc's table has
-   nothing for (Hushing Mist and Glint use it).
-4. **The pilot** can keep a party alive now (`battles mend`, [docs/bot.md](docs/bot.md)), and `--trace-events` says what a battle
-   waits for (`stands`, [docs/routes.md](docs/routes.md)).
-5. **Mods can put notes on the second screen** (`note:` lines in `mod.txt`,
-   [docs/modding/disc-mods.md](docs/modding/disc-mods.md)).
-6. **More room for mods:** story-battle rows 256 to 319, and people of a mod's own in the disc's towns
-   ([docs/modding/rooms.md](docs/modding/rooms.md)).
-7. **The Crewless Ship**, whole: the lamplighter who starts the hunt, the six pirates in their towns, the ship battle, the
-   boarding, the duel with the captain on his deck, and the end. [Its page](docs/crewless-ship.md) says how it is made and what
-   was seen on the Thor.
-8. **[The mod guide](docs/mods-guide.md)**, a short page for players with pictures of every mod of the fork.
+1. **The second screen, made anew** ([docs/companion.md](docs/companion.md)). Before, it was one page of text and bars. Now it has
+   tabs: the town's map or the world chart (with the ship, clouds over what is not explored, a compass and a course to set), the
+   party with gear and stats, the inventory, a journal and settings, and a battle page with the faces of both sides. It has light
+   and dark paper, and lays itself out for other sizes of screen.
+2. **It is off by default now**, as upstream wants it. Who had it on by default has to turn it on once: Graphics, "Second screen".
+3. **A preview tool** (`tools/android/companion_preview/preview.py`) draws every page without a handheld, and with `--game` runs the
+   game's own side of it on a made-up game and checks every value on the app's side.
+   `tools/android/test_companion_layout.py` holds the two sides' layouts together and is part of the checks.
 
-**Last checked:** the 43 steps of `tools/checks.sh`, on 2026-12-29 with the Crewless Ship's version 3; what the Thor played of that mod is at
-the end of [its page](docs/crewless-ship.md). Before that, all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
-seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
-its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
-fights also ran at the game's own pace. That was on the 1.6.3 base. On 2.0 the Thor has played, sped up unless noted: all seven fights of the
-pagoda (the twins at the game's own pace too), the Six-Moon Ring's six, the flights to Sky Sanctum and Smugglers' Hollow, a save state
-made in the twins' fight and loaded in the same run and after a fresh start, and the start of a New Game+ (from a copy of the test save
-with flag 0x232 set by hand). Language mods, and a New Game+ played on, are still to be tried there.
+**Last checked** on 2026-12-30: all 46 steps of `tools/checks.sh` and the Linux and arm64 builds (`checks.py --builds`; the two
+Blenders were not set up, and no model tool changed), the preview at four sizes with `--game`, and the companion's code once under
+the address and undefined-behaviour sanitizers. **None of the second screen's new pages has been seen on the Thor or with the disc.**
+The app itself was not packaged either: Google's Android tools can't be reached from a cloud session.
+
+What the Thor has played of the mods is at the end of [the Crewless Ship's page](docs/crewless-ship.md) and in
+[docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md). Language mods, and a New Game+ played on, are still to be tried there.
 
 ## What only the owner can do
 
-Play it. The pilot walks, fights and reads, but it does not judge:
+Look at the second screen on the Thor (what to look for is under "Next"), and play the mods. The pilot walks, fights and reads, but
+it does not judge:
 
 - whether the lightning bridge and the wind are fair to a hand on the stick;
 - whether the sounds fit. They were picked by number and nobody has heard them;
@@ -63,8 +66,22 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-First the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything
-new, and the strength of the bosses above all.
+**The second screen on the Thor.** Nothing of the new one has run there, nor with the disc. In this order:
+
+1. Build and install the app, turn on Graphics, "Second screen", and look at each page in a town, a dungeon, the sky, a battle and a
+   ship battle, on light and dark paper.
+2. The party's faces: the companion takes `bchara/ma000.mld` to `ma005.mld` for Vyse, Aika, Fina, Drachma, Enrique and Gilder, in
+   that order. That was worked out from the code and never seen.
+3. The regions' and places' names on the chart, the clouds against the game's own map screen, and whether the ship on the chart
+   heads the way it does above.
+4. The frame rate with it on and off, in the throne room and over the sky.
+5. A battle's page from the first turn to the last, then the app left and opened again.
+
+Then its pull request, on the owner's word: a branch from upstream's `main` without what is the fork's alone (`skies_mod_place`,
+`skies_mod_notes` and the notes on the page, and the `--game` part of the preview, which wants the offline bench).
+
+Then the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything new
+there, and the strength of the bosses above all.
 
 Ideas that wait: a map of the pagoda on the second screen, a name for the island on the map screen (its names are a table of 29
 places in the program), and a build for Windows, which nobody has tried with these mods yet.
@@ -78,6 +95,7 @@ python3 tools/bench/bench.py build              # then room, sky, fight: docs/of
 python3 tools/bench/checks.py                   # tools/checks.sh in three lanes, about 2 minutes
 python3 tools/bench/checks.py --builds          # and both builds and both Blenders, up to 6 more
 python3 tools/mods/twin_dragon_pagoda/fight_model.py 38 heal2 200
+python3 tools/android/companion_preview/preview.py --game    # the second screen's pages, half a minute
 ```
 
 The rhythm so far: the owner says "Continue", one piece is built, looked at in the bench, checked and
@@ -91,7 +109,8 @@ what is next.
 - **Commits and pushes to the owner's two forks are fine** without asking, on this session's branch.
   Never to `main`, `fork/*`, `wip/*` or anyone else's repository.
 - **Nothing goes upstream:** no pull request, issue or comment on `itsendymion`'s repositories. Taking
-  upstream's improvements in is welcome. No pull request in the fork either unless it is asked for.
+  upstream's improvements in is welcome. No pull request in the fork either unless it is asked for. (The pull requests that
+  Endymion asked for are the owner's to call: each waits for their word.)
 - **On the Thor:** no root and nothing through its root service, "Install unknown apps" stays off, the
   media volume at 0, frame generation off. Never uninstall an app to install over it, never touch the
   real card, and close the game before a session ends. Any other downloaded program needs the owner's
@@ -125,6 +144,7 @@ what is next.
   foot of a ladder. `tools/models/models.py walk` shows the floor and what can be touched.
 - In classic battles `used_move_this_round()` tells of the round before. The helpers at the top of the Crewless Ship's
   `enemies.lua` tell of this one.
+- `party_work_out_vyse_title` and `party_title_name_record` set story flags. To know Vyse's title, read `party_derived_stats` + 0x2DA.
 - Lines keep to 118 characters in Python and Lua, 120 in C. Docs are in plain, short sentences.
 
 ### Numbers in use
