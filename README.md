@@ -27,6 +27,8 @@ GameCube version changed. Each has its own switch.
 
 ## What you need
 
+<p align="center"><img src="assets/readme/ideal-copy.png" alt="Infographic: what Skies of Arcadia Eternal takes from each version of the game. The GameCube's Skies of Arcadia Legends, US or European, is all you need: the whole game, with the cigars, the Dreamcast's fog, Belleza's sheer trousers and two trimmed scenes put back. The Dreamcast adds its soundtrack, nearly 4,000 full-size textures, cleaner faces, softer opening clouds, 26 pictures that were painted over and Gilder's smoking victory pose (from the Japanese discs). The Japanese disc adds Japanese voices and text. The European disc adds French, German and Spanish text. Bring your own discs: the port contains nothing from the game." width="600"></p>
+
 - **Your own disc image** of *Skies of Arcadia Legends*, the USA release (GEAE8P) or the
   European one (GEAP8P, new to the port and looking for testers), as `.iso`, `.gcm`,
   `.rvz` or `.ciso`. Dump it from your own disc (Dolphin's guides cover how, with a Wii
