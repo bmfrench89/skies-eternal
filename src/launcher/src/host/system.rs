@@ -146,6 +146,7 @@ extern "C" {
     fn skies_option_live(name: *const c_char) -> c_int;
     // src/features/language/disc_source.h and disc_import.h
     fn skies_disc_check(id: *const c_char, path: *const c_char) -> c_int;
+    fn skies_language_chinese_check(path: *const c_char) -> c_int;
     fn skies_disc_import_version(path: *const c_char) -> c_int;
     fn skies_disc_import_name(id: *const c_char) -> *const c_char;
     fn skies_disc_import(
@@ -413,6 +414,10 @@ pub fn opens_as_disc(path: &[u8]) -> bool {
 /// Whether the image is that disc. Read through SDL, so a content:// address does.
 pub fn is_disc(id: DiscId, path: &[u8]) -> bool {
     unsafe { skies_disc_check(id.id().as_ptr(), c_string(path).as_ptr()) != 0 }
+}
+/// Whether the image, a Japanese disc, is its fan translation into Chinese (language.h).
+pub fn is_chinese_disc(path: &[u8]) -> bool {
+    unsafe { skies_language_chinese_check(c_string(path).as_ptr()) != 0 }
 }
 /// The version of the import at `path`, 0 for a disc image.
 pub fn disc_import_version(path: &[u8]) -> i32 {

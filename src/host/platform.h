@@ -885,11 +885,13 @@ void skies_battle_buttons_draw(void);
 
 /* The battle bar (src/features/controls/battle_bar.c, docs/controls.md "The battle bar"):
  * --battle-bar gives battles on foot a layout for the mouse and touch, --battle-bar-theme its look
- * (brass, chart, moonlit or plain; 0 for another name). vi.c calls _event (1 when a finger was
+ * (brass, chart, moonlit or plain; 0 for another name), --battle-bar-place where the commands are on
+ * foot (auto, bottom or sides; likewise). vi.c calls _event (1 when a finger was
  * the bar's), PADRead calls _pad, battle_camera_apply_view_with_shake _camera, and the battle's
  * menus draw it in place of their own while _active (battle_bar_art.h). */
 void skies_battle_bar_enable(int on);
 int skies_battle_bar_theme_set(const char *name);
+int skies_battle_bar_place_set(const char *name);
 int skies_battle_bar(void);
 int skies_battle_bar_active(void);
 int skies_battle_bar_hides_pad(void);
@@ -1151,6 +1153,7 @@ void skies_real_clouds_blend_mode(int mode); /* GXSetBlendMode's adapter (src/sd
 int skies_weather_configure(const char *mode);
 void skies_weather_off(void);
 int skies_weather_enabled(void);
+int skies_weather_here(void); /* whether it is on and has a part in what is drawn now: none in a battle */
 void skies_weather_scene(void);
 int skies_weather_valua(void); /* whether its lasting storm stands over Valua */
 float skies_weather_storm(void); /* how deep in a storm the camera is, 0 to 1 */

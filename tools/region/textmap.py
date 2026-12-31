@@ -108,6 +108,18 @@ PLACED = {
     0x802E9640: 0x80346230,  # the moonberry screen: moonberries
     0x802E964C: 0x802E9158,  #   left
     0x802E9660: 0x802E9168,  #   and needed
+    0x8034B42C: 0x8034AE64,  # the ship's status: its value
+    0x8034BA24: 0x8034B434,  # the wanted list: a bounty
+    0x8034AD20: 0x8034A790,  # the field menu's Mp, which the Japanese game calls Kp
+    0x8034B954: 0x8034B364,  #   and the shop's
+    0x802B7888: 0x802B7324,  # the shop: gear put on
+    0x803467F8: 0x802EBA78,  # the save screen: slot A
+    0x80346800: 0x802EBA84,  #   slot B
+    0x802EBE40: 0x802EBA90,  #   a new file
+    0x802EBE4C: 0x802EBAA0,  #   the file is corrupted
+    0x802EBE64: 0x802EBABC,  #   not enough space
+    0x802EBE7C: 0x802EBAD4,  #   a file that can't be used
+    0x802EBE94: 0x802EBAF0,  #   no file
     0x8034C278: 0x8034BC90,  # a chest's count of an item
     0x8034C27C: 0x802D5FC8,  #   and of gold
     0x802D6388: 0x802D5FD4,  # a chest that held items
@@ -225,6 +237,9 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
             if sec.size and sec.address <= address < sec.address + sec.size:
                 return sec.address + sec.size
         return address
+
+    def section_of(address):
+        return next((s.section for s in data[max(bisect.bisect_right(us_starts, address) - 1, 0):][:1]), "")
 
     def us_room(s):
         i = bisect.bisect_right(us_starts, s.address)
@@ -443,6 +458,18 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
                 moved_strings[address] = extend(counterpart(where), text)
                 pointers.append([where, moved_strings[address]])
                 counts["by pointer"] += 1
+    # The rest of .sdata2's short words, which only pointers name: the shop's and the field menu's
+    # labels (Buy, Total, Journal), the shorter spells and attacks, the options, Yes and No. What
+    # the Japanese table has at the same place stands for each; one US word can be two there.
+    for address in pkeys:
+        if address in asked or address in PLACED or address in moved_strings or section_of(address) != ".sdata2":
+            continue
+        ours = us_string(address)
+        for where in pointer_words[address] if len(ours) > 1 and is_text(ours) else []:
+            text = jp_string(counterpart(where)) if counterpart(where) else b""
+            if text != ours and len(text) > 1 and is_text(text) and FORMAT_RE.findall(text) == FORMAT_RE.findall(ours):
+                pointers.append([where, extend(counterpart(where), text)])
+                counts["short, by pointer"] += 1
     for address, target in PLACED.items():
         ours, text = us_string(address), jp_string(target)
         if address in moved_strings or not is_text(text) or FORMAT_RE.findall(text) != FORMAT_RE.findall(ours):

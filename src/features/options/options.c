@@ -237,6 +237,11 @@ static int battle_bar_theme(const Line *line) {
     return skies_battle_bar_theme_set(name != NULL ? name : "brass");
 }
 
+static int battle_bar_place(const Line *line) {
+    const char *name = value(line, "--battle-bar-place");
+    return skies_battle_bar_place_set(name != NULL ? name : "auto");
+}
+
 static int camera_control(const Line *line) {
     const char *how = value(line, "--camera-control");
     const int plain = has(line, "--camera-control");
@@ -435,6 +440,7 @@ static const Option options[] = {
     {{"--battle-buttons"}, battle_buttons, ANY_TIME, 0},
     {{"--battle-bar"}, battle_bar, ANY_TIME, 0},
     {{"--battle-bar-theme"}, battle_bar_theme, ANY_TIME, 0},
+    {{"--battle-bar-place"}, battle_bar_place, ANY_TIME, 0},
     {{"--camera-control"}, camera_control, ANY_TIME, 0},
     {{"--mouse-camera", "--mouse-sensitivity"}, mouse_camera, ANY_TIME, 0},
     {{"--click-to-interact"}, click_to_interact, ANY_TIME, 0},

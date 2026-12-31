@@ -936,6 +936,7 @@ int skies_retail_data_load(void) {
         int applied = 0;
         if (japanese != NULL && copy != NULL) {
             memcpy(copy, dol, dol_size);
+            skies_language_japanese_dol(japanese, japanese_size);
             applied = skies_region_text_apply(SKIES_DISC_JP, copy, dol_size, japanese, (uint32_t)japanese_size, sha1_hex);
         }
         free(japanese);

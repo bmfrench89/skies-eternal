@@ -82,6 +82,7 @@ int skies_battle_buttons(void) { return buttons_option; }
 int skies_language_japanese(void) { return 0; }
 int skies_live_battle_enabled(void) { return 0; }
 float skies_widescreen_factor(void) { return 1.0f; }
+void skies_bar_safe_sides(float *left, float *right) { *left = *right = 0.0f; }
 void skies_game_text_utf8(const char *text, char *out, size_t size) { snprintf(out, size, "%s", text); }
 void battle_menu_sound(int variant) { buzzes += variant == 3; }
 const char *skies_ship_word(int place) { return place == SHIP_WHEEL_GUARD ? "Guard" : "Focus"; }

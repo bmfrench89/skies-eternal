@@ -16,6 +16,9 @@ nothing of it.
 **Not in the intro.** From a new game's start until the way off Alfonso's ship there is no weather in any mode, so a new player first
 sees the game's own look (Endymion, 2026-12-30; [real-clouds.md](real-clouds.md) has the rule).
 
+**Not in battles.** A battle on foot is drawn as without `--weather`: the storm's clouds covered the flames of its attacks
+(2026-12-31, d08f1503; `skies_weather_here`). The storm is whole again on the first picture of the field after it (Mac, fb3240d6). Ship battles have clear skies anyway.
+
 | Mode | What there is |
 | --- | --- |
 | `drift` (the default) | Three storms drift slowly over the world map. Seen from afar each is a dark tower with lightning in it and curtains of rain below; sail under one and it rains on the ship. On foot under an open sky, rain comes and goes over nine minutes. |
@@ -301,12 +304,20 @@ A second of these settings is 60 of the game's pictures (`skies_vi_frames`), whi
   Its round looked at each scene where it opens. The later Little Jack (me033a: its bridge and the room below) and the bridges of me247a, before and
   after the Draco (Vigoro's, Belleza's, the Delphinus's), share a scene with open decks and have a row each in `rooms`, traced on every tick:
   the switch falls on the cut, and the open shots are the same to the pixel as before (Mac, 2026-12-31, on 5c389d05). So has
-  Gregorio's bridge in the flashback of me242a (f8149ebb). Still wet: the tavern
-  and the inn of Lower Valua (me005a, me005b); other towns' houses haven't been looked at.
+  Gregorio's bridge in the flashback of me242a (f8149ebb). The houses of
+  towns share a scene with their streets, and there the camera mostly stays out in the street: the game takes the front wall away once somebody is in.
+  It knows when: a front (map objects of kind `house`) and a doorway (`housein1`, `housein2`) each rest in one state while the player is in the
+  house, so all of them are dry by that (`skies_player_indoors`), from a tick after the wall has gone. Horteka's houses and the lodge
+  on Crescent Isle have only the doorway. Rooms with neither have a row: Sailors' Island's lighthouse, the cabins on Crescent Isle, the tank in
+  Esperanza, the bedroom of Lower Valua's inn in the night's scene, the Delphinus's corridor below deck (me034b, me034e, me035b), Gordo's
+  cabin (me216a). In nine maps all 663 pictures inside are dry and all 1,151 outside as before; in the other towns every house
+  the explorer entered was (Mac, 2026-12-31, on 96b6cf99). What shows of the street past a missing wall is dry too, and so is the ledge outside
+  Horteka's upper room, which the game counts as the house.
 - A battle on a ship's deck stayed dry: its stage has a backdrop the clouds don't take for a sky (`sky draws 0`),
   and the rain waited for one. A battle now rains when the field or world map it began on showed its sky, and
   keeps the weather it began in; its own backdrop stays, darkened. Seen
-  raining on the Delphinus's deck; an indoor battle stayed dry (Mac, 2026-12-25, 383254af).
+  raining on the Delphinus's deck; an indoor battle stayed dry (Mac, 2026-12-25, 383254af). Since 2026-12-31 no battle has
+  weather, until the flames of its attacks can be drawn after the clouds.
 - The world map's mist strips (`fld_sfilter_task`) are drawn on the screen after the clouds' pass, so a storm
   left them white; a kind 0 one is the white of a bank the ship is in (average colour (150, 156, 165) with it,
   (92, 103, 119) without). `skies_mist_shade` (look_hooks.h) darkens every kind as it is drawn: (100, 105, 114) (Mac,

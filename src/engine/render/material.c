@@ -590,13 +590,32 @@ void material_set_unlit_channels(u32 unused, u32 selector, s32 mode) {
     }
 }
 
+/* One colour of two bytes, as the hardware reads it: its channels from 0 to 1, and its alpha. */
+static float texture_colour_of(u32 value, u32 format, float colour[3])
+{
+    const int solid = (value & 0x8000) != 0;
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        if (format == 0) { /* IA8 */
+            colour[i] = (float)(value & 255) / 255.0f;
+        } else if (format == 1) { /* RGB565 */
+            colour[i] = i == 1 ? (float)(value >> 5 & 63) / 63.0f : (float)(value >> (i == 0 ? 11 : 0) & 31) / 31.0f;
+        } else { /* RGB5A3: five bits a channel, or four and three of alpha */
+            colour[i] = solid ? (float)(value >> (10 - 5 * i) & 31) / 31.0f : (float)(value >> (8 - 4 * i) & 15) / 15.0f;
+        }
+    }
+    return format == 0 ? (float)(value >> 8) / 255.0f : format == 1 || solid ? 1.0f : (float)(value >> 12 & 7) / 7.0f;
+}
+
 /*
  * skies_list_texture_colour (port; for a lamp's beam under the real clouds, src/features/graphics/light_beams.cpp).
  * Game: none.
  * In: a model's texture chunk's second word: the entry (index & 0x1FFF) of the current texture list, as
  *   material_bind_list_texture reads it.
- * Out: 1 and the picture's colour, red, green and blue from 0 to 1, each texel counted by its alpha (of a large one
- *   some 4,096 of them); 0 for a picture of another kind than RGB5A3 or with nothing in it.
+ * Out: the picture's colour, red, green and blue from 0 to 1, each texel counted by its alpha (of a large one some 4,096
+ *   of them), and 1 for an RGB5A3 picture or 2 for one of 16 or 256 colours with its palette before it; 0 for any other
+ *   and for one with nothing in it.
  * Side effects: none.
  * Confirmed: see docs/real-clouds.md, "Beams of light".
  */
@@ -605,11 +624,13 @@ int skies_list_texture_colour(u32 index, float colour[3])
     const TextureName *names;
     const TextureRecord *record;
     const TextureSlot *slot;
-    const u8 *texel;
+    const u8 *data;
+    u32 format;
     float sum[3] = {0.0f, 0.0f, 0.0f};
     float weight = 0.0f;
     s32 left;
     s32 each;
+    s32 at;
     s32 i;
 
     if (skies_texture_list == 0) {
@@ -618,21 +639,30 @@ int skies_list_texture_colour(u32 index, float colour[3])
     names = (const TextureName *)HOST(((const TextureList *)skies_texture_list)->names_00);
     record = names != 0 ? (const TextureRecord *)HOST(names[index & 0x1FFF].record_08) : 0;
     slot = record != 0 ? (const TextureSlot *)HOST(record->slot_0C) : 0;
-    if (slot == 0 || (slot->image_04.format_00 & 255) != 5) {
+    if (slot == 0) {
         return 0;
     }
-    texel = (const u8 *)HOST(slot->image_04.data_1C);
-    if (texel == 0) {
+    format = slot->image_04.format_00 & 255;
+    data = (const u8 *)HOST(slot->image_04.data_1C);
+    /* 8 and 9 are pictures of 16 and 256 colours: read where the palette comes with them, before the texels
+     * (initialize_texture). */
+    if (data == 0 || (format != 5 && ((format != 8 && format != 9) || (slot->image_04.flags_18 & 0x40000000) == 0))) {
         return 0;
     }
     left = (s32)(slot->image_04.width_0C * slot->image_04.height_10);
     each = 1 + left / 4096;
-    for (; left > 0; left -= each, texel += 2 * each) {
-        const u32 value = (u32)texel[0] << 8 | texel[1]; /* big-endian: five bits a channel, or four and three of alpha */
-        const int solid = (value & 0x8000) != 0;
-        const float alpha = solid ? 1.0f : (float)(value >> 12 & 7) / 7.0f;
+    for (at = 0; at < left; at += each) {
+        const u8 *two = data + 2 * at; /* big-endian */
+        float texel[3];
+        float alpha;
+        if (format == 8) {
+            two = data + 2 * (data[0x20 + at / 2] >> ((at & 1) != 0 ? 0 : 4) & 15);
+        } else if (format == 9) {
+            two = data + 2 * data[0x200 + at];
+        }
+        alpha = texture_colour_of((u32)two[0] << 8 | two[1], format == 5 ? 2 : slot->image_04.palette_format_08, texel);
         for (i = 0; i < 3; i++) {
-            sum[i] += alpha * (solid ? (float)(value >> (10 - 5 * i) & 31) / 31.0f : (float)(value >> (8 - 4 * i) & 15) / 15.0f);
+            sum[i] += alpha * texel[i];
         }
         weight += alpha;
     }
@@ -642,5 +672,5 @@ int skies_list_texture_colour(u32 index, float colour[3])
     for (i = 0; i < 3; i++) {
         colour[i] = sum[i] / weight;
     }
-    return 1;
+    return format == 5 ? 1 : 2;
 }

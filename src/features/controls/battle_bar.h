@@ -36,7 +36,9 @@ typedef struct BarRow {
 enum { BAR_TOP, BAR_LISTED, BAR_AIMING, BAR_ROUND, BAR_LAST };
 
 typedef struct BattleBar {
-    float left, right, top; /* the picture's sides, and the bar's upper edge */
+    float left, right, top; /* the picture's sides, and the bar's upper edge (the picture's lower one with `sides`) */
+    int sides;              /* on foot: the party at the left and the commands at the right, with no bar */
+    float field_left, field_right; /* where the fighters stand: the picture, or between those */
     int stage;              /* BAR_TOP and on */
     int member;             /* who chooses */
     int touch;              /* a finger has it: no key labels, no hover */
@@ -91,6 +93,10 @@ extern const int skies_ship_bar_tile_command[BAR_TILES]; /* and on a ship battle
 
 /* The bar while it stands in for the wheel, else NULL. */
 const BattleBar *skies_battle_bar_shown(void);
+
+/* How far a camera's hole or a round corner reaches in from the picture's sides, in the same units
+ * (battle_bar_events.c). */
+void skies_bar_safe_sides(float *left, float *right);
 
 /* The hand, in the same units (battle_bar_events.c). */
 void skies_bar_mouse_moved(float x, float y, float far);

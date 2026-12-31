@@ -1692,7 +1692,16 @@ void window_effect_fading_copy_task(SkiesTask *self)
  * Side effects: as above. With --widescreen it is drawn under the edge pin its window
  *   was last drawn under (skies_widescreen_pin_recall; port only, off by default), so
  *   it stays on the window.
+ * Departure: a number's first digit isn't drawn in the tick it starts. A new task runs at priority 0
+ *   and this one sets its own only as it runs, so retail draws it before the battle's effects in that
+ *   tick and after them in every later one. At alpha 0.1 it can hardly be seen, but it writes depth, and
+ *   the fire or flash drawn after it is cut out in its shape for one tick. With --cel-shade the
+ *   outlines, drawn at the frame's first 2D draw, came too early and were lost. Its later digits
+ *   already draw nothing in that tick. All else it does then is retail's.
  * Confirmed: the s35 replay's ship battle damage digits (frame 32600) at 4:3, 16:9 and 21:9; docs/widescreen.md "Edge pinning".
+ *   The cut-out: seven of seven numbers over a bright effect in Dolphin, Rokwyrm's battle (2026-12-31).
+ *   The departure: that battle and a ship battle, plain and --cel-shade, and eight replay routes that
+ *   play the same as before it (2026-12-31).
  */
 void window_effect_digit_task(SkiesTask *self)
 {
@@ -1700,6 +1709,7 @@ void window_effect_digit_task(SkiesTask *self)
     WindowEffect *inner = self->slots[0];
     s32 updated = 0;
     s32 vertical_adjustment = 0;
+    const int skies_first_run = self->state == 0; /* skies: see "Departure" above */
 
     switch (self->state) {
     case 0:
@@ -1824,7 +1834,7 @@ void window_effect_digit_task(SkiesTask *self)
         break;
     }
 
-    if (updated == 1) {
+    if (updated == 1 && !skies_first_run) { /* skies: not before its priority has placed it */
         DrawContext context;
         f32 phase;
 

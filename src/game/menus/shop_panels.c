@@ -3693,7 +3693,7 @@ void shop_draw_member_level_hp_mp(SkiesTask *self) {
     text_queue_at_position((s32)(86.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
                 member_panel_hp_text);
     text_queue_at_position((s32)(224.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
-                member_panel_mp_text);
+                skies_language_string(member_panel_mp_text)); /* skies: language */
     if (SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->kind_54 != 4) {
         text_queue_number((s32)(248.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(6.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
                     SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].level_05, 0xc002);

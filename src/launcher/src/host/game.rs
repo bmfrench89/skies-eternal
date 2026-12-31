@@ -79,6 +79,7 @@ pub struct GameHost {
     // What has been found out about files, once each.
     opens_as_disc: BTreeMap<Vec<u8>, bool>,
     is_disc: BTreeMap<(DiscId, Vec<u8>), bool>,
+    is_chinese: BTreeMap<Vec<u8>, bool>,
     import_versions: BTreeMap<Vec<u8>, i32>,
     is_font: BTreeMap<Vec<u8>, bool>,
     document_names: BTreeMap<Vec<u8>, Option<Vec<u8>>>,
@@ -128,6 +129,7 @@ impl GameHost {
             dreamcast_looked: None,
             opens_as_disc: BTreeMap::new(),
             is_disc: BTreeMap::new(),
+            is_chinese: BTreeMap::new(),
             import_versions: BTreeMap::new(),
             is_font: BTreeMap::new(),
             document_names: BTreeMap::new(),
@@ -146,6 +148,11 @@ impl GameHost {
     pub fn is_disc(&mut self, id: DiscId, path: &[u8]) -> bool {
         let check = || finding::readable(path) && system::is_disc(id, path);
         *self.is_disc.entry((id, path.into())).or_insert_with(check)
+    }
+
+    /// Whether that Japanese disc is its fan translation into Chinese, checked once a path.
+    fn is_chinese(&mut self, path: &[u8]) -> bool {
+        *self.is_chinese.entry(path.into()).or_insert_with(|| system::is_chinese_disc(path))
     }
 
     fn import_version(&mut self, path: &[u8]) -> i32 {
@@ -277,6 +284,7 @@ impl GameHost {
             if let Some(made) = self.job(what).take_finished() {
                 self.import_versions.remove(&made);
                 self.is_disc.clear();
+                self.is_chinese.clear();
                 keep_import(settings, id, made);
             }
         }
@@ -358,6 +366,14 @@ impl GameHost {
     fn second_disc_status(&mut self, id: DiscId, path: &[u8]) -> Option<Status> {
         let good = self.is_disc(id, path);
         let imported = good && self.import_version(path) != 0;
+        if id == DiscId::Japanese && good && self.is_chinese(path) {
+            let text = if imported {
+                "Aboard: the Japanese disc's Chinese translation, imported. Choose Chinese under Text language."
+            } else {
+                "Aboard: the Japanese disc's Chinese translation. Choose Chinese under Text language."
+            };
+            return status(true, text);
+        }
         let text = match (id, good, imported) {
             (DiscId::European, false, _) => "This isn't Skies of Arcadia Legends from Europe (GEAP8P).",
             (DiscId::European, _, true) => "Aboard: the European disc, imported.",

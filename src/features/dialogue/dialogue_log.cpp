@@ -36,7 +36,10 @@
  * code goes to Unicode through code page 932 (skies_shift_jis_unicode), and the log draws them
  * in a font of its own, the launcher's Fredoka with M PLUS Rounded 1c merged in for the
  * Japanese (assets/launcher/README.md), made before the first frame because the atlas cannot
- * change during one. With English the full-width letters and marks read as ASCII, which the
+ * change during one. Chinese, from the fan translation of that disc, keeps the kana and marks
+ * and has characters of its own from 0x8890 on, which only its font tells apart: each is a
+ * private-use character here (skies_language_unicode), drawn with the disc's own glyph. So a
+ * log kept with Chinese reads in Chinese alone. With English the full-width letters and marks read as ASCII, which the
  * launcher's fonts have.
  *
  * SKIES_DIALOGUE_LOG=<from>-<to>[,...] (for tests): the log is open over those presented
@@ -45,6 +48,7 @@
 
 #include <aurora/aurora.h>
 #include <aurora/imgui.h>
+#include <imgui_internal.h> /* ImFontBuilderIO */
 #include <dolphin/pad.h>
 
 #include <SDL3/SDL_filesystem.h>
@@ -55,6 +59,7 @@
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -108,7 +113,7 @@ std::deque<Entry> entries;
 Entry building;
 bool building_any;
 std::set<unsigned int> unmapped; /* Shift-JIS codes met that the log cannot show, logged once */
-ImFont *language_font; /* the log's font with Japanese or a language mod (skies_dialogue_log_prepare) */
+ImFont *language_font; /* the log's font with Japanese, Chinese or a language mod (skies_dialogue_log_prepare) */
 std::vector<ImWchar> language_ranges; /* its characters past Latin-1: the atlas keeps the pointer */
 
 bool open;
@@ -271,7 +276,7 @@ void append(std::string &out, const char *text, bool name) {
       if (name && (code == 0x8173 || code == 0x8174)) {
         continue;
       }
-      const unsigned int unicode = japanese ? skies_shift_jis_unicode(code) : 0;
+      const unsigned int unicode = japanese ? skies_language_unicode(code) : 0;
       const char *shown = japanese ? nullptr : shift_jis(code);
       if (unicode != 0) {
         append_utf8(out, unicode);
@@ -562,6 +567,13 @@ void add_character(unsigned int unicode, void *context) {
   }
 }
 
+/* The same without the kanji, whose places the Chinese disc's own characters take. */
+void add_mark(unsigned int unicode, void *context) {
+  if (unicode < 0x4E00 || unicode > 0x9FFF) {
+    add_character(unicode, context);
+  }
+}
+
 /* The characters of the language's text from U+0100 on (Fredoka has the rest), as ImGui's glyph
  * ranges, pairs of first and last, then 0: what skies_shift_jis_unicode gives, or a language
  * mod's own page. */
@@ -572,7 +584,7 @@ std::vector<ImWchar> text_ranges() {
       add_character(skies_text_page_unicode(byte), &characters);
     }
   } else {
-    skies_shift_jis_characters(add_character, &characters);
+    skies_shift_jis_characters(skies_language_chinese() ? add_mark : add_character, &characters);
   }
   std::sort(characters.begin(), characters.end());
   characters.erase(std::unique(characters.begin(), characters.end()), characters.end());
@@ -587,6 +599,65 @@ std::vector<ImWchar> text_ranges() {
   }
   ranges.push_back(0);
   return ranges;
+}
+
+/* The Chinese disc's glyph at `slot`, 24 by 24, over the `side` by `side` pixels at `out`. */
+void draw_chinese_glyph(int slot, unsigned char *out, int side, int stride) {
+  unsigned char glyph[24 * 24];
+  if (!skies_language_chinese_glyph(slot, glyph)) {
+    return;
+  }
+  const auto at = [&glyph](int x, int y) {
+    return (float)glyph[std::clamp(y, 0, 23) * 24 + std::clamp(x, 0, 23)];
+  };
+  for (int y = 0; y < side; ++y) {
+    for (int x = 0; x < side; ++x) {
+      const float u = ((float)x + 0.5f) * 24.0f / (float)side - 0.5f;
+      const float v = ((float)y + 0.5f) * 24.0f / (float)side - 0.5f;
+      const int left = (int)std::floor(u);
+      const int top = (int)std::floor(v);
+      const float right = u - (float)left;
+      const float low = v - (float)top;
+      out[y * stride + x] = (unsigned char)(
+          (at(left, top) * (1.0f - right) + at(left + 1, top) * right) * (1.0f - low) +
+          (at(left, top + 1) * (1.0f - right) + at(left + 1, top + 1) * right) * low + 0.5f);
+    }
+  }
+}
+
+/* Builds the atlas with ImGui's own builder (none set picks it), then draws the Chinese glyphs in
+ * the places it kept for them. */
+bool build_with_chinese(ImFontAtlas *atlas) {
+  const ImFontBuilderIO *const this_one = atlas->FontBuilderIO;
+  atlas->FontBuilderIO = nullptr;
+  const bool built = atlas->Build();
+  atlas->FontBuilderIO = this_one;
+  if (!built) {
+    return false;
+  }
+  for (const ImFontAtlasCustomRect &rect : atlas->CustomRects) {
+    if (rect.Font == language_font && rect.GlyphID >= SKIES_CHINESE_UNICODE && rect.IsPacked() &&
+        atlas->TexPixelsAlpha8 != nullptr) {
+      draw_chinese_glyph((int)(rect.GlyphID - SKIES_CHINESE_UNICODE),
+                         atlas->TexPixelsAlpha8 + (size_t)rect.Y * atlas->TexWidth + rect.X, rect.Width,
+                         atlas->TexWidth);
+    }
+  }
+  return true;
+}
+const ImFontBuilderIO chinese_builder = {build_with_chinese};
+
+/* Asks the atlas for a place for each of the Chinese font's characters, as wide as the text is
+ * high. */
+void add_chinese_glyphs(ImFontAtlas *atlas, ImFont *font, float pixels) {
+  unsigned char glyph[24 * 24];
+  const int side = (int)std::lround(pixels);
+  for (int slot = 0; slot < SKIES_CHINESE_SLOTS; ++slot) {
+    if (skies_language_chinese_glyph(slot, glyph)) {
+      atlas->AddCustomRectFontGlyph(font, (ImWchar)(SKIES_CHINESE_UNICODE + slot), side, side, (float)side);
+    }
+  }
+  atlas->FontBuilderIO = &chinese_builder;
 }
 
 void close_log(unsigned int frame) {
@@ -611,10 +682,13 @@ void skies_dialogue_log_enable(int on) { enabled = on != 0; }
  *   Medium with M PLUS Rounded 1c Medium merged in for every character code page 932 gives
  *   (about 3,600; assets/launcher/README.md), rasterized near the log's text size (a 30th
  *   of the window's height) but no larger than 40 pixels, which keeps the atlas about
- *   2048x3300. With a language mod (decision 0058), the same with the mod's own letters. Without the launcher it first adds ImGui's default font, so that stays the
+ *   2048x3300. With Chinese, the disc's own
+ *   glyphs take the kanji's place. With a language mod (decision 0058), the same with the mod's
+ *   own letters. Without the launcher it first adds ImGui's default font, so that stays the
  *   first font, which the cheats menu and the other overlays use. aurora rebuilds the
  *   atlas's texture at the next frame (imgui::new_frame).
- * Confirmed: Mac run with the Japanese disc, 2026-12-14 (docs/dialogue-log.md, "Japanese").
+ * Confirmed: Mac runs with the Japanese disc, 2026-12-14, and its Chinese translation,
+ *   2026-12-31 (docs/dialogue-log.md, "Japanese" and "Chinese").
  */
 void skies_dialogue_log_prepare(void) {
   const bool mod = skies_language_is_mod() != 0;
@@ -662,6 +736,9 @@ void skies_dialogue_log_prepare(void) {
         const_cast<unsigned char *>(mod ? skies_launcher_letters_ttf : skies_launcher_japanese_ttf),
         (int)(mod ? skies_launcher_letters_ttf_size : skies_launcher_japanese_ttf_size), pixels, &more,
         language_ranges.data());
+  }
+  if (skies_language_chinese()) {
+    add_chinese_glyphs(atlas, font, pixels);
   }
   font->Scale = 1.0f / density;
   language_font = font;

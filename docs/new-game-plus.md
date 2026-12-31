@@ -264,7 +264,11 @@ S545 in T7 with 6 Complete Kits, where the older win had taken 13 kits and ten t
 **The same stretch on Windows** (2026-12-30, f2f275f0, one party carried through the last sessions): the Hydra fell in T7 with 3 kits,
 seven rounds of about 20 battles brought four Moonberries in the last four of them, and the Banes fell at the first try in R30, everyone standing. Ramirez was
 beaten in all of four tries. S547 was lost in all four, in T4 to T7, to two hits of about 20,000 in one turn; the bot's
-part in that is in the development notes ("A repair ordered ahead of the damage").
+part in that is in the development notes ("A repair ordered ahead of the damage"). With that fixed (c5ad0a8f)
+the next try went to the end: Ramirez in R7, S547 in T9 with 11 kits, the last battle in R11, all four standing, then the ending, the credits and the title,
+111,200 frames, no crash. On the Mac the fixed bot won S547 at all four shifts tried (0, 97, 163, 229; T7 to T9, the ship never under 8,290). The whole
+path on Windows: 626 battles and 27 ship battles won, 4.66 million frames, about 43 hours of play, on several builds; some sessions began from the pack's own
+save, so it isn't one unbroken one.
 
 **What won event battle 17** was seeing it coming. Its two enemies (10,914 HP each) have Death Waltz, 2,200 to 2,900 from each of the
 four, which fells most of a party that isn't at full health. A harmless Engage by the same enemy came before all 18 seen. A player reads

@@ -173,6 +173,14 @@ float camera_at(double t, float at, float *out) {
         const float length = std::sqrt(dot(rows[r], rows[r]));
         for (int i = 0; i < 3; i++) rows[r][i] /= length > 0.0f ? length : 1.0f;
     }
+    /* It stands between the two places it was seen from. The blended last column belongs to the rows
+     * before they were made square: kept, it puts the eye aside, and what is near the camera jumps
+     * on every picture between steps (the development notes, 2026-12-30). */
+    float eyes[2][3];
+    eye_of(views[0], eyes[0]);
+    eye_of(views[1], eyes[1]);
+    for (int i = 0; i < 3; i++) eyes[0][i] += (eyes[1][i] - eyes[0][i]) * at;
+    for (int r = 0; r < 3; r++) rows[r][3] = -dot(rows[r], eyes[0]);
     float s = duration > 0.0 ? float(std::clamp((t - set.lead) / duration, 0.0, 1.0)) : 1.0f;
     s = s * s * (3.0f - 2.0f * s);
     const float degrees = 3.14159265f / 180.0f;

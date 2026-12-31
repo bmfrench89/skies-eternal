@@ -75,6 +75,7 @@ typedef struct Entry16 {
 } Entry16;
 
 extern s32 main_mode;
+extern int skies_real_clouds_sky_drawn(void); /* port: src/features/graphics/real_clouds.cpp */
 extern void *matrix_stack_top; /* src/engine/render/matrix.c: the matrix in force, 3 rows of 4 */
 extern s32 reset_in_progress;
 
@@ -101,18 +102,42 @@ extern void line_mesh_draw_strip_or_loop(StripGeometry *geometry, s32 count, u32
 
 /*
  * skies_strip_waits (port; from effect_draw_coloured_strip and effect_draw_textured_strip).
- * Game: none. The game draws the quads of ribbon trails (effect_quad_draw_world) at once, over the sky it has just drawn.
+ * Game: none. The game draws the quads of ribbon trails (effect_quad_draw_world) at once, over the sky it has just drawn. As the
+ *   Blackbeard sails off burning (map 33), half of its fire and its smoke is strips drawn at once so, and half is filed by depth.
  * In: the strip's vertices (x, y, z first), under the matrix in force; its blending and flags.
  * Out: 1, and its vertices' mean depth in the view, when it is recorded instead and waits for the real clouds, which would
  *   paint over it with the sky (skies_late_lists_draw).
  * Side effects: marks the list about to be recorded as a waiting one.
- * Confirmed: read from the code; no ribbon was in sight in a run with the clouds yet.
+ * Confirmed: the ribbons read from the code; none was in sight in a run with the clouds yet. The Blackbeard: the order of draws at
+ *   tick 6700 of its scene, and its fire and smoke as without the looks at 6600 to 6800, with the clouds and in a storm (Mac, 2026-12-31).
  */
 static int skies_strip_waits(const void *vertices, size_t stride, s32 count, s32 mode, s32 flags, f32 *average) {
     const f32 *view = (const f32 *)matrix_stack_top;
     f32 depth = 0.0f;
     s32 i;
 
+    if (skies_strips_wait == 2) { /* the Little Jack's map: every see-through strip without depth, however far off */
+        const f32 near_by = 100.0f; /* the ship on fire is 200 and more away; what is nearer stays under what the game draws after it */
+
+        if (mode == 0 || view == 0 || (flags & 0x0000C000) != 0x00004000) {
+            return 0;
+        }
+        for (i = 0; i < count; i++) {
+            const f32 *at = (const f32 *)((const u8 *)vertices + stride * i);
+            depth += view[8] * at[0] + view[9] * at[1] + view[10] * at[2] + view[11];
+        }
+        if (depth > -near_by * (f32)count) {
+            return 0;
+        }
+        if ((flags & 0x00001000) == 0) {
+            if (skies_real_clouds_sky_drawn() == 0) {
+                return 0; /* the game's sky comes after it, and over it */
+            }
+            *average = 1000000.0f; /* the game draws it at once, before those it files */
+        }
+        skies_list_after_clouds = 1;
+        return 1;
+    }
     if (skies_strips_wait == 0 || mode == 0 || (flags & SKIES_STRIP_OF_RIBBON) == 0 || (flags & 0x00009000) != 0 ||
         view == 0) {
         return 0;
@@ -892,8 +917,9 @@ void effect_draw_textured_strip(TextureSet *resource, int index_wide,
         average = entries[0].value_08;
     }
 
-    if (deferred_sorting_on != 0 && ((flags & 0x00001000) != 0 ||
-                                     skies_strip_waits(entries, sizeof(*entries), count, mode, flags, &average))) {
+    /* port: skies_strip_waits first, since a strip that is filed anyway may wait too */
+    if (deferred_sorting_on != 0 && (skies_strip_waits(entries, sizeof(*entries), count, mode, flags, &average) ||
+                                     (flags & 0x00001000) != 0)) {
         if (mode == 0) {
             if ((flags & 0x00000100) != 0) {
                 RECORD_DEFERRED(2);

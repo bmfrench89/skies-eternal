@@ -78,6 +78,9 @@ static struct {
     unsigned short button;
     int stick;
 } press;
+enum { PLACE_AUTO, PLACE_BOTTOM, PLACE_SIDES };
+static int place; /* where the commands go on foot */
+
 #define PRESS_HELD 3   /* reads it is held at most */
 #define PRESS_LIMIT 12 /* and waited for */
 #define PRESS_MISSES 6
@@ -102,6 +105,25 @@ void skies_battle_bar_enable(int on) {
     if (on) {
         skies_log(SKIES_LOG_INFO, MODULE, "battles have a bar for the mouse and touch");
     }
+}
+
+/*
+ * skies_battle_bar_place_set (port; --battle-bar-place).
+ * Game: none.
+ * In: auto, bottom or sides.
+ * Out: 0, with nothing changed, for any other name.
+ * Side effects: where a battle on foot has the commands from its next pad read on.
+ */
+int skies_battle_bar_place_set(const char *name) {
+    static const char *const names[] = {"auto", "bottom", "sides"};
+    int i;
+    for (i = 0; i < 3; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            place = i;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int skies_battle_bar(void) { return enabled; }
@@ -237,6 +259,12 @@ void skies_bar_controller(void) {
 /* --- the camera ------------------------------------------------------------------------ */
 
 #define BAR_TOP_EDGE 394.0f /* the bar's upper edge */
+#define SIDE_FOOT 470.0f    /* with the commands at the sides: the columns' lower edge */
+#define SIDE_IN 14.0f       /* ... how far in from the picture's side they stand */
+#define SIDE_PARTY 124.0f   /* ... and how wide they are: the party's boxes, two tiles, the list */
+#define SIDE_TILE 58.0f
+#define SIDE_LIST 222.0f
+#define SIDE_STEP 68.0f     /* from one box to the next below it */
 #define FIELD_TOP 96.0f     /* the Spirit gauge's lower one */
 #define CAMERA_RISE 0.44f   /* how far it looks down, a turn's radians */
 #define CAMERA_SIDE 0.42f   /* and how far round from behind the party, so nobody hides the enemies */
@@ -248,7 +276,28 @@ static struct {
     float eye[3], look[3];
     float at[BAR_SLOTS][3]; /* everyone, as it was framed: x, z, height */
     int there[BAR_SLOTS];
+    float left, right, foot; /* where it had them stand */
 } view;
+
+static float safe_left, safe_right;
+
+/* Where the commands go and what that leaves the fighters: at the sides of a picture wide enough, by itself
+ * for a finger on one as wide as a phone's (18:9 and up). */
+static void place_bar(void) {
+    const float half = 320.0f * fminf(fmaxf(skies_widescreen_factor(), 1.0f), 1.75f);
+
+    skies_bar.left = 320.0f - half;
+    skies_bar.right = 320.0f + half;
+    skies_bar.sides = place == PLACE_SIDES ? half > 420.0f : place == PLACE_AUTO && skies_bar.touch && half > 470.0f;
+    skies_bar.top = skies_bar.sides ? 480.0f : BAR_TOP_EDGE;
+    skies_bar.field_left = skies_bar.left;
+    skies_bar.field_right = skies_bar.right;
+    if (skies_bar.sides) {
+        skies_bar_safe_sides(&safe_left, &safe_right);
+        skies_bar.field_left += safe_left + SIDE_IN + SIDE_PARTY + 6.0f;
+        skies_bar.field_right -= safe_right + SIDE_IN + SIDE_TILE * 2.0f + 6.0f + 6.0f;
+    }
+}
 
 /* A point's place in the picture, as slopes from its middle: to the right and up. 0 behind the eye. */
 static int seen_at(const float eye[3], const float look[3], float x, float y, float z, float *right, float *up) {
@@ -299,10 +348,10 @@ static float hidden(void) {
 }
 
 /* Stands the camera `turn` round from behind the party, as near as has everyone in the picture above
- * the bar, from head to foot. 0 with a side of the battle empty. */
+ * the bar, or between the columns, from head to foot. 0 with a side of the battle empty. */
 static int frame_from(float turn) {
     float party[2] = {0.0f, 0.0f}, enemies[2] = {0.0f, 0.0f}, low[2] = {1e6f, 1e6f}, high[2] = {-1e6f, -1e6f};
-    float across, up, yaw, side, top, foot, distance;
+    float across, up, yaw, near_side, far_side, top, foot, distance;
     int ours = 0, theirs = 0, i, k;
 
     for (i = 0; i < BAR_SLOTS; i++) {
@@ -323,9 +372,15 @@ static int frame_from(float turn) {
     yaw = atan2f(enemies[0] / (float)theirs - party[0] / (float)ours,
                  enemies[1] / (float)theirs - party[1] / (float)ours) + turn;
     battle_picture_slopes(&across, &up);
-    side = across * skies_widescreen_factor() * 0.92f;
+    if (skies_bar.sides) {
+        near_side = across * (skies_bar.field_left + 6.0f - 320.0f) / 320.0f;
+        far_side = across * (skies_bar.field_right - 6.0f - 320.0f) / 320.0f;
+    } else {
+        far_side = across * skies_widescreen_factor() * 0.92f;
+        near_side = -far_side;
+    }
     top = up * (240.0f - FIELD_TOP) / 240.0f;
-    foot = up * (240.0f - (BAR_TOP_EDGE - 8.0f)) / 240.0f;
+    foot = up * (240.0f - (skies_bar.top - 8.0f)) / 240.0f;
 
     for (distance = CAMERA_NEAR;; distance += 3.0f) {
         float pitch = CAMERA_RISE, shift = 0.0f;
@@ -354,6 +409,10 @@ static int frame_from(float turn) {
                 least[0] = fminf(least[0], r - 5.0f / distance);
                 most[0] = fmaxf(most[0], r + 5.0f / distance);
                 least[1] = fminf(least[1], u);
+                if (skies_bar.sides && !(i & 1) && /* the boots reach nearer the camera than the middle, with no bar over them */
+                    seen_at(view.eye, view.look, at[0] - sinf(yaw) * 6.0f, 0.0f, at[1] - cosf(yaw) * 6.0f, &r, &u)) {
+                    least[1] = fminf(least[1], u);
+                }
                 most[1] = fmaxf(most[1], u);
             }
             if (most[0] > 1e5f) {
@@ -361,10 +420,10 @@ static int frame_from(float turn) {
             }
             if (pass < 3) {
                 pitch -= atanf((least[1] + most[1]) * 0.5f) - atanf((top + foot) * 0.5f);
-                shift += (least[0] + most[0]) * 0.5f * distance;
+                shift += (least[0] + most[0] - near_side - far_side) * 0.5f * distance;
             }
         }
-        if ((most[0] <= side && least[0] >= -side && most[1] <= top && least[1] >= foot) || distance >= CAMERA_FAR) {
+        if ((most[0] <= far_side && least[0] >= near_side && most[1] <= top && least[1] >= foot) || distance >= CAMERA_FAR) {
             return 1;
         }
     }
@@ -392,9 +451,10 @@ static void frame_field(void) {
     view.set = frame_from(best);
 }
 
-/* Frames the field when the bar comes up, and again when someone has moved or gone. */
+/* Frames the field when the bar comes up, and again when someone has moved or gone or it has another shape. */
 static void watch_field(void) {
-    int i, changed = !view.set;
+    int i, changed = !view.set || view.left != skies_bar.field_left || view.right != skies_bar.field_right ||
+                     view.foot != skies_bar.top;
     for (i = 0; i < BAR_SLOTS; i++) {
         float x = 0.0f, z = 0.0f;
         const int there = battle_slot_present(i) && battle_slot_position(i, &x, &z);
@@ -409,6 +469,9 @@ static void watch_field(void) {
         }
     }
     if (changed) {
+        view.left = skies_bar.field_left;
+        view.right = skies_bar.field_right;
+        view.foot = skies_bar.top;
         frame_field();
     }
 }
@@ -437,18 +500,43 @@ int skies_battle_bar_camera(float *eye, float *look) {
 #define TILE_HIGH 62.0f
 #define LIST_WIDE 236.0f
 
+/* The party down the left side and the commands down the right, by the thumbs; a list has the commands' place. */
+static void lay_sides(void) {
+    const float right = skies_bar.right - safe_right - SIDE_IN, left = right - SIDE_TILE * 2.0f - 6.0f;
+    const float top = SIDE_FOOT - SIDE_STEP * 3.0f - TILE_HIGH;
+    float y = SIDE_FOOT - TILE_HIGH;
+    int i;
+
+    for (i = BAR_PARTY - 1; i >= 0; i--) {
+        skies_bar.party[i] = (BarRect){skies_bar.left + safe_left + SIDE_IN, y, SIDE_PARTY, TILE_HIGH};
+        y -= skies_bar.party_there[i] ? SIDE_STEP : 0.0f;
+    }
+    skies_bar.tile[0] = (BarRect){left, top, right - left, TILE_HIGH};
+    for (i = 1; i < BAR_TILES; i++) {
+        skies_bar.tile[i] = (BarRect){(i & 1) ? left : right - SIDE_TILE, top + SIDE_STEP * (float)((i + 1) / 2), SIDE_TILE, TILE_HIGH};
+    }
+    skies_bar.weapon_box = (BarRect){left, top - 48.0f, right - left, 42.0f};
+    skies_bar.back_box = (BarRect){left, top - (skies_bar.weapon ? 96.0f : 48.0f), 90.0f, 42.0f};
+    skies_bar.list = (BarRect){0.0f, 0.0f, 0.0f, 0.0f};
+    if (skies_bar.stage == BAR_LISTED) {
+        skies_bar_lay_list(right - SIDE_LIST, SIDE_FOOT, SIDE_LIST, skies_bar_rows_shown(BAR_ROWS, FINGER_ROWS));
+        skies_bar.back_box.x = skies_bar.list.x;
+        skies_bar.back_box.y = skies_bar.list.y - 48.0f;
+    }
+}
+
 static void lay_out(void) {
-    const float half = 320.0f * fminf(fmaxf(skies_widescreen_factor(), 1.0f), 1.75f);
-    const float width = 2.0f * half;
+    const float width = skies_bar.right - skies_bar.left;
     const float tile = fminf(fmaxf((width - 640.0f) * 0.035f + 44.0f, 44.0f), 54.0f);
     const float tiles = tile * BAR_TILES + BAR_GAP * (BAR_TILES - 1);
     const float top = BAR_TOP_EDGE + 12.0f;
     const float party = fminf((width - tiles - 26.0f - 3.0f * BAR_GAP) / BAR_PARTY, 132.0f);
     int i;
 
-    skies_bar.left = 320.0f - half;
-    skies_bar.right = 320.0f + half;
-    skies_bar.top = BAR_TOP_EDGE;
+    if (skies_bar.sides) {
+        lay_sides();
+        return;
+    }
     for (i = 0; i < BAR_TILES; i++) {
         skies_bar.tile[i] = (BarRect){skies_bar.right - 8.0f - tiles + (tile + BAR_GAP) * (float)i, top, tile, TILE_HIGH};
     }
@@ -601,7 +689,7 @@ static int target_at(float x, float y) {
             return i;
         }
     }
-    if (y >= skies_bar.top) {
+    if (y >= skies_bar.top || (skies_bar.sides && (x < skies_bar.field_left || x > skies_bar.field_right))) {
         return -1;
     }
     for (i = 0; i < BAR_SLOTS; i++) {
@@ -632,6 +720,9 @@ int skies_bar_row_at(float x, float y) {
 
 int skies_bar_tile_at(float x, float y) {
     int i;
+    if (skies_bar.sides && skies_bar.stage == BAR_LISTED) {
+        return -1; /* the list is there */
+    }
     for (i = 0; i < BAR_TILES; i++) {
         if (skies_bar.tile_there[i] && skies_bar_inside(&skies_bar.tile[i], x, y)) {
             return i;
@@ -994,7 +1085,7 @@ static void foot_gather(void) {
             }
         }
     }
-    for (i = 0; i < BAR_TILES; i++) {
+    for (i = 0; i < BAR_TILES && !(skies_bar.sides && skies_bar.stage == BAR_LISTED); i++) {
         const BarRect box = skies_bar.tile[i];
         skies_bar_art(BAR_ART_GEAR, skies_bar_tile_command[i], (BarRect){box.x, box.y + 4.0f, box.w, 40.0f},
             skies_bar.tile_ready[i] ? 1.0f : 0.35f);
@@ -1079,6 +1170,7 @@ static void foot_refresh(void) {
         fill_list(menu); /* a cost already taken for an aimed spell comes back first */
     }
     skies_bar_scroll();
+    place_bar();
     watch_field();
     lay_out();
     find_targets(menu);

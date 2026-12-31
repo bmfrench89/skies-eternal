@@ -31,7 +31,7 @@ your own disc.
        language: ca Català
 
    The code is 2 to 15 small letters, digits and `-`, and not one of the game's own (`en`, `fr`,
-   `es`, `de`, `ja`). `name:`, `author:` and `link:` are what the launcher shows of any mod.
+   `es`, `de`, `ja`, `zh`). `name:`, `author:` and `link:` are what the launcher shows of any mod.
 
 3. **Put it with the mods**: move the folder into the scripts folder's `mods/` (the launcher's
    Mods page opens it).

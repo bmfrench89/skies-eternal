@@ -61,3 +61,4 @@
 | [0061](0061-new-game-plus.md) | A New Game+ hands over the characters, gear, items and gold of a save from Soltis, not the crew, ship or key items, and enemies rise to the party's level |
 | [0062](0062-portable-download.md) | A second Windows zip, the same program with `portable.txt` beside it, keeps everything it writes in its own `userdata/`; it stops rather than fall back to AppData |
 | [0063](0063-automatic-saves.md) | Automatic saves: every few minutes, when nobody is steering, a save state and an ordinary save together, three of each in places of their own; Continue opens on the newest, on in the launcher |
+| [0064](0064-chinese-disc.md) | The fan translation of the Japanese disc into Chinese plays as a language of its own, `zh`, from the player's image; the port knows the disc by its font and holds none of the translation |

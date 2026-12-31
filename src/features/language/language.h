@@ -18,6 +18,8 @@
 #ifndef SKIES_LANGUAGE_H
 #define SKIES_LANGUAGE_H
 
+#include <stddef.h>
+
 #include "disc_source.h"
 
 /* How a language's text is encoded. */
@@ -77,15 +79,38 @@ void skies_language_word_pictures(void *archive);
  * converted from the US scripts does not apply. */
 int skies_language_european(void);
 
-/* Nonzero when Japanese plays (decision 0048): the Japanese disc's font, with its glyph
+/* Nonzero when Japanese plays, or Chinese from its fan translation (decision 0048): the Japanese disc's font, with its glyph
  * ranges and a larger text heap, the Japanese message window's spacing and speed, the
  * Japanese field scripts' text spliced into the US scripts, and the Japanese executable's
  * strings. The text stays two-byte Shift-JIS, so everything gated on the encoding stays US. */
 int skies_language_japanese(void);
 
 /* Before skies_language_open, for the retail data loader: --language ja was asked for and
- * --jp-disc given, so the executable's Japanese text is wanted (decision 0048). */
+ * --jp-disc given, so the executable's Japanese text is wanted (decision 0048), or --language zh
+ * and a --jp-disc that is the Chinese translation. ja with that disc becomes zh here. */
 int skies_language_wants_japanese(void);
+/* The Japanese disc's executable, before its text is taken: the words the Chinese translation
+ * left in Japanese become Chinese. Does nothing for Japanese. */
+void skies_language_japanese_dol(unsigned char *dol, size_t length);
+
+/* Nonzero when Chinese plays: skies_language_japanese holds too, and the text's codes from
+ * 0x8890 on are the translation's own (chinese_disc.h). */
+int skies_language_chinese(void);
+/* Whether the disc image at `path` is the Chinese translation (the launcher's check; it opens and
+ * closes the image, any thread). */
+int skies_language_chinese_check(const char *path);
+
+/* The first of the private-use characters that stand for the Chinese font's own, one a slot
+ * (chinese_disc.h): nothing says which character each of its 2,900 glyphs is, so the port's own
+ * screens draw the glyph itself. */
+#define SKIES_CHINESE_UNICODE 0xE000u
+#define SKIES_CHINESE_SLOTS 3056
+/* The character a two-byte code of the Japanese or Chinese text stands for, or 0: code page 932's,
+ * or with Chinese, from 0x8890 on, a private-use one. */
+unsigned int skies_language_unicode(unsigned int code);
+/* The Chinese font's glyph at `slot`, 24 by 24, a byte a pixel (0 to 255). 0 when it is blank or
+ * there is none. */
+int skies_language_chinese_glyph(int slot, unsigned char glyph[24 * 24]);
 
 /* The retail data loader's answer: whether the Japanese executable text was applied. Without
  * it, skies_language_open plays English. */

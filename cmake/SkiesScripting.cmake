@@ -102,6 +102,7 @@ add_library(skies_language_mods STATIC
   src/features/language/letters.c
   src/features/language/shift_jis.c
   src/features/language/language_mod.c
+  src/features/language/chinese_disc.c
   src/features/language/language_files.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/language_letters_bin.c)
 target_include_directories(skies_language_mods PUBLIC src/features/language)
@@ -112,6 +113,8 @@ add_executable(language_mod_tests tests/language/language_mod_tests.c)
 target_link_libraries(language_mod_tests PRIVATE skies_language_mods)
 target_compile_definitions(language_mod_tests PRIVATE
   SKIES_LANGUAGE_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/language_mod_tests_out")
+add_executable(chinese_disc_tests tests/language/chinese_disc_tests.c)
+target_link_libraries(chinese_disc_tests PRIVATE skies_language_mods)
 add_executable(region_text_tests tests/language/region_text_tests.c src/formats/region_text.c src/formats/region_dol.c)
 target_include_directories(region_text_tests PRIVATE src/host src/formats extern/aurora/include)
 target_compile_definitions(region_text_tests PRIVATE TARGET_PC)

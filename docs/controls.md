@@ -179,6 +179,7 @@ layout made for a mouse or a finger, in place of the wheel and its lists. On foo
   fighter or, for the party, onto their box.
 - **Back** is a tile at the left, the right button, or Esc: out of a list, or to the member before.
 - **Weapon** changes the weapon's colour.
+- **A dot on each portrait** is the colour of that member's weapon.
 
 Between ships:
 
@@ -191,6 +192,17 @@ Between ships:
 - **Items, Magic and Crew open one list**, the ship's items before the bag's.
 - **The game's messages** (no round left, not enough Spirit) come up in the bar's place until a click.
   The special cannon's tile only buzzes in a turn with no round for it, as on the wheel.
+
+At the sides, on foot (`--battle-bar-place`, the launcher's "Mouse and touch battles' layout"):
+
+- **The party is down the left and the commands down the right**, by the thumbs, with no bar under the
+  fight. An open list takes the commands' place until something is picked or Back is.
+- **`auto`, the default, does it for a finger** on a picture as wide as a phone's (18:9 and up); the mouse there, and
+  narrower screens, keep the bar along the bottom. `sides` does it from 16:9 up whatever is used, `bottom` never.
+- **The camera frames the fighters between the columns** and down to the picture's foot (`place_bar`,
+  `frame_from`). A side with a camera's hole or round corner has its column that much further in
+  (`skies_bar_safe_sides`).
+- **Ship battles keep the bar**: the game's own panels are at the sides there.
 
 In both:
 

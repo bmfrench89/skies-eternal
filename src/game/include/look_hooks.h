@@ -44,16 +44,23 @@ extern int skies_light_beams_on;
 extern int skies_light_beam(const void *model);
 
 /* The sorted lists (engine/graphics/deferred.c): skies_strips_wait is not 0 while the real clouds are painted over the
- * world map's sky and have yet to be this tick. A list filed with skies_list_after_clouds set then waits, and
- * skies_late_lists_draw plays it after the clouds (skies_clouds_now, src/features/graphics/cel_shade.cpp). Retail: 0. */
+ * sky and have yet to be this tick: 1 over the world map, 2 on the Little Jack's map in the fields. A list filed with
+ * skies_list_after_clouds set then waits, and skies_late_lists_draw plays it after the clouds (skies_clouds_now,
+ * src/features/graphics/cel_shade.cpp). Retail: 0. */
 extern int skies_strips_wait;
 extern int skies_list_after_clouds;
 extern void skies_late_lists_draw(void);
 extern void skies_clouds_now(void);
+extern void skies_real_clouds_before_sorted(void); /* src/features/graphics/real_clouds.cpp */
 /* Not 0 while a flat piece of painted sky is drawn that the real clouds go over: its see-through pass writes no depth
  * (scene_render_layered_pass, engine/graphics/draw_command.c). Retail: 0. */
 extern int skies_sky_sheet;
 #define SKIES_STRIP_OF_RIBBON 0x10000000 /* the port's own bit in such a strip's flags (effect_quad_draw_world); retail's 0 */
+
+/* Not 0 once the player is in a house of a town this tick: its front has gone, or its doorway says so (gate_threshold_task and
+ * route_gate_task, game/field/route_loader.c). The real clouds' weather then keeps out of the room, and takes it back to 0
+ * (src/features/graphics/real_clouds.cpp). Retail: 0. */
+extern int skies_player_indoors;
 
 /* Not a colour: nonzero while fld_sfilter_task (game/field/sound_emitters.c, the mist strips
  * at the world map's cloud layers) draws its screen-space strip, which is 2D but part of

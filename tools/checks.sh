@@ -71,8 +71,9 @@ cmake --build --preset units-only --target field_script_tests >/dev/null
 build/units-only/field_script_tests
 
 step "Languages made by players: the characters, the letters, a mod's text and the menus (tests/language)"
-cmake --build --preset units-only --target language_mod_tests region_text_tests >/dev/null
+cmake --build --preset units-only --target language_mod_tests chinese_disc_tests region_text_tests >/dev/null
 build/units-only/language_mod_tests
+build/units-only/chinese_disc_tests
 build/units-only/region_text_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check

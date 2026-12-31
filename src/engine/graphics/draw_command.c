@@ -591,7 +591,7 @@ static inline void file_object_by_depth(u8 *object, s32 category)
             }
         }
         skies_filed_object = object; /* skies: --fps names what it draws (draw_names.h) */
-        skies_list_after_clouds = skies_strips_wait != 0 && filed_without_depth && key < LATE_NEAR * LATE_NEAR; /* port */
+        skies_list_after_clouds = skies_strips_wait == 1 && filed_without_depth && key < LATE_NEAR * LATE_NEAR; /* port */
         deferred_register_list(category, 10000.0f + key);
     }
 }

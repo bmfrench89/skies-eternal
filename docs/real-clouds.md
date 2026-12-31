@@ -149,6 +149,18 @@ game's sorted lists are drawn before the clouds, so the plumes behind the player
 were gone by Valua (Mac, 2026-12-26, c06586a7). Such lists, when less than 300 units off, wait now and are drawn right after
 the clouds (`skies_late_lists_draw`, src/engine/graphics/deferred.c). The game's cloud walls are drawn without depth too, and come within
 that distance; after the clouds they stood round the ship as grey slabs (Sailors' Island, Mac, 2026-12-26, 9b5943e3), so they don't wait.
+The pillar of blue light over the volcano after the Draco (me247a) went the same way. It is drawn at once, after everything else in
+3D, so there the clouds are drawn before its first model instead (`skies_real_clouds_before`; Mac, 2026-12-31, on 96b6cf99).
+As the Blackbeard sails off burning (me033a), its smoke was gone and its fire showed only before the hull. Half of their strips are drawn at
+once and half filed by depth, with sheets of painted sky filed too, so clouds drawn before the first strip came out pale under
+those. On that map such strips wait as on the world map, from 100 units off: nearer smoke, behind Baltor's close-up, darkened him
+when it waited (`skies_strip_waits`; Mac, 2026-12-31, on 9a69c89e).
+
+In a field the clouds are laid at the tick's first switch to 2D, which comes with the shadow volumes, before the sorted see-through lists.
+A scene without a shadow has no such switch, so there they came last. On the Little Jack's bridge (me033a, ticks 28,132 to 30,389 of a first
+visit) the glass of the windows had written its depth by then, and in a storm they showed the plain blue sky, its painted clouds left
+out. In a room the clouds are now laid before those lists either way (`skies_real_clouds_before_sorted`; found on Windows, 2026-12-31,
+e2bdf81c).
 
 Valua's land ends in clear air, its underside at -103 to -177 where the sea of cloud lies at -420. The game hid that in haze as dark as its fog;
 before the pale sea it was a hard grey edge (Mac, 2026-12-26, 39b0c5e0). On the world map land partly lost in a fog that dark
@@ -416,6 +428,12 @@ In the game at 1920x1080, ms a picture before and after the composite's change (
 On an M5 Pro with every look on it is the shared copy that counts (243b1f33 and eeba920f): 8.3 ms a picture for 9.9 in a storm at 1920x1080 and 10.2 for 13.2 at 2560x1440,
 at night 7.5 for 9.0 and 9.5 for 12.1. No pixel of 120 pictures changed with it. The march is 88 percent of the storm's picture there now.
 
+**It works out once what is the same all over a picture** (2026-12-31): the sky's two colours, the darkness here and what a storm takes from white come from the corners (`sky_lit`,
+`in_weather`), scenery with no storm over it goes past the storm's tint, and what lies behind cloud that lets less than half a step of 255 through is not worked out. `EFB B` and the
+whole picture on an Odin 2, before and after (2c1e36aa and 35abf0a5 with `abs(cl.a)`), every look on, no ship traffic: by Sailors' Island 2.41, 2.09 of 14.3, 13.9; over land 3.20, 2.81
+of 16.2, 15.8; at a storm's rim 3.10, 2.81 of 16.4, 16.1; by the tornadoes 2.76, 2.51 of 14.2, 14.0; with the clouds alone 0 to 0.15 less. On an Odin 3 0.07 to 0.15 ms less in most places. No
+pixel of the pictures at the ticks differs by more than 1 of 255. A cloud's share of what lies behind can come out below 0, so the test is for its size: without that there were bright dots in clear skies.
+
 **In a storm the composite has no code of the sun and the lightning either** (`Sunless`, 2026-12-30): a third text, for a picture with weather in which no sun is to be seen and no strike burns. It came with
 two more of the kind, the rain's and the wet's ([weather.md](weather.md)) and the sun shafts' over real clouds ([god-rays.md](god-rays.md)). All of a picture in ms, every look on:
 
@@ -480,7 +498,8 @@ went, thinning out to nothing, cut by the scenery it falls on, brighter when it 
 lamp. Its colour is the material's times its little picture's (pale yellow for the lighthouse), and the game's fog fades it as
 it does the tower. What cuts it is read back through the projection the lamp's own model was drawn under: ships have a nearer far plane
 than the frame's, and read with the frame's a hull 113 units off seemed 125, so a bow lamp shone through the stern. The cloud and haze before it are what the march found on the tower beside the lamp. Where no clouds are drawn the
-game's own cones stay, a white lamp stays white, and a floodlight looked into from near by stays the game's. `SKIES_BEAMS="name=value,..."`
+game's own cones stay, a white lamp stays white (so do the opening's searchlights, whose palette is a pale yellow; a strong colour in a palette
+counts, as the red of the Delphinus's alarm lamps), and a floodlight looked into from near by stays the game's. `SKIES_BEAMS="name=value,..."`
 sets `strength`, `reach`, `width`, `lamp` and `white`; `SKIES_BEAMS_TRACE` logs each beam model once. The test scene draws
 them too (`beams` in a job of `tools/scene/clouds/render.js`).
 

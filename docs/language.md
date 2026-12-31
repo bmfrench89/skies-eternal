@@ -16,6 +16,7 @@ skies-eternal --disc us.rvz --eu-disc eu.rvz --language fr
 | `es` | Español | the European disc |
 | `de` | Deutsch | the European disc |
 | `ja` | 日本語 | the Japanese disc (`--jp-disc`) |
+| `zh` | 中文 | the Japanese disc with the fan translation into Chinese on it (`--jp-disc`; "Chinese", below) |
 
 Without `--eu-disc`, or with a disc that is not GEAP8P, the log says so and the game plays in
 English. There is no Italian: the European disc does not carry it.
@@ -23,7 +24,7 @@ English. There is no Italian: the European disc does not carry it.
 In the launcher, set European disc or Japanese disc under Disc & Setup, then Text language.
 A language whose disc is not set is greyed. When the disc image itself is the European one
 ([european-disc.md](european-disc.md)), French, German and Spanish need no second disc. In
-`launcher.ini` that is `eu_disc = <path>` and `language = fr` (`de`, `es`, `ja`); a saved
+`launcher.ini` that is `eu_disc = <path>` and `language = fr` (`de`, `es`, `ja`, `zh`); a saved
 language whose disc has gone plays in English.
 
 **Looking for testers.** Most of the regression suite and all the recorded sessions are English
@@ -83,7 +84,8 @@ image's 1,460 MB are files). An import chosen as that disc is refused, by a mark
 unused bytes (0x200), which also holds `SKIES_DISC_IMPORT_VERSION`. **When the port starts to read
 another file of a second disc, add it to `skies_language_borrows` or `skies_voices_borrows` and
 raise the version**: older imports then say in the launcher and the log that they need importing
-again. The Dreamcast discs are read only by their own imports ([launcher.md](launcher.md)).
+again. (The files only Chinese takes, added 2026-12-31, did not raise it: no version before could
+play Chinese, so there is no import of that disc to be missing them.) The Dreamcast discs are read only by their own imports ([launcher.md](launcher.md)).
 
 ## Voices
 
@@ -327,9 +329,18 @@ What stays English (known gaps):
 
 | Where | What |
 | --- | --- |
-| Save screen | "Slot A", "Slot B"; "The file is corrupt and must be deleted." (the Japanese game has neither) |
+| Save screen | "The file is corrupt and must be deleted." (the Japanese game has no such line) |
 | Memory card | Three lines about a card without room for a new save (the Japanese title screen has one message where the US one has five) |
 | Field | Three signs the US release added: the Dumpling Rock, the Penguin and the Grieving Prince Statue |
+
+Until 2026-12-31 the short words the US compiler put in `.sdata2` stayed English: the shop's
+"Buy", "Sell", "Exit", "Total", "Owned" and "Gold", the field menu's "Items", "Magic", "Journal"
+and "Options", the options' values, "Yes" and "No", and the shorter spells, attacks and
+discoveries. The map now takes each from the same place of the Japanese table that points to it.
+So did "Slot A", "Slot B", "New file" and "No file found." on the save and load screens, the
+shop's "Equipped" on the page after buying gear, and the Mp of the field menu and the shop, which
+the Japanese game calls Kp (its battles, whose words are pictures, said so already). The code reads
+those by address, so the map places them by hand.
 
 Until 2026-12-14 the battle banners ("Attack", "Critical Hit"), the results' "Total Exp.", four
 discovery descriptions and a few names stayed English as well. The map now places them by hand
@@ -353,6 +364,48 @@ frames, runs ahead in Japanese rather than behind. The opening route, measured o
 | Third battle | 21,386 | 21,168 |
 
 After the third battle the route's presses no longer land on the same pages in Japanese.
+
+## Chinese
+
+Chinese text comes from a fan translation of *Eternal Arcadia Legends* into Simplified Chinese, an
+image of the Japanese disc with the translation written over it. The GameCube version was published
+by **鸿辉社**, based on **SGGG**'s translation of the Dreamcast game; all the Chinese is theirs. The
+port holds none of it and doesn't come with it: the player has the disc image and gives it as the
+Japanese disc ([decision 0064](decisions/0064-chinese-disc.md)).
+
+```sh
+skies-eternal --disc us.rvz --jp-disc cn.iso --language zh
+```
+
+In the launcher, set it as the Japanese disc (Disc & Setup), and Text language: Chinese. The line
+under the disc says when it is the translation. `--language ja` with that disc plays Chinese, as
+there is no Japanese text on it; `--language zh` with the Japanese disc itself says so in the log
+and plays English. `--voices ja` works from it.
+
+It works as Japanese does (above), with these differences:
+
+- **The font says what a code means.** The disc is still GEAJ8P and its text is still two-byte
+  codes, but `FontData.jp` holds Chinese characters in an order of its own from 0x8890 on. It is
+  also how the port knows the disc: 54 of its characters, by the CRC-32 of their glyphs
+  (`src/features/language/chinese_disc.c`).
+- **The executable is not the one the text map names.** The translation changed words in place, so
+  the map's addresses hold. The port checks the header the two share, then that every text it lays
+  over the US one ends, and cuts one that would run on (none does on the disc looked at).
+- **27 words the translation left in Japanese**, which its font draws as nonsense (the crew's
+  posts, ship parts), are written in Chinese by the port, with the disc's own characters.
+- **More pictures.** The shop's, the discovery message's, the name tags of a scene's people and the
+  title demonstration's captions are lent as whole files.
+- **The dialogue log** draws the disc's own characters ([dialogue-log.md](dialogue-log.md)).
+
+Seen in Chinese (2026-12-31): the opening and its first battle, a ship battle, the shop, the field
+menu's pages, the journal, the wanted list, saving and loading, the ending, and the title
+demonstration. Known gaps:
+
+| Where | What |
+| --- | --- |
+| Ship battles, the sonar | The enemy ship's name and the sonar's count label are Japanese: those pictures are Japanese on the disc itself |
+| What stays English | As in Japanese, above |
+| Proofreading | Nobody who reads Chinese has checked the port's own 27 words, and none of it was compared with the disc in Dolphin |
 
 ## Mods and the scripts folder
 

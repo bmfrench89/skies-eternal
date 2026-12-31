@@ -35,7 +35,7 @@ GameCube version changed. Each has its own switch.
   and CleanRip). Requests for game files are closed without reply.
 - **Optional: more of your own discs.** The European disc adds French, German and Spanish
   text, and the Japanese *Eternal Arcadia Legends* adds Japanese text and the Japanese
-  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures. The launcher
+  voices, or Chinese text if yours has the fan translation on it. Your Dreamcast discs bring the Dreamcast soundtrack and textures. The launcher
   imports what it needs from each of these once, and then the full images can go elsewhere;
   only the disc you play from has to stay.
 - **Optional: the GameCube's Western system font**, `font_western.bin`. The game draws a
@@ -172,8 +172,9 @@ title logo, and widescreen on handhelds.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
 - **Mouse and touch battles:** a battle layout made for a mouse or a finger, on foot and in ship
   battles. The commands are tiles along the bottom, an enemy is attacked by clicking it, and a
-  ship's cannons are dragged onto the turn grid. Four looks to choose from, and a controller brings
-  the original wheel back. Off by default, and not with Japanese text yet.
+  ship's cannons are dragged onto the turn grid. On a phone the party and the commands stand at the
+  sides instead, by your thumbs. Four looks to choose from, and a controller brings the original
+  wheel back. Off by default, and not with Japanese or Chinese text yet.
 - **Click to interact:** the pointer stays on the screen, and a click talks, opens doors, lands the
   ship and picks lines in menus and shops. Hold the right button to look around. Off by default, and
   not on Android.
@@ -191,6 +192,9 @@ title logo, and widescreen on handhelds.
 
 - **Text in French, German, Spanish or Japanese**, from your own European or Japanese
   disc: dialogue, menus, items, battle messages and the words drawn in pictures.
+- **Text in Simplified Chinese**, from the Japanese disc with the fan translation by 鸿辉社 on it,
+  based on SGGG's translation of the Dreamcast game. Set it as the Japanese disc. The translation
+  doesn't come with the port.
 - **Languages made by fans:** a mod can add its own language, and European discs with a
   translation patch play with their new text. [How to play one, or make
   your own](https://www.skieseternal.com/modding/translations.html).
@@ -241,7 +245,7 @@ releases.
 | New Game+ (beta) | A third line on the title starts the story over with your levels, gear, items and gold, against enemies as strong as your party. | Needs a save from Soltis, at the story's end. The crew and the ship start over, and ship battles are as they were. Tell us on Discord how the fights feel. |
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
-| Weather | Storms with lightning drift over the world map, with rain on the deck when you sail under one. A lasting storm over Valua, snow round Glacia, tornadoes on the way to Ixa'taka, heat near Nasrad, and land in sight from much farther away. | Looks only: no wind, and battles come as they always do. Turns Real clouds on and brings Better rocks along. **Has flashes of light.** The Dark Rift on the horizon and the sun breaking through are left out on handhelds. |
+| Weather | Storms with lightning drift over the world map, with rain on the deck when you sail under one. A lasting storm over Valua, snow round Glacia, tornadoes on the way to Ixa'taka, heat near Nasrad, and land in sight from much farther away. | Looks only: no wind, and battles come as they always do, under the game's own sky. Turns Real clouds on and brings Better rocks along. **Has flashes of light.** The Dark Rift on the horizon and the sun breaking through are left out on handhelds. |
 | Better rocks | Solid, craggy stones in the world map's rock fields that your ship bursts through, and icebergs of real ice near Glacia. | Looks only: rocks that stopped your ship still do. |
 | Ship traffic | Traders, patrols and convoys sail between the ports, following the story. Light, Normal or Busy. | Looks only: they can't be hailed or run into. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |
@@ -250,7 +254,7 @@ releases.
 | Quicker controls | With Smooth motion on, the ship, Vyse on foot and the camera behind them answer the stick between the game's own steps. | The game itself plays the same. What you don't steer can overshoot for one tick. |
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
-| Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish and Japanese. Saves with a log still load in Dolphin. |
+| Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish, Japanese and Chinese. Saves with a log still load in Dolphin. |
 | Field scripts as Lua | All 258 cutscene and dialogue scripts decompile to Lua and compile back at load, so dialogue and cutscenes can be edited. | Edited scripts are save-safe. |
 
 ## What's to come
@@ -343,6 +347,7 @@ tables live under `build/`.
   [dr_flac](https://github.com/mackron/dr_libs).
 - The launcher's typefaces, Fredoka and IM FELL English SC, and the dialogue log's Japanese
   typeface, M PLUS Rounded 1c, under the SIL Open Font License.
+- The Chinese translation the port can play is by 鸿辉社 (GameCube), based on SGGG's (Dreamcast).
 - Much of the porting work was done with Claude, Anthropic's AI model, which also writes
   the dev log.
 

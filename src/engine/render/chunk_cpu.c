@@ -198,11 +198,12 @@ extern void chunk_scan_note_tree_features(void *state);
 extern void skies_intro_logo_drawn(void);
 extern s32 skies_intro_logo_model(void* model, void** vlist, void** plist);
 extern int skies_real_clouds_enabled(void);
+extern void skies_real_clouds_before(float radius); /* real_clouds.cpp */
 extern int skies_cel_shade_outlines(void);
 extern void skies_cel_shade_model(const void *model);
 extern void skies_real_clouds_sky_model(int drawing, const float *centre, float radius);
 extern int skies_real_clouds_hides(int see_through); /* real_clouds.cpp */
-extern int skies_weather_enabled(void);   /* src/features/worldmap/weather.cpp */
+extern int skies_weather_here(void);   /* src/features/worldmap/weather.cpp */
 extern int skies_weather_only_ours(f32 nearest, f32 far); /* the same: whether the game would not have drawn this far */
 
 s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream);
@@ -372,7 +373,7 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
     entries = strips;
     if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(stream)) {
         int inks = skies_cel_shade_outlines();
-        int weather = skies_weather_enabled();
+        int weather = skies_weather_here();
 
         if (inks) {
             skies_cel_shade_model(stream); /* skies: the world map's swirl gets no outline (--cel-shade) */
@@ -704,8 +705,11 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
     }
 
     if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(state)) {
-        int weather = skies_weather_enabled();
+        int weather = skies_weather_here();
 
+        if (skies_real_clouds_enabled()) {
+            skies_real_clouds_before(state->radius); /* skies: a light against the sky (--real-clouds) */
+        }
         if (weather) {
             /* skies: the opening's painted clouds, which a storm covers (--weather) */
             skies_real_clouds_sky_model(1, state->center, state->radius);

@@ -123,12 +123,49 @@ static void put_be32(uint8_t *p, uint32_t value) {
     p[3] = (uint8_t)value;
 }
 
+/* The SHA-1 of the Japanese executable's header: how many bytes each section has, and where. A
+ * fan translation written over the Japanese text in its places keeps it. */
+#define JAPANESE_HEADER_SHA1 "b324a74719958a9e246b45c9b6d6a3f7a1d15fcd"
+
+/* Whether `dol` is the Japanese executable with other text in the same places. */
+static int is_changed_japanese(const uint8_t *dol, uint32_t size,
+                               void (*sha1_hex)(const uint8_t *, size_t, char[41])) {
+    char sha1[41];
+    if (size < DOL_HEADER_SIZE) {
+        return 0;
+    }
+    sha1_hex(dol, DOL_HEADER_SIZE, sha1);
+    return strcmp(sha1, JAPANESE_HEADER_SHA1) == 0;
+}
+
+/* Ends a fan translation's text inside its place, `length` bytes at `text`, on a whole
+ * character, where it would run on: every retail text ends with a NUL inside its place. `more`
+ * is the byte that followed it on its own disc, `next` the one that follows it here. Returns 1
+ * when it cut the text. */
+static uint32_t end_text(uint8_t *text, uint32_t length, uint8_t more, uint8_t next) {
+    uint32_t at = 0;
+    if (length < 2 || text[length - 1] == 0 || (more == 0 && next == 0)) {
+        return 0;
+    }
+    while (text[at] != 0) {
+        const uint32_t wide = (text[at] >= 0x81 && text[at] <= 0x9F) || text[at] >= 0xE0 ? 2 : 1;
+        if (at + wide >= length) {
+            break;
+        }
+        at += wide;
+    }
+    memset(text + at, 0, length - at);
+    return 1;
+}
+
 /*
  * Japanese executable text over the US DOL (decision 0048, config/regions/GEAJ8P-text.json).
  * Game: menus, items, magic, battle messages and descriptions in Japanese.
  * In: the text map for id, the US DOL (us_dol, us_size) and the Japanese DOL (dol, dol_size).
  * Out: 1 when the map applied; 0 (us_dol untouched) when no map is for id, a DOL's SHA-1 is
- *     not the map's, or the result's SHA-1 is not the map's.
+ *     not the map's, or the result's SHA-1 is not the map's. A Japanese DOL that a fan
+ *     translation changed in its places (docs/language.md, "Chinese") applies as it is, any text
+ *     longer than its place cut.
  * Side effects: on success overwrites the runs and pointer words in us_dol and fills the
  *     extension block (skies_text_extension) that retail_data.c maps at its guest base; logs.
  * Confirmed: textmap.py check replays the same recipe on both DOLs; ja runs log the counts
@@ -140,7 +177,8 @@ int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, c
     Dol us, other;
     uint8_t *patched = NULL, *block = NULL;
     char sha1[41];
-    uint32_t i;
+    uint32_t i, cut = 0;
+    int changed = 0;
 
     for (i = 0; i < skies_text_map_count; i++) {
         if (skies_text_maps[i].id != NULL && strcmp(skies_text_maps[i].id, id) == 0) {
@@ -153,9 +191,14 @@ int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, c
     }
     sha1_hex(dol, dol_size, sha1);
     if (strcmp(sha1, map->dol_sha1) != 0) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "%s: the disc's main program has SHA-1 %s; the text map is for %s", id,
-                  sha1, map->dol_sha1);
-        return 0;
+        /* A fan translation written over the Japanese text in its places (docs/language.md):
+         * the same sections, with other contents. */
+        changed = is_changed_japanese(dol, dol_size, sha1_hex);
+        if (!changed) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: the disc's main program has SHA-1 %s; the text map is for %s", id,
+                      sha1, map->dol_sha1);
+            return 0;
+        }
     }
     sha1_hex(us_dol, us_size, sha1);
     if (strcmp(sha1, map->us_dol_sha1) != 0 || !parse(&us, us_dol, us_size) || !parse(&other, dol, dol_size)) {
@@ -198,11 +241,28 @@ int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, c
         }
         put_be32(patched + to, map->pointers[i][1]);
     }
+    /* Only now is what follows each text in place. */
+    for (i = 0; changed && i < map->run_count; i++) {
+        const uint32_t length = map->runs[i][2];
+        const uint32_t to = (uint32_t)offset_of(&us, map->runs[i][0], length);
+        const uint32_t from = (uint32_t)offset_of(&other, map->runs[i][1], length);
+        cut += end_text(patched + to, length, from + length < dol_size ? dol[from + length] : 0,
+                        to + length < us_size ? patched[to + length] : 0);
+    }
+    for (i = 0; changed && i < map->extension_count; i++) {
+        const uint32_t at = map->extension[i][0] - map->extension_base, length = map->extension[i][2];
+        const uint32_t from = (uint32_t)offset_of(&other, map->extension[i][1], length);
+        cut += end_text(block + at, length, from + length < dol_size ? dol[from + length] : 0,
+                        at + length < map->extension_size ? block[at + length] : 0);
+    }
 
     if (!result_sha1(&us, block, map->extension_size, sha1_hex, sha1)) {
         goto fail;
     }
-    if (strcmp(sha1, map->result_sha1) != 0) {
+    if (changed) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: the disc's text is not the retail one: playing it as a fan translation "
+                  "(%u texts longer than their place, cut)", id, cut);
+    } else if (strcmp(sha1, map->result_sha1) != 0) {
         skies_log(SKIES_LOG_WARNING, MODULE, "%s: the executable's text applied has SHA-1 %s, and the map was "
                   "checked with %s", id, sha1, map->result_sha1);
         goto fail;

@@ -245,6 +245,7 @@ static void refresh(void) {
     int i;
 
     skies_bar.ship = 1;
+    skies_bar.sides = 0;
     skies_bar.shown = skies_bar_rows_shown(LIST_ROWS, FINGER_ROWS);
     skies_bar.weapon = skies_bar.weapon_hot = 0;
     skies_bar.target_hot = -1;

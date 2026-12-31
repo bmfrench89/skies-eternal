@@ -44,7 +44,12 @@ static const float places[BAR_SLOTS][2] = {{-20, -30}, {0, -35}, {20, -30}, {0, 
 int skies_battle_buttons(void) { return buttons_option; }
 int skies_language_japanese(void) { return japanese; }
 int skies_live_battle_enabled(void) { return live; }
-float skies_widescreen_factor(void) { return 4.0f / 3.0f; }
+static float wide = 4.0f / 3.0f, hole;
+float skies_widescreen_factor(void) { return wide; }
+void skies_bar_safe_sides(float *left, float *right) {
+    *left = hole;
+    *right = 0.0f;
+}
 void skies_game_text_utf8(const char *text, char *out, size_t size) { snprintf(out, size, "%s", text); }
 void battle_menu_sound(int variant) { buzzes += variant == 3; }
 static int fighting = 1;
@@ -281,6 +286,45 @@ static void touch_box(const BarRect *box) {
     skies_bar_finger_up(1);
 }
 
+static int apart(const BarRect *a, const BarRect *b) {
+    return a->x + a->w <= b->x || b->x + b->w <= a->x || a->y + a->h <= b->y || b->y + b->h <= a->y;
+}
+
+/* What is on the bar now: all of it in the picture and none of it over another. */
+static int nothing_overlaps(void) {
+    BarRect boxes[BAR_TILES + BAR_PARTY + 3];
+    int count = 0, i, k;
+    for (i = 0; i < BAR_TILES && !(skies_bar.sides && skies_bar.stage == BAR_LISTED); i++) {
+        boxes[count++] = skies_bar.tile[i];
+    }
+    for (i = 0; i < BAR_PARTY; i++) {
+        if (skies_bar.party_there[i]) {
+            boxes[count++] = skies_bar.party[i];
+        }
+    }
+    if (skies_bar.back) {
+        boxes[count++] = skies_bar.back_box;
+    }
+    if (skies_bar.weapon) {
+        boxes[count++] = skies_bar.weapon_box;
+    }
+    if (skies_bar.stage == BAR_LISTED) {
+        boxes[count++] = skies_bar.list;
+    }
+    for (i = 0; i < count; i++) {
+        if (boxes[i].x < skies_bar.left || boxes[i].x + boxes[i].w > skies_bar.right || boxes[i].y < 96.0f ||
+            boxes[i].y + boxes[i].h > 480.0f) {
+            return 0;
+        }
+        for (k = 0; k < i; k++) {
+            if (!apart(&boxes[i], &boxes[k])) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 static int ordered_was(int slot, int kind, int id, int target) {
     const int same = command_kind[slot] == kind && command_id[slot] == id && command_target[slot] == target;
     if (!same) {
@@ -481,6 +525,56 @@ int main(void) {
     run(1);
     CHECK(!skies_battle_bar_active());
     live = 0;
+
+    /* The commands at the sides, for a finger on a screen as wide as a phone's. */
+    wide = 5.0f / 3.0f;
+    new_battle();
+    CHECK(!skies_bar.sides && skies_bar.top < 480.0f); /* the mouse was used last */
+    touch_box(&skies_bar.weapon_box);
+    run(6);
+    CHECK(skies_bar.sides && nothing_overlaps());
+    for (i = 0; i < 7; i++) {
+        CHECK(!skies_bar.target_there[i] || (skies_bar.target_x[i] > skies_bar.field_left && skies_bar.target_x[i] < skies_bar.field_right &&
+                                             skies_bar.target_top[i] > 90.0f && skies_bar.target_foot[i] < 480.0f));
+    }
+    new_battle();
+    touch_box(&skies_bar.tile[1]);
+    run(20);
+    CHECK(skies_bar.stage == BAR_LISTED && nothing_overlaps());
+    touch_box(&skies_bar.row[0]);
+    run(20);
+    CHECK(skies_bar.stage == BAR_AIMING && nothing_overlaps());
+    touch_box(&skies_bar.party[2]); /* a spell for a friend */
+    CHECK(run(120) && ordered_was(0, BATTLE_COMMAND_MAGIC, 2, 2));
+    new_battle();
+    touch_box(&skies_bar.tile[0]);
+    run(20);
+    skies_bar_finger_down(skies_bar.target_x[5], skies_bar.target_foot[5] - 5.0f);
+    skies_bar_finger_up(1);
+    CHECK(run(120) && ordered_was(0, BATTLE_COMMAND_ATTACK, -1, 5));
+    new_battle();
+    touch_box(&skies_bar.tile[1]);
+    run(20);
+    touch_box(&skies_bar.back_box);
+    run(20);
+    CHECK(skies_bar.stage == BAR_TOP);
+    {
+        const float before = skies_bar.party[0].x, field = skies_bar.field_left;
+        hole = 30.0f;
+        run(2);
+        CHECK(skies_bar.party[0].x == before + 30.0f && skies_bar.field_left == field + 30.0f && nothing_overlaps());
+        hole = 0.0f;
+    }
+    CHECK(skies_battle_bar_place_set("bottom") && !skies_battle_bar_place_set("left"));
+    run(2);
+    CHECK(!skies_bar.sides && nothing_overlaps());
+    wide = 4.0f / 3.0f;
+    skies_battle_bar_place_set("sides");
+    run(2);
+    CHECK(skies_bar.sides && nothing_overlaps());
+    wide = 1.0f;
+    run(2);
+    CHECK(!skies_bar.sides); /* no room */
 
     if (failures == 0) {
         printf("battle bar tests passed\n");

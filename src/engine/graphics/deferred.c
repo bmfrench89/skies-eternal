@@ -159,7 +159,7 @@ int skies_list_after_clouds;
 static struct {
     void *list;
     f32 key;
-} late_lists[32];
+} late_lists[256];
 static int late_count;
 
 /*
@@ -429,6 +429,7 @@ void deferred_open_recording(void *header, s32 size, s32 mode) {
  *
  * Port: under the 2.0 scene path (SKIES_SCENE, decision 0054) every draw the scene still holds
  * is drawn first (skies_scene_barrier), since it may record into these lists.
+ * In a room the real clouds are laid after the scene lists (skies_real_clouds_before_sorted).
  */
 void deferred_replay_sorted(void) {
     SortNode *node;
@@ -452,6 +453,7 @@ void deferred_replay_sorted(void) {
         }
 
         deferred_replay_field_lists();
+        skies_real_clouds_before_sorted(); /* port: in a room the clouds go under the glass, with or without shadows */
 
         if (main_mode == 6) {
             fade_layer_apply_fog();
@@ -489,7 +491,8 @@ void deferred_replay_sorted(void) {
  *   its panels).
  * Game: none. On the world map the sorted lists are replayed before the frame's first 2D draw, where the real clouds go over
  *   the scene. The clouds paint over open sky, and with it what stood before the sky without depth: the plumes of the
- *   player's engines and the streaks off its wing tips, whose lists therefore wait (deferred_register_list).
+ *   player's engines and the streaks off its wing tips, whose lists therefore wait (deferred_register_list). So it is with the
+ *   fire and the smoke of the Blackbeard as it sails off burning, in a field (map 33; skies_strip_waits).
  * In: none.
  * Out: none.
  * Side effects: when lists wait, draws the clouds now, a few draws early, and then those lists, the farthest first. What is

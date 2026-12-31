@@ -324,7 +324,8 @@ void party_panel_draw_member(MenuPayload *payload)
     text_queue_at_position((s16)(x + 0x56), (s16)(y + 0x1E), party_panel_draw_member_text2);
     text_add_debug_line((s16)(x + 0x6E), (s16)(y + 0x1E), party_panel_draw_member_number_format2, child->value_10);
     text_add_debug_line((s16)(x + 0xAC), (s16)(y + 0x1E), party_panel_draw_member_number_format2, child->value_14);
-    text_queue_at_position((s16)(x + 0xE0), (s16)(y + 0x1E), party_panel_draw_member_text3);
+    text_queue_at_position((s16)(x + 0xE0), (s16)(y + 0x1E),
+                           skies_language_string(party_panel_draw_member_text3)); /* skies: language */
     text_add_debug_line((s16)(x + 0xF8), (s16)(y + 0x1E), party_panel_draw_member_number_format1, child->value_18);
     text_add_debug_line((s16)(x + 0x11C), (s16)(y + 0x1E), party_panel_draw_member_number_format1, child->value_1C);
 

@@ -2,6 +2,23 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.3.0 (2026-12-31)
+
+A touch layout for battles that fits a phone, the game in Chinese, and fixes for battles, Weather and Real clouds.
+
+**Before you update:** save states made in 2.2 won't load in 2.3. If you're in the middle of something, load your state in 2.2 and save in the game itself first. Your real saves carry over as always.
+
+- **Touch battles that fit a phone.** With Mouse and touch battles on, touching a screen as wide as a phone's now puts your party down the left and the commands down the right, by your thumbs, so you see the fight from top to bottom. Mouse and touch battles' layout, under Gameplay in the launcher, picks it by hand: Automatic, Along the bottom or At the sides. At the sides works on 16:9 screens too, like the Odin's. Ship battles keep the bar along the bottom.
+- **Weapon colors in Mouse and touch battles.** A dot on each portrait shows the color of that character's weapon.
+- **Chinese.** If you have the Japanese disc with the Chinese fan translation on it, the game can now play in Simplified Chinese: dialogue, menus, shops, battles, the ending and the dialogue log. Set it as the Japanese disc in the launcher, then pick Chinese under Text language. You still play from your US or European disc. The names of enemy ships stay in Japanese, and Mouse and touch battles don't work with Chinese or Japanese text yet. We filled in 27 words the translation had left in Japanese, so if you read Chinese, please tell us how they look. **The translation is by 鸿辉社, based on SGGG's translation of the Dreamcast game. Thank you to both!** It doesn't come with the port.
+- **Japanese: more words in Japanese.** Short words like Buy, Sell, Gold, Items and Journal were still in English, and so were the shorter spells and attacks. The save screen's "New file" and "No file found.", the shop's "Equipped" and the menus' Mp (Kp in Japanese) are done too.
+- **Battles: no more box around damage numbers.** The first digit could show as a solid box for a moment over fire and flashes, and with cel shading the outlines blinked off with it. The original game has the box too.
+- **Weather: battles on foot are clear for now.** A storm could cover the fire of attacks and spells, so Aika's Alpha Storm turned into plain grey rain. Battles on foot now keep the game's own sky, as ship battles already did, and the weather is back once the battle ends. Storms return to battles when the fire shows through them.
+- **Weather: dry houses in every town.** It no longer rains inside houses and inns, or in more rooms aboard ships.
+- **Real clouds and Weather: things the clouds painted over are back.** You can see the pillar of light over the volcano, the Delphinus's alarm lamps shine red again, and the burning Blackbeard keeps its smoke and flames. The windows of the Little Jack's bridge now show the storm outside.
+- **Weather is a bit faster on handhelds.** Near drifting storms, a picture on an Odin 2 takes about 6 to 9% less time. Real clouds and Weather also cost a little less everywhere.
+- **Known issue:** with Real clouds or Weather on, the burning ship in the scene after the pillar of light loses most of its smoke and flames. The same goes for the wind around the ships. We're working on it.
+
 ## 2.2.0 (2026-12-31)
 
 Play with the mouse or a finger: battles, conversations, menus and the ship's camera. Everything new is optional and off by default.

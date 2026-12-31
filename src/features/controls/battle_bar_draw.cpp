@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 extern "C" {
@@ -132,7 +133,25 @@ void lit(const BarRect &box, uint32_t colour, float strong) {
 
 /* --- the pieces, under the game's pictures ------------------------------------------------------------ */
 
+/* Behind a column at the picture's side: the scene darkened toward the edge, to read the words on. */
+void lay_side(float edge, float in) {
+  const uint32_t none = 0, dark = 0xA0000000;
+  const float x = std::min(edge, in), w = std::fabs(in - edge), y0 = 100.0f, y1 = 160.0f;
+  const uint32_t foot[4] = {edge < in ? dark : none, edge < in ? dark : none, edge < in ? none : dark, edge < in ? none : dark};
+  const uint32_t head[4] = {none, foot[1], none, foot[3]};
+  bar::shade(x, y0, w, y1 - y0, head);
+  bar::shade(x, y1, w, 482.0f - y1, foot);
+}
+
+/* Whether the commands are drawn: at the sides an open list has their place. */
+bool tiles_shown(const BattleBar &bar) { return !bar.sides || bar.stage != BAR_LISTED; }
+
 void lay_ground(const BattleBar &bar) {
+  if (bar.sides) {
+    lay_side(bar.left - 2.0f, bar.field_left + 30.0f);
+    lay_side(bar.right + 2.0f, bar.field_right - 30.0f);
+    return;
+  }
   const bar::Theme &theme = bar::theme();
   const bar::Picture *picture = bar::piece(bar::BAR);
   const float left = bar.left - 2.0f, right = bar.right + 2.0f, top = bar.top - theme.bar_over, high = 482.0f - top;
@@ -256,7 +275,7 @@ void lay_pieces(const BattleBar &bar) {
       lay_card(bar.party[i], i == bar.member, i == bar.target_hot, true);
     }
   }
-  for (int i = 0; i < BAR_TILES; ++i) {
+  for (int i = 0; i < BAR_TILES && tiles_shown(bar); ++i) {
     if (bar.tile_there[i]) {
       lay_tile(bar.tile[i], i == bar.tile_on, i == bar.tile_hot && bar.tile_ready[i], bar.tile_ready[i] != 0);
       lay_icon(tile_icon(bar, i), bar.tile[i].x + bar.tile[i].w * 0.5f, bar.tile[i].y + 24.0f, 35.0f, bar.tile_ready[i] != 0 ? kWhite : kDim);
@@ -302,6 +321,10 @@ void write_party(const BattleBar &bar) {
     char words[32];
 
     outline(BarRect{box.x + 3.4f, box.y + 3.4f, 22.2f, 22.2f}, i == bar.member ? inks.lit : inks.line, 0.8f);
+    if (const int colour = battle_weapon_colour(i); colour >= 0 && colour < 6) { /* on the portrait's corner */
+      disc(box.x + 22.8f, box.y + 23.6f, 4.6f, 0xFF100E0E);
+      disc(box.x + 22.8f, box.y + 23.6f, 3.8f, kColours[colour]);
+    }
     write(inks, hp <= 0 ? inks.faint : i == bar.member || hot ? inks.lit : inks.ink, box.x + 29.0f, box.y + 11.0f, 14.0f,
           battle_slot_name(i), box.w - 35.0f);
     if (battle_slot_ailments(i) == 0) {
@@ -325,7 +348,7 @@ void write_party(const BattleBar &bar) {
 void write_tiles(const BattleBar &bar) {
   const Inks &inks = bar::theme().tile, &card = bar::theme().card;
   const float foot = bar::theme().round || bar::piece(bar::TILE) == nullptr ? 8.5f : 12.0f; /* clear of a frame */
-  for (int i = 0; i < BAR_TILES; ++i) {
+  for (int i = 0; i < BAR_TILES && tiles_shown(bar); ++i) {
     if (!bar.tile_there[i]) {
       continue;
     }
@@ -359,11 +382,23 @@ void write_tiles(const BattleBar &bar) {
   }
 }
 
-/* What a thing does, in three lines at most, the first about the height y. */
-void write_help(const char *words, float x, float y, float room) {
+/* What a thing does, in three lines at most, the first about the height y. The game broke its lines for a wider box: when
+ * one of them has no room here, the words run on past its breaks, or a line of one word is left and the end may not fit. */
+void write_help(const char *help, float x, float y, float room) {
   const Inks &inks = bar::theme().card;
   constexpr float size = 12.0f;
-  const char *const end = words + std::strlen(words);
+  std::string text(help);
+  bool fits = true;
+  for (size_t from = 0; from < text.size();) {
+    const size_t stop = std::min(text.find('\n', from), text.size());
+    fits = fits && bar::width(text.data() + from, text.data() + stop, size) <= room;
+    from = stop + 1;
+  }
+  if (!fits) {
+    std::replace(text.begin(), text.end(), '\n', ' ');
+  }
+  const char *words = text.c_str();
+  const char *const end = words + text.size();
   for (int line = 0; line < 3 && words < end; ++line) {
     const char *stop = words;
     for (const char *at = words; at < end && *at != '\n';) { /* as many words as there is room for */

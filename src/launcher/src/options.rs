@@ -249,16 +249,17 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         kind: Kind::File,
         label: "Japanese disc",
         help: "Optional: Eternal Arcadia Legends, the Japanese GameCube disc, for its Japanese voices \
-               (Sound, Voices) and text (Text language, below). The game still runs from the disc \
-               above. Import it once and the full image isn't needed again.",
+               (Sound, Voices) and text (Text language, below), or the fan translation of that disc \
+               into Chinese. The game still runs from the disc above. Import it once and the full \
+               image isn't needed again.",
         flag: Some("--jp-disc"),
         initial: "",
         owners: &["--jp-disc"],
         ..OPT
     });
     // Another language's text over the US disc (decisions 0046 and 0048, docs/language.md), each
-    // from the disc that holds it. The launcher's fonts have no kanji, so Japanese is written in
-    // English.
+    // from the disc that holds it. The launcher's fonts have no kanji, so Japanese and Chinese are
+    // written in English.
     o.push(Opt {
         id: "language",
         deck: Deck::Setup,
@@ -266,7 +267,8 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         label: "Text language",
         help: "The words on screen: dialogue, menus, items, battle messages and the words drawn in \
                pictures. French, German and Spanish come from the European disc, Japanese from the \
-               Japanese disc; greyed languages need theirs, above. Languages made by players are mods, listed after \
+               Japanese disc, Chinese from the fan translation of that disc; greyed languages need \
+               theirs, above. Languages made by players are mods, listed after \
                these. The voices are their own setting (Sound).",
         choices: vec![
             choice("en", "English", ""),
@@ -274,6 +276,7 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
             choice("de", "German", "--language de").needs("eu_disc"),
             choice("es", "Spanish", "--language es").needs("eu_disc"),
             choice("ja", "Japanese", "--language ja").needs("jp_disc"),
+            choice("zh", "Chinese", "--language zh").needs("jp_disc"),
         ],
         initial: "en",
         owners: &["--language"],
@@ -1226,6 +1229,24 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         ],
         initial: "brass",
         owners: &["--battle-bar-theme"],
+        ..OPT
+    });
+    o.push(Opt {
+        id: "battle_bar_place",
+        deck: Deck::Gameplay,
+        kind: Kind::Choice,
+        label: "Mouse and touch battles' layout",
+        help: "Where the commands are in battles on foot. At the sides, the party is on the left and the \
+               commands on the right, so the fight shows from top to bottom; it needs a wide picture. \
+               Automatic does that when you touch a screen as wide as a phone's. Ship battles keep \
+               the bar along the bottom.",
+        choices: vec![
+            choice("auto", "Automatic", ""),
+            choice("bottom", "Along the bottom", "--battle-bar-place bottom"),
+            choice("sides", "At the sides", "--battle-bar-place sides"),
+        ],
+        initial: "auto",
+        owners: &["--battle-bar-place"],
         ..OPT
     });
     o.push(Opt {

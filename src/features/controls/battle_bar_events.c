@@ -39,6 +39,18 @@ static int to_units(float x, float y, int share, float *out_x, float *out_y) {
     return 1;
 }
 
+void skies_bar_safe_sides(float *left, float *right) {
+    SDL_Window *window = aurora_get_window();
+    SDL_Rect safe;
+    int w = 0, h = 0;
+    *left = *right = 0.0f;
+    if (window != NULL && SDL_GetWindowSize(window, &w, &h) && w > 0 && h > 0 && SDL_GetWindowSafeArea(window, &safe)) {
+        const float scale = fminf((float)w / 640.0f, (float)h / 480.0f);
+        *left = fminf(fmaxf((float)safe.x / scale, 0.0f), 60.0f);
+        *right = fminf(fmaxf((float)(w - safe.x - safe.w) / scale, 0.0f), 60.0f);
+    }
+}
+
 /* The key stands for one of the pad's controls. */
 static int is_control_key(int scancode) {
     int control;

@@ -4,6 +4,7 @@
 
 #include "guest.h"
 #include "field_actor.h"
+#include "look_hooks.h"
 
 typedef float f32;
 
@@ -1487,6 +1488,9 @@ done:
  * and steps the gate: bind the model, wait for arrival, open and close by the
  * threshold compare, and on a kind-10 record whose request is idle and not busy
  * attach the request to the route; the release states free the model and the task.
+ *
+ * It runs the doorways of kinds "housein1" and "housein2": state 4 is the player in the house, on its storey or above (port:
+ * skies_player_indoors). Seen in Horteka, whose houses have no front (Mac, 2026-12-31).
  */
 
 /* route_gate_task: route gate state machine driven by a six-entry callback table
@@ -1795,6 +1799,7 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
         if (route->enabled_1EC != 0) {
             s32 threshold = route->threshold_1ED;
             if (route_gate_task_reached(route, threshold) != 0) {
+                skies_player_indoors = 1; /* port: for a house without a front too (--weather) */
                 break;
             }
         }
@@ -2441,7 +2446,9 @@ static inline void refresh_values(FieldActor *route) {
  * In: the task record (state byte +0x19; its object at +0x24).
  * Out: none.
  * Side effects: writes the task and its object; releases them at the end.
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ *   While it is gone (state 4) and isn't a floor above (ids from 23000), the player is in the house: port, skies_player_indoors.
+ * Confirmed: it runs the map objects of kind "house", the fronts of a town's houses: state 4 from a tick after the front has faded
+ *   until the player leaves, in every tick inside of Lower Valua's houses and Maramba's inn and none outside (Mac, 2026-12-31)
  */
 void gate_threshold_task(GateThresholdTaskTask *task) {
     FieldActor *route;
@@ -2475,6 +2482,7 @@ void gate_threshold_task(GateThresholdTaskTask *task) {
         render(route);
         break;
     case 4:
+        if (route->id_17A<0x59D8) skies_player_indoors = 1; /* port: a front, not a floor above the player's (--weather) */
         if (!route->enabled_1EC || !threshold_met(route,route->threshold)) {
             set_delta(route,0.04f);
             task->state=5;

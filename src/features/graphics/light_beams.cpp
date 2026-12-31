@@ -787,7 +787,12 @@ extern "C" int skies_light_beam(const void *drawn) {
         return 1; /* a pose of a moment between ticks (scene_hooks.h): the beam is the tick's */
     }
     float painted[3];
-    const bool has_picture = texture >= 0 && skies_list_texture_colour(uint32_t(texture), painted) != 0;
+    const int read = texture >= 0 ? skies_list_texture_colour(uint32_t(texture), painted) : 0;
+    /* A picture with a palette counts when its colour is a strong one: the alarm lamps in the Delphinus's corridor (me035b) are pure
+     * red, and were white. The searchlights and floodlights of the opening have a pale yellow one (blue 0.46 to 0.93 of the red),
+     * but look blue-white in the game, and stay as they are (Mac, 2026-12-31). */
+    const bool has_picture = read == 1 || (read == 2 && std::min({painted[0], painted[1], painted[2]}) <
+                                                            0.3f * std::max({painted[0], painted[1], painted[2]}));
     if (has_picture) {
         for (int c = 0; c < 3; c++) {
             beam.colour[c] *= painted[c];

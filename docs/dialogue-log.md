@@ -95,6 +95,14 @@ log's text size (a 30th of the window's height) but no larger than 40 pixels, wh
 the atlas under 2048x3300. English and the European languages keep the launcher's fonts, and
 their runs build no Japanese font.
 
+### Chinese
+
+With the Chinese disc ([language.md](language.md#chinese)) a code from 0x8890 on means whatever that
+disc's font draws at it, so no table gives its Unicode. `skies_language_unicode` gives each such code
+a private-use character (U+E000 on, by its place in the font), and the log's font has the disc's own
+24 by 24 glyphs at those, scaled to the text; the rest is as in Japanese. So a log kept in Chinese
+reads only with the Chinese disc: in another language its characters show as missing.
+
 The log's own words (its heading, "Nothing has been said yet", the button help) stay
 English, as the launcher does.
 

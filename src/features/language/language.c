@@ -2,8 +2,9 @@
  * Languages from a second disc layered over the US one (language.h, decision 0046,
  * docs/language.md).
  *
- * The list of languages: English from the US disc, and the European disc's French, Spanish
- * and German. A language a player made joins it from a mod (language_mod.c, decision 0058):
+ * The list of languages: English from the US disc, the European disc's French, Spanish and
+ * German, the Japanese disc's Japanese, and Chinese from a fan translation of that disc
+ * (chinese_disc.h). A language a player made joins it from a mod (language_mod.c, decision 0058):
  * the one --language names, once its folder is read. Each entry names the disc it needs and which
  * of that disc's files it takes; the disc itself is opened and lent by disc_source.c, which
  * the voices (voices.c) share.
@@ -11,6 +12,7 @@
 
 #include "language.h"
 
+#include "chinese_disc.h"
 #include "disc_source.h"
 #include "language_mod.h"
 #include "letters.h"
@@ -21,6 +23,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define MODULE "skies::language"
@@ -125,6 +128,35 @@ static const Swap japanese_swaps[] = {
     {NULL, NULL},
 };
 
+/* Which files Chinese takes from the translated Japanese disc (chinese_disc.h) at their own
+ * paths: the font, and the models that are nothing but pictures the translation redrew and the
+ * Japanese and US discs hold alike, so that Japanese and English need neither: the shop's
+ * (shop_hrs.mll, which the text map has the US code open), the discovery message's, the name tags
+ * of a scene's people (a102?.mld, b??.mld, default.mld), and the title demonstration's captions
+ * (a297a.mld: the US disc has English pictures in a file otherwise the same). Compared over the
+ * three discs and the US one, 2026-12-31. Its other pictures are the ones Japanese takes. */
+static int chinese_file(const char *path) {
+    static const char *const files[] = {
+        "/field/shop_hrs.mll", "/field/HrsBin_Hakken.mll", "/field/HRSBin.mld",  "/field/KKenGet.mld",
+        "/field/sbp_hrs1.mld", "/field/sbp_hrs2.mld",      "/field/ts900000.mld", "/field/a297a.mld",
+        "/field/default.mld",
+    };
+    size_t i;
+    if (japanese_file(path)) {
+        return 1;
+    }
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        if (skies_disc_same_text(path, files[i], strlen(files[i]) + 1)) {
+            return 1;
+        }
+    }
+    return (strlen(path) == strlen("/field/a102a.mld") && skies_disc_same_text(path, "/field/a102", 11) &&
+            skies_disc_same_text(path + 12, ".mld", 5)) ||
+           (strlen(path) == strlen("/field/b00.mld") && skies_disc_same_text(path, "/field/b", 8) &&
+            path[8] >= '0' && path[8] <= '9' && path[9] >= '0' && path[9] <= '9' &&
+            skies_disc_same_text(path + 10, ".mld", 5));
+}
+
 /* The European executable pairs the console's language setting with ENGLISH.SOT,
  * GERMAN.SOT, FRENCH.SOT and SPANISH.SOT; its scripts test byte 87 for 0 English, 1 French,
  * 2 Spanish and 3 German (the research thread's measurements, 2026-12-14). */
@@ -138,6 +170,8 @@ static const Language languages[] = {
      "FontData.EU"},
     {"ja", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", SKIES_DISC_JP, japanese_file, japanese_swaps, 0, 0,
      SKIES_TEXT_SHIFT_JIS, "FontData.jp"},
+    {"zh", "\xE4\xB8\xAD\xE6\x96\x87", SKIES_DISC_JP, chinese_file, japanese_swaps, 0, 0, SKIES_TEXT_SHIFT_JIS,
+     "FontData.jp"},
 };
 #define LANGUAGE_COUNT ((int)(sizeof(languages) / sizeof(languages[0])))
 
@@ -243,8 +277,97 @@ int skies_language_european(void) {
     return eu_primary || (chosen->disc_id != NULL && strcmp(chosen->disc_id, SKIES_DISC_EU) == 0);
 }
 
+/* The Chinese disc's font, once --jp-disc is known to be one; kept for the dialogue log. */
+static unsigned char *chinese_font;
+static size_t chinese_font_length;
+
+/* `disc`'s FontData.jp when it draws Chinese, for the caller to free; else NULL. */
+static unsigned char *read_chinese_font(SkiesDisc *disc, size_t *length) {
+    unsigned char *font = disc != NULL ? skies_disc_read(disc, "/FontData.jp", length) : NULL;
+    if (font != NULL && !skies_chinese_font(font, *length, skies_chinese_letters, skies_chinese_letter_count)) {
+        free(font);
+        font = NULL;
+    }
+    return font;
+}
+
+/*
+ * skies_language_chinese_disc (port).
+ * Game: whether the Japanese disc given is the fan translation into Chinese (docs/language.md).
+ * In: the disc --jp-disc names. Out: 1 when its font draws Chinese.
+ * Side effects: opens the disc, the first time.
+ * Confirmed: 1 for the translation and 0 for the Japanese disc, in zh and ja runs, 2026-12-31.
+ */
+static int skies_language_chinese_disc(void) {
+    static int asked;
+    if (!asked && skies_disc_path(SKIES_DISC_JP)[0] != 0) {
+        asked = 1;
+        chinese_font = read_chinese_font(skies_disc_get(SKIES_DISC_JP), &chinese_font_length);
+    }
+    return chinese_font != NULL;
+}
+
+int skies_language_chinese_check(const char *path) {
+    SkiesDisc *disc = skies_disc_open(path);
+    size_t length = 0;
+    unsigned char *font = read_chinese_font(disc, &length);
+    const int chinese = font != NULL;
+    free(font);
+    skies_disc_close(disc);
+    return chinese;
+}
+
 int skies_language_wants_japanese(void) {
-    return strcmp(wanted, "ja") == 0 && skies_disc_path(SKIES_DISC_JP)[0] != 0;
+    if (skies_disc_path(SKIES_DISC_JP)[0] == 0) {
+        return 0;
+    }
+    if (strcmp(wanted, "ja") == 0 && skies_language_chinese_disc()) {
+        skies_log(SKIES_LOG_INFO, MODULE, "--language ja: %s is its Chinese translation: Chinese plays",
+                  skies_disc_path(SKIES_DISC_JP));
+        snprintf(wanted, sizeof(wanted), "zh");
+    }
+    return strcmp(wanted, "ja") == 0 || (strcmp(wanted, "zh") == 0 && skies_language_chinese_disc());
+}
+
+/*
+ * skies_language_japanese_dol (port).
+ * Game: menu words the Chinese translation left in Japanese, which its font draws as nonsense
+ *     (the crew's posts, ship parts), in Chinese.
+ * In: the Japanese disc's executable, just read. Out: none.
+ * Side effects: with the Chinese disc, writes the words over it (chinese_disc.c); logs the count.
+ * Confirmed: all 27 places in zh runs; the crew menu's posts, 2026-12-31.
+ */
+void skies_language_japanese_dol(unsigned char *dol, size_t length) {
+    if (strcmp(wanted, "zh") == 0 && skies_language_chinese_disc()) {
+        const int written = skies_chinese_words_apply(dol, length, chinese_font, chinese_font_length,
+                                                      skies_chinese_words, skies_chinese_word_count,
+                                                      skies_chinese_letters, skies_chinese_letter_count);
+        skies_log(SKIES_LOG_INFO, MODULE, "%d of %d words the translation left in Japanese are in Chinese", written,
+                  skies_chinese_word_count);
+    }
+}
+
+int skies_language_chinese(void) { return strcmp(chosen->code, "zh") == 0; }
+
+unsigned int skies_language_unicode(unsigned int code) {
+    const int slot = skies_language_chinese() ? skies_chinese_slot(code) : -1;
+    return slot >= 0 ? SKIES_CHINESE_UNICODE + (unsigned int)slot : skies_shift_jis_unicode(code);
+}
+
+int skies_language_chinese_glyph(int slot, unsigned char glyph[24 * 24]) {
+    uint8_t packed[SKIES_CHINESE_GLYPH_BYTES];
+    int i, drawn = 0;
+    if (!skies_language_chinese() || !skies_chinese_glyph(chinese_font, chinese_font_length, slot, packed)) {
+        return 0;
+    }
+    /* Tiles of 8 by 8, two pixels a byte. */
+    for (i = 0; i < SKIES_CHINESE_GLYPH_BYTES; i++) {
+        const int tile = i / 32, x = tile % 3 * 8 + i % 4 * 2, y = tile / 3 * 8 + i % 32 / 4;
+        glyph[y * 24 + x] = (unsigned char)((packed[i] >> 4) * 17);
+        glyph[y * 24 + x + 1] = (unsigned char)((packed[i] & 15) * 17);
+        drawn |= packed[i];
+    }
+    return drawn != 0;
 }
 
 /*
@@ -311,7 +434,7 @@ const char *skies_language_text_at(unsigned int address, const char *us) {
 /*
  * Game: whether the text is Japanese, so the text drawing, message window and heap take the
  * Japanese executable's sizes (decision 0048).
- * In: the chosen language and the --eu-disc primary flag. Out: 1 for ja over a US disc.
+ * In: the chosen language and the --eu-disc primary flag. Out: 1 for ja, or zh, over a US disc.
  * Side effects: none. Confirmed: ja and en runs of the opening.
  */
 int skies_language_japanese(void) {
@@ -378,9 +501,14 @@ int skies_language_open(void) {
             return 1;
         }
     }
-    if (strcmp(found->code, "ja") == 0 && executable_text == 0) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "--language ja: the Japanese executable's text could not be laid over "
-                  "the US one (above): English plays");
+    if (strcmp(found->code, "zh") == 0 && !skies_language_chinese_disc()) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "--language zh needs the Japanese disc's Chinese translation, and %s is "
+                  "not that: English plays", skies_disc_path(SKIES_DISC_JP));
+        return 1;
+    }
+    if (strcmp(found->disc_id != NULL ? found->disc_id : "", SKIES_DISC_JP) == 0 && executable_text == 0) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "--language %s: the Japanese executable's text could not be laid over "
+                  "the US one (above): English plays", found->code);
         return 1;
     }
     chosen = found;

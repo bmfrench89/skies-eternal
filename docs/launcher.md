@@ -22,7 +22,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | System font (optional: without one, the built-in free stand-in) | `--font` (found by itself in the start folder, beside the game or in Dolphin's `GC` folder) |
 | | European disc (optional, for French, German and Spanish; not needed when the disc above is the European one) | `--eu-disc <path>` |
 | | Japanese disc (optional, for the Japanese voices and text) | `--jp-disc <path>` |
-| | Text language: English, French, German, Spanish (need the European disc, here or as the disc above), Japanese (needs the Japanese disc; written "Japanese": the launcher's fonts have no kanji). A language whose disc is missing is greyed, and a saved one plays as English. Then the scripts folder's language mods, by the names they give themselves ([modding/languages.md](modding/languages.md)) | `--language fr\|de\|es\|ja`, or a mod's code |
+| | Text language: English, French, German, Spanish (need the European disc, here or as the disc above), Chinese (needs the Japanese disc with the fan translation on it), Japanese (needs the Japanese disc; written "Japanese": the launcher's fonts have no kanji). A language whose disc is missing is greyed, and a saved one plays as English. Then the scripts folder's language mods, by the names they give themselves ([modding/languages.md](modding/languages.md)) | `--language fr\|de\|es\|ja\|zh`, or a mod's code |
 | | Open this launcher every time | none: off sails straight on with the saved settings |
 | Graphics (blue) | Widescreen | `--widescreen` |
 | | Window or full screen: Window, Full screen (borderless); not on Android | `--windowed`, `--fullscreen` |
@@ -78,6 +78,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | A button for every battle command | `--battle-buttons` |
 | | Mouse and touch battles | `--battle-bar` |
 | | Mouse and touch battles' look: Brass, Sea chart, Moonlit, Plain | `--battle-bar-theme <name>` |
+| | Mouse and touch battles' layout: Automatic, Along the bottom, At the sides | `--battle-bar-place <name>` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
 | | Click to interact: Off, On (not on Android) | `--click-to-interact` |
 | | Mouse camera: Off, On, Inverted up and down (not on Android) | `--mouse-camera[=inverted]` |

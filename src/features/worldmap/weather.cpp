@@ -311,12 +311,17 @@ static float twist(const WeatherPlace &place, const float here[2], float out[Wea
  * Game: none.
  * In: where the clouds are drawn from.
  * Out: the clouds' weather uniforms (Params from `weather` on, real_clouds.cpp).
- * Side effects: sets this tick's storm, rain, flash and camera velocity, for the rain and the god rays.
+ * Side effects: sets this tick's storm, rain, flash and camera velocity, for the rain and the god rays. In a battle there is
+ *   no weather (skies_weather_here): all of Out is 0, as with --weather off.
  * Confirmed: see docs/weather.md, "Where it stands".
  */
 void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
     std::fill(out, out + WeatherFloats, 0.0f);
     if (!enabled) {
+        return;
+    }
+    if (!skies_weather_here()) {
+        skies_weather_calm(); /* the storms outside are kept as they were for when it is over */
         return;
     }
     const unsigned frame = skies_vi_frames();
@@ -1406,6 +1411,21 @@ extern "C" unsigned skies_weather_glow(void) {
 
 extern "C" int skies_weather_enabled(void) {
     return enabled;
+}
+
+/*
+ * skies_weather_here (port; from skies_weather_sky, skies_real_clouds_scene and chunk_cpu.c's drawers).
+ * Game: a battle on foot draws its see-through effects, the fire of a flame swing or of Alpha Storm, without depth and before the
+ *   switch to 2D where the clouds go over the scene.
+ * In: none.
+ * Out: whether the weather is on and has a part in what is drawn now: not in a battle. Its storm counted the open sky behind such a
+ *   battle as sky to lay clouds over, and they covered the effects (Windows, 2026-12-31, d08f1503).
+ * Side effects: none.
+ * Confirmed: 866 pictures of story battles in a storm are as with the clouds and rocks alone (5 differ, by 3 of 255 at most), Alpha
+ *   Storm's fire is all there, and the storm is whole on the first picture of the field after (Mac, 2026-12-31, fb3240d6).
+ */
+extern "C" int skies_weather_here(void) {
+    return enabled && main_mode != 7;
 }
 
 /*

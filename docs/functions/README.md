@@ -2605,6 +2605,11 @@ lessons learned, the development notes and
 | `skies_drive_status` | Devtools (port) | --disc-error: the drive status the game's disc-error check reads | [src/devtools/disc_status.c](../../src/devtools/disc_status.c) |
 | `skies_language_string` | Language (port) | a US string by label, in the language's version | [src/features/language/language.c](../../src/features/language/language.c) |
 | `skies_language_japanese` | Language (port) | whether the text is Japanese | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_language_japanese_dol` | Language (port) | --language zh: put the menu words the Chinese disc left in Japanese into Chinese | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_language_unicode` | Language (port) | a two-byte code's character for the dialogue log; the Chinese disc's own are private-use ones | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_language_chinese_glyph` | Language (port) | one of the Chinese disc's characters as a 24 by 24 picture | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_chinese_font` | Language (port) | whether a FontData.jp is the Chinese disc's | [src/features/language/chinese_disc.c](../../src/features/language/chinese_disc.c) |
+| `skies_chinese_words_apply` | Language (port) | write the Chinese words over a Japanese executable | [src/features/language/chinese_disc.c](../../src/features/language/chinese_disc.c) |
 | `skies_shift_jis_unicode` | Language (port) | a two-byte Shift-JIS code's Unicode character (code page 932) | [src/features/language/shift_jis.c](../../src/features/language/shift_jis.c) |
 | `skies_shift_jis_characters` | Language (port) | every character skies_shift_jis_unicode gives, for a font's glyph ranges | [src/features/language/shift_jis.c](../../src/features/language/shift_jis.c) |
 | `fn_8016E52C` | Menus | draw a crew member's row on the Change Crew screen | [src/game/menus/node_label.c](../../src/game/menus/node_label.c) |

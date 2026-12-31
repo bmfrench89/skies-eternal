@@ -1002,6 +1002,7 @@ void status_equipment_panel_run(SkiesTask *object)
  */
 
 __declspec(section ".sdata2") extern const char ship_status_draw_panel_text[];
+extern const char *skies_language_string(const char *us);
 
 void ship_status_draw_panel(ShipStatusDrawPanelMenu *menu)
 {
@@ -1056,7 +1057,7 @@ void ship_status_draw_panel(ShipStatusDrawPanelMenu *menu)
     text_style_set_depth(depth);
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
-    text_queue_at_position((s16)text_x, (s16)(y + 6), ship_status_draw_panel_text);
+    text_queue_at_position((s16)text_x, (s16)(y + 6), skies_language_string(ship_status_draw_panel_text)); /* skies: language */
     menu_draw_eight_digit_number(record->value_20, 0xFF201008, 0, (f32)(x + 0xE3), (f32)(y + 0xB), depth);
 
     text = sprite_file_find_group(field_menu_sprites3, 0x56);
