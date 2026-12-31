@@ -4231,6 +4231,8 @@ extern int skies_camera_control_apply(f32 *distance, s32 *angle, int input_allow
 extern int skies_mouse_camera(void);
 extern int skies_mouse_camera_placed(int walks);
 extern s32 skies_mouse_camera_begin(const void *base, void *focus, void *eye, int wanted, int input_allowed, s32 request);
+extern f32 skies_mouse_camera_height(const void *base, const void *focus);
+extern f32 skies_mouse_camera_over(const void *focus, const void *eye);
 extern void skies_mouse_camera_end(const void *base, const void *focus, void *eye);
 
 void camera_follow_step(CameraFollowStepCamera *camera)
@@ -4333,9 +4335,10 @@ void camera_follow_step(CameraFollowStepCamera *camera)
     camera_follow_step_lift(camera, &camera->focus_64);
     skies_mouse_camera_end(&camera->base_F0, &camera->focus_64, &camera->eye_4C);
     camera->eye_4C.x = camera->eye_4C.x + (camera->focus_64.x - camera->eye_4C.x) / 5.0f;
-    camera->eye_4C.y = camera->eye_4C.y + (camera->focus_64.y - camera->eye_4C.y) / 5.0f;
+    camera->eye_4C.y = camera->eye_4C.y + (skies_mouse_camera_height(&camera->base_F0, &camera->focus_64) - camera->eye_4C.y) / 5.0f;
     camera->eye_4C.z = camera->eye_4C.z + (camera->focus_64.z - camera->eye_4C.z) / 5.0f;
     camera_follow_step_lift(camera, &camera->eye_4C);
+    camera->eye_4C.y = skies_mouse_camera_over(&camera->focus_64, &camera->eye_4C);
     query.position.x = camera->eye_4C.x;
     query.position.y = camera->eye_4C.y;
     query.position.z = camera->eye_4C.z;

@@ -151,6 +151,12 @@ brightest things in the room.
   `--real-clouds` its rim stood against the open clouds and was inked, a thin black line
   across the foot of the picture. Its depth stays, so the new clouds still end at its rim:
   a hard edge, seen with the outlines off too.
+- A ship battle's sky is flat sheets of cloud over and under the ships, each about 33,000 across, whose alpha-tested
+  edges were traced along their texels as stair-stepped lines that crawled over the whole sky (Draco's battle, 530, and
+  Gregorio's, 520: Mac, 2026-12-30, be9e1a64). They are lit, and the lit drawer asks for a backdrop only with
+  `--weather`. `skies_cel_shade_model` now gives the hint to a model that is 14,000 or more in radius and holds the camera
+  well inside, in a ship battle only (`ship_sky`). The sheets are 16,463 and 16,779 in the three battles looked at
+  (500 too); the largest scenery there is 11,641, and Draco's wall (7,354), which holds the camera as well, keeps its ink.
 - Without aurora's normal buffer (MSAA on, or a device without core features) only the
   depth edges are drawn. The first frame with the option on requests the buffer; it
   exists from the next frame.

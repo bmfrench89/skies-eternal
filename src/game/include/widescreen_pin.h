@@ -21,6 +21,7 @@ int skies_widescreen_pinned(void);
 int skies_widescreen_pin_span(float left, float right);
 int skies_widescreen_pin_by(float shift);
 int skies_widescreen_pin_ride(float x);
+void skies_widescreen_pin_whole(int on);
 float skies_widescreen_pin_shift(float low, float high);
 void skies_widescreen_pin_scale(float scale, float anchor_x, float anchor_y);
 void skies_widescreen_pin_remember(const void *owner);

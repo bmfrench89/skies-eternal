@@ -257,6 +257,15 @@ In S547 the Moon Cannon did 146,520 of the 240,000 in seven shots, the Moonstone
 Ramirez: Vyse 77, Aika 75, Fina 72, Gilder 52, 253,186 gold.
 The tries are too few to say how often a player would win.
 
+**The Hydra with better guns** (2026-12-30, 63507e45, the same party again from the end of session 43): two X Cannons (item 409, 11,000 gold each at
+Sailors' Island's ship parts counter), item 425, item 414 and three accessories from the bag, 23,200 gold in all with the kits. S543 fell in T1, S544 in T2 and
+S545 in T7 with 6 Complete Kits, where the older win had taken 13 kits and ten turns.
+
+**The same stretch on Windows** (2026-12-30, f2f275f0, one party carried through the last sessions): the Hydra fell in T7 with 3 kits,
+seven rounds of about 20 battles brought four Moonberries in the last four of them, and the Banes fell at the first try in R30, everyone standing. Ramirez was
+beaten in all of four tries. S547 was lost in all four, in T4 to T7, to two hits of about 20,000 in one turn; the bot's
+part in that is in the development notes ("A repair ordered ahead of the damage").
+
 **What won event battle 17** was seeing it coming. Its two enemies (10,914 HP each) have Death Waltz, 2,200 to 2,900 from each of the
 four, which fells most of a party that isn't at full health. A harmless Engage by the same enemy came before all 18 seen. A player reads
 that by the second time; the bot had never guarded and used one Sacrum Crystal in three tries. Now it learns such a tell

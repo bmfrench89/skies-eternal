@@ -13,6 +13,7 @@
 #include "game_progress.h"
 #include "vec3f.h"
 #include "party_gauge_animator.h"
+#include "battle_bar_art.h" /* skies: --battle-bar */
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -508,6 +509,9 @@ extern void sprite_arena_release(void *handle);
 extern void *sprite_copy_draw_context_head(void *resource);
 extern void sprite_group_emit_party_window(void *sprite, u32 state_flags, u32 state_mode, f32 display_value, f32 value1, f32 value2, f32 value3);
 extern void sprite_group_emit_battle_menu(void *icon, u32 state_flags, u32 state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_party_window_scaled(void *sprite, f32 scale_x, f32 scale_y, f32 depth, f32 bright);
+extern void sprite_fill_box(void *record, int colour, float depth, float x, float y, float width, float height);
+extern f32 sprite_draw_flat_shape(void *record);
 extern void packed_colour_scale_bytes(u32 packed_color, u8 *color, f32 x, f32 y);
 extern void *sprite_file_find_group(void *pool, s32 index);
 extern void *arena_allocate_tracked(u32 size);
@@ -678,6 +682,9 @@ void battle_status_panel_task(BattleStatusPanelTaskTask *task) {
         kind = kinds[0];
         selected = battle_selected_slot;
         ring_status_panel_view = kind;
+        if (skies_battle_bar_active()) {
+            break; /* skies: --battle-bar has everyone's box along the bottom (port only) */
+        }
         if (battle_party_panel_drawing()) {
             /* skies: SKIES_LIVE=hud draws the boxes itself through a live battle (port only). */
             break;
@@ -1242,6 +1249,9 @@ void battle_menu_draw_window(BattleMenuDrawWindowTask *task)
     BattleMenuDrawWindowIcon *icon;
     f32 scale;
 
+    if (skies_battle_bar_active()) {
+        return; /* skies: --battle-bar draws a list of its own (port only) */
+    }
     switch (task->work_24->page_00->kind_01) {
     case 0:
     case 1:
@@ -1784,6 +1794,87 @@ static void battle_wheel_report(Text **texts, Menu *menu)
     skies_battle_buttons_wheel(x, y, menu->flags_00, menu->selection_05, skies_widescreen_pin_shift(0.0f, 200.0f));
 }
 
+/* A wheel's sprite, which stays undrawn while the port's --battle-bar shows the commands instead: the
+ * wheel turns on underneath. */
+static void battle_wheel_emit(void *icon, u32 state_flags, u32 state_mode, f32 depth, f32 angle, f32 rgb, f32 alpha)
+{
+    if (!skies_battle_bar_hides_wheel()) {
+        sprite_group_emit_battle_menu(icon, state_flags, state_mode, depth, angle, rgb, alpha);
+    }
+}
+
+/* A one-picture group of the party window's drawn into a rectangle. */
+static void battle_bar_draw_fitted(SpriteGroup *group, const BattleBarArt *art, f32 depth)
+{
+    const SpriteEntry *entry;
+    f32 x;
+    f32 y;
+
+    if (group == 0 || group->entries_04 == 0 || group->count_08 < 1) {
+        return;
+    }
+    entry = (const SpriteEntry *)HOST(group->entries_04);
+    if (entry->x1_0C <= entry->x0_04 || entry->y1_10 <= entry->y0_08) {
+        return;
+    }
+    x = group->origin_x_14;
+    y = group->origin_y_18;
+    group->origin_x_14 = art->x - entry->x0_04;
+    group->origin_y_18 = art->y - entry->y0_08;
+    sprite_group_emit_party_window_scaled(group, art->w / (entry->x1_0C - entry->x0_04),
+                                          art->h / (entry->y1_10 - entry->y0_08), depth, art->bright);
+    group->origin_x_14 = x;
+    group->origin_y_18 = y;
+}
+
+/*
+ * battle_bar_draw (port; --battle-bar): the bar, in place of the wheel: its pieces and words
+ *   (skies_battle_bar_paint), and between them the game's own pictures.
+ * In: the wheel's texts, whose first seven are the commands' gears; skies_battle_bar_art.
+ * Side effects: draws them where the bar has them, past the 4:3 screen's sides in a wide picture.
+ */
+static void battle_bar_draw(Text **texts)
+{
+    /* The status icons' groups, by the bit battle_status_draw_member_row draws them for. */
+    static const u8 ailments[11] = {0x15, 0x16, 0x1A, 0x18, 0x19, 0x1B, 0x17, 0x1E, 0x20, 0x1C, 0x1D};
+    const int pin = skies_widescreen_pin(SKIES_PIN_STAY);
+    BattleBarArt art;
+    int i;
+
+    skies_battle_bar_paint(BAR_PAINT_UNDER, -1.28f);
+    for (i = 0; skies_battle_bar_art(i, &art); i++) {
+        const f32 depth = -1.275f + 0.0002f * (f32)i;
+
+        switch (art.kind) {
+        case BAR_ART_GEAR: {
+            Text *gear = art.id >= 0 && art.id < 7 ? texts[art.id] : 0;
+            if (gear != 0) {
+                const f32 x = gear->x_14;
+                const f32 y = gear->y_18;
+                gear->x_14 = art.x + art.w * 0.5f - 19.0f;
+                gear->y_18 = art.y + art.h * 0.5f - 19.0f;
+                sprite_group_emit_battle_menu(gear, 0, 0, depth, 0.0f, art.bright, 1.0f);
+                gear->x_14 = x;
+                gear->y_18 = y;
+            }
+            break;
+        }
+        case BAR_ART_PORTRAIT:
+            if (art.id >= 0 && art.id < 6) {
+                battle_bar_draw_fitted(sprite_file_find_group(party_window_sprites, 0x22 + art.id), &art, depth);
+            }
+            break;
+        case BAR_ART_AILMENT:
+            if (art.id >= 0 && art.id < 11) {
+                battle_bar_draw_fitted(sprite_file_find_group(party_window_sprites, ailments[art.id]), &art, depth);
+            }
+            break;
+        }
+    }
+    skies_battle_bar_paint(BAR_PAINT_OVER, -1.255f);
+    skies_widescreen_pin(pin);
+}
+
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
 
 /*
@@ -1795,7 +1886,8 @@ static void battle_wheel_report(Text **texts, Menu *menu)
  * Side effects: loads, animates, draws and frees the wheel, as above. With
  *   --widescreen it is drawn at the wide frame's left side (skies_widescreen_pin;
  *   port only, off by default). With --battle-buttons it also turns several places at once
- *   and reports its gears (port only, off by default).
+ *   and reports its gears (port only, off by default). While --battle-bar has the commands
+ *   it turns undrawn, and draws the bar (battle_bar_draw; port only).
  * Confirmed: the opening replay's first battle (frames 9049-9440) at 4:3, 16:9 and
  *   21:9; docs/widescreen.md "Edge pinning".
  */
@@ -1821,6 +1913,9 @@ void battle_wheel_menu_task(Screen *screen)
     u8 shade;
     Menu *menu;
 
+    if (skies_battle_bar_active() && screen->phase_19 >= 2 && screen->phase_19 <= 4) {
+        battle_bar_draw(screen->texts_28); /* skies: --battle-bar */
+    }
     switch (screen->phase_19) {
     case 0:
     case 0xFE:
@@ -1938,15 +2033,15 @@ void battle_wheel_menu_task(Screen *screen)
                 for (i = 0; i < 7; i++) {
                     text = screen->texts_28[i];
                     if (MENU->flags_00[i] == 0) {
-                        sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 0.5f, 1.0f);
+                        battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 0.5f, 1.0f);
                     } else {
-                        sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 1.0f, 1.0f);
+                        battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 1.0f, 1.0f);
                     }
                 }
-                sprite_group_emit_battle_menu(screen->texts_28[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-                sprite_group_emit_battle_menu(screen->texts_28[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-                sprite_group_emit_battle_menu(screen->texts_28[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
-                sprite_group_emit_battle_menu(screen->texts_28[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
+                battle_wheel_emit(screen->texts_28[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+                battle_wheel_emit(screen->texts_28[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+                battle_wheel_emit(screen->texts_28[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+                battle_wheel_emit(screen->texts_28[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
                 battle_wheel_menu_mode = MENU->mode_08;
                 { skies_widescreen_pin(skies_pin); return; }
             }
@@ -2042,19 +2137,19 @@ void battle_wheel_menu_task(Screen *screen)
             for (i = 0; i < 7; i++) {
                 text = screen->texts_28[i];
                 if (MENU->flags_00[i] == 0) {
-                    sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 0.5f, 1.0f);
+                    battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 0.5f, 1.0f);
                 } else {
-                    sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 1.0f, 1.0f);
+                    battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_angles[i], 1.0f, 1.0f);
                 }
             }
             text = screen->texts_28[20];
-            sprite_group_emit_battle_menu(text, 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+            battle_wheel_emit(text, 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
             text = screen->texts_28[21];
-            sprite_group_emit_battle_menu(text, 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+            battle_wheel_emit(text, 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
             text = screen->texts_28[19];
-            sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_tilt_turn, 1.0f, 1.0f);
+            battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_wheel_tilt_turn, 1.0f, 1.0f);
             text = screen->texts_28[18];
-            sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
+            battle_wheel_emit(text, 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
 
             if (MENU->selection_05 != -1) {
                 alpha = 1.0f;
@@ -2062,7 +2157,7 @@ void battle_wheel_menu_task(Screen *screen)
                 text = screen->texts_28[MENU->selection_05 + 7];
                 if (MENU->highlight_07 != 0) {
                     BATTLE_WHEEL_MENU_TASK_ENTRY0(text)->color_14 = 0xFFC8C8C8;
-                    sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, alpha);
+                    battle_wheel_emit(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, alpha);
                     battle_wheel_label_flash = 0;
                 } else {
                     if (battle_wheel_label_flash >= 0 && battle_wheel_label_flash < 3) {
@@ -2074,10 +2169,10 @@ void battle_wheel_menu_task(Screen *screen)
                         blue = 0xC0;
                         opacity = 0xFF;
                         BATTLE_WHEEL_MENU_TASK_ENTRY0(text)->color_14 = (opacity << 24) + (red << 16) + (green << 8) + blue;
-                        sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, alpha);
+                        battle_wheel_emit(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, alpha);
                     } else {
                         BATTLE_WHEEL_MENU_TASK_ENTRY0(text)->color_14 = 0xFFC8C8C8;
-                        sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, 1.0f, 1.0f);
+                        battle_wheel_emit(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, 1.0f, 1.0f);
                         battle_wheel_label_flash = 4;
                     }
                     battle_wheel_label_flash++;
@@ -2101,7 +2196,7 @@ void battle_wheel_menu_task(Screen *screen)
                 }
                 text = cursor;
                 BATTLE_WHEEL_MENU_TASK_ENTRY0(cursor)->color_14 = 0xFFC8C8C8;
-                sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, level);
+                battle_wheel_emit(text, 0, 0, 0.001f * (f32)(i + 2) + (-1.2f), 0.0f, alpha, level);
             }
 
             if (MENU->selection_05 == -1 || MENU->flags_00[MENU->selection_05] == 0) {
@@ -2122,7 +2217,7 @@ void battle_wheel_menu_task(Screen *screen)
                 alpha = 1.0f;
                 battle_wheel_help_fade = alpha;
             }
-            sprite_group_emit_battle_menu(screen->texts_28[14], 0, 0, 0.001f * (f32)(i + 3) + (-1.2f), 0.0f, alpha, battle_wheel_help_fade);
+            battle_wheel_emit(screen->texts_28[14], 0, 0, 0.001f * (f32)(i + 3) + (-1.2f), 0.0f, alpha, battle_wheel_help_fade);
 
             if (battle_wheel_turn_direction != 0) {
                 target = battle_wheel_turn_from + battle_wheel_turn_direction;
@@ -2136,7 +2231,7 @@ void battle_wheel_menu_task(Screen *screen)
                 } else {
                     alpha = 1.0f;
                 }
-                sprite_group_emit_battle_menu(screen->texts_28[17], 0, 0, 0.001f * (f32)(i + 4) + (-1.2f), 0.0f, alpha, battle_wheel_help_fade_in);
+                battle_wheel_emit(screen->texts_28[17], 0, 0, 0.001f * (f32)(i + 4) + (-1.2f), 0.0f, alpha, battle_wheel_help_fade_in);
             }
 
             if (MENU->arrows_09 == 1) {
@@ -2146,20 +2241,20 @@ void battle_wheel_menu_task(Screen *screen)
                     if (blink > 1.0 || 0.0 > blink) {
                         battle_wheel_blink_direction *= -1;
                     }
-                    sprite_group_emit_battle_menu(screen->texts_28[15], 0, 1, -1.09f, 0.0f, 1.0f, blink);
-                    sprite_group_emit_battle_menu(screen->texts_28[16], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
+                    battle_wheel_emit(screen->texts_28[15], 0, 1, -1.09f, 0.0f, 1.0f, blink);
+                    battle_wheel_emit(screen->texts_28[16], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
                     battle_wheel_blink += (f32)battle_wheel_blink_direction / 15.0f;
                     break;
                 case 1:
                     battle_wheel_blink_direction = 1;
                     battle_wheel_blink = 1.0f;
-                    sprite_group_emit_battle_menu(screen->texts_28[16], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
+                    battle_wheel_emit(screen->texts_28[16], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
                     battle_wheel_blink = 0.0f;
                     break;
                 case -1:
                     battle_wheel_blink_direction = 1;
                     battle_wheel_blink = 1.0f;
-                    sprite_group_emit_battle_menu(screen->texts_28[15], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
+                    battle_wheel_emit(screen->texts_28[15], 0, 1, -1.09f, 0.0f, 1.0f, battle_wheel_blink);
                     battle_wheel_blink = 0.0f;
                     break;
                 }
@@ -2439,15 +2534,15 @@ s32 title_text_step(TitleTextStepScreen *screen, s32 *state)
     for (i = 0; i < 7; i++) {
         text = screen->texts_28[i];
         if (screen->menu_24->entry_00->flags_00[i] == 0) {
-            sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_title_text_layout[i], 0.5f, 1.0f);
+            battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_title_text_layout[i], 0.5f, 1.0f);
         } else {
-            sprite_group_emit_battle_menu(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_title_text_layout[i], 1.0f, 1.0f);
+            battle_wheel_emit(text, 0, 0, 0.001f * (f32)i + (-1.2f), battle_title_text_layout[i], 1.0f, 1.0f);
         }
     }
-    sprite_group_emit_battle_menu(screen->texts_28[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_battle_menu(screen->texts_28[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_battle_menu(screen->texts_28[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_battle_menu(screen->texts_28[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
+    battle_wheel_emit(screen->texts_28[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+    battle_wheel_emit(screen->texts_28[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+    battle_wheel_emit(screen->texts_28[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+    battle_wheel_emit(screen->texts_28[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
     return result;
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */
@@ -2481,12 +2576,12 @@ void title_text_rebuild_for_mode(TitleTextStepText **texts, s32 count, s32 mode)
         }
         title_text_radial_layout(texts, count, offsets);
         for (i = 0; i < 7; i++) {
-            sprite_group_emit_battle_menu(texts[i], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+            battle_wheel_emit(texts[i], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
         }
-        sprite_group_emit_battle_menu(texts[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
     break;
     case 2:
         for (i = 0; i < count; i++) {
@@ -2496,12 +2591,12 @@ void title_text_rebuild_for_mode(TitleTextStepText **texts, s32 count, s32 mode)
         }
         title_text_radial_layout(texts, count, offsets);
         for (i = 0; i < 7; i++) {
-            sprite_group_emit_battle_menu(texts[i], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+            battle_wheel_emit(texts[i], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
         }
-        sprite_group_emit_battle_menu(texts[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
-        sprite_group_emit_battle_menu(texts[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[20], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[21], 0, 0, -1.1880001f, 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[19], 0, 0, 0.001f * (f32)i + (-1.2f), 0.0f, 1.0f, 1.0f);
+        battle_wheel_emit(texts[18], 0, 0, 0.001f * (f32)(i + 1) + (-1.2f), 0.0f, 1.0f, 1.0f);
     break;
     }
 }

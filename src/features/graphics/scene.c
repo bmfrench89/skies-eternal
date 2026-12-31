@@ -1567,6 +1567,8 @@ int skies_scene_take_motions(int kind, unsigned int handle, float amount, void *
 }
 
 static int takes_screen(void);
+static void forget_loaded(void);
+static void put(int i, const void *value);
 
 int skies_scene_take_strip(int form, void *resource, int index, void *entries, int count, int mode, int flags,
                            void *site) {
@@ -1694,6 +1696,52 @@ int skies_scene_take_coloured(const void *vertices, int count, int enabled_flag,
     return 1;
 }
 
+enum { HELD_MOST = 256 };
+_Static_assert(sizeof(RenderState) <= HELD_MOST && sizeof(GxProjection) <= HELD_MOST &&
+                   SKIES_GX_BOUND_TEXTURE_BYTES <= HELD_MOST,
+               "HELD_MOST holds each piece flush_in_a_draw keeps");
+
+/* What a draw has set by its last step: the pieces the GPU holds, and the render state the engine keeps of them. */
+static int held_in_a_draw(int i) {
+    return pieces[i].send != NULL || pieces[i].where == at_render_depth || pieces[i].where == at_render_scale ||
+           pieces[i].where == at_render_state;
+}
+
+/*
+ * flush_in_a_draw (port; the scene path).
+ * Game: none. A draw that can't be an item (pinned HUD art) is caught at its last step: what waits
+ *   must be drawn first, but the game has already set this draw's blend, depth test, fog and
+ *   texture. An item puts back only what had changed since it was recorded (restore), so one that
+ *   was recorded under this same blend and sets its own as it draws, as a model that glows does,
+ *   left its own behind, and the HUD's art was drawn with it.
+ * In: none. Out: none.
+ * Side effects: closes the open run and draws every waiting item, then puts back what the GPU held before, and the render
+ *   state the engine keeps of it.
+ * Confirmed: the Draco battle's "Yamato Spirit" and "MoonStone Cannon" plates, pale before and dark
+ *   after, the whole pictures those of SKIES_SCENE=0 (2026-12-31).
+ */
+static void flush_in_a_draw(void) {
+    static uint8_t held[PIECES][HELD_MOST];
+    int changed = 0;
+    for (int i = 0; i < PIECES; i++) {
+        if (held_in_a_draw(i)) {
+            memcpy(held[i], home(i), pieces[i].size);
+        }
+    }
+    flush();
+    sending = 1;
+    for (int i = 0; i < PIECES; i++) {
+        if (held_in_a_draw(i) && !same(home(i), held[i], pieces[i].size)) {
+            put(i, held[i]);
+            changed = 1;
+        }
+    }
+    if (changed) {
+        forget_loaded();
+    }
+    sending = 0;
+}
+
 /* A 2D draw is recorded only while something waits: the HUD drawn after the scene keeps its
  * place by being drawn at once. Under --widescreen, HUD art is moved by a pin the item does not
  * carry: what waits is drawn first and the art at once. */
@@ -1702,7 +1750,7 @@ static int takes_screen(void) {
         return 0;
     }
     if (skies_widescreen_pinned()) {
-        flush();
+        flush_in_a_draw();
         return 0;
     }
     return 1;
@@ -1715,7 +1763,7 @@ int skies_scene_take_coloured_2d(const void *vertices, int count, int enabled_fl
         return 0;
     }
     if (count > 64) {
-        flush(); /* too long for the item (none seen): in its place all the same */
+        flush_in_a_draw(); /* too long for the item (none seen): in its place all the same */
         return 0;
     }
     memset(&args, 0, sizeof(args));

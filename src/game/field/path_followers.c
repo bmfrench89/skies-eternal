@@ -1722,7 +1722,7 @@ static s32 mist_puff_alpha(const FootprintQuadTaskTask *task, s32 alpha, f32 dep
     if (params->surface_kind_44 == 4 || params->surface_kind_44 == 5) {
         return alpha;
     }
-    if (params->surface_kind_44 != 200 && skies_cloud_walls_on != 0) {
+    if (params->surface_kind_44 != 200 && skies_cloud_walls_on == 1) {
         return 0; /* the bank it belongs to is a real cloud */
     }
     share = (-depth - 20.0f) / 70.0f; /* gone 20 units off, which the fastest crosses in two ticks */

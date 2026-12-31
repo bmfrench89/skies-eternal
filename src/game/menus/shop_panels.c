@@ -4787,6 +4787,7 @@ ShopPricePanelCreateTask *shop_price_panel_create(ShopPricePanelCreateTask *pare
  */
 void shop_stat_comparison_task(ShopStatComparisonTaskRecord *self) {
     const int skies_pin = skies_widescreen_pin(SKIES_PIN_LEFT); /* skies: --widescreen edge pin */
+    skies_widescreen_pin_whole(1); /* skies: its shadow, 640 wide, goes with it */
     if (reset_in_progress != 0) {
         self->state19 = 0xff;
     }
@@ -4828,6 +4829,7 @@ void shop_stat_comparison_task(ShopStatComparisonTaskRecord *self) {
         self->flags18 |= 0x40;
         break;
     }
+    skies_widescreen_pin_whole(0);
     skies_widescreen_pin(skies_pin);
 }
 

@@ -5,6 +5,7 @@
 #include "guest.h"
 #include "panel_task.h"
 #include "sprite.h"
+#include "battle_bar_art.h"
 
 typedef signed char s8;
 typedef signed int s32;
@@ -1038,6 +1039,7 @@ void ship_grid_panel_task(ShipGridPanelTaskObject *task) {
                 ship_grid_panel_draw_two_entries();
                 ship_grid_panel_draw_cells();
                 ship_grid_panel_draw_choice_icons();
+                ship_bar_draw_on_grid(); /* skies: --battle-bar */
             }
             break;
         case 2:

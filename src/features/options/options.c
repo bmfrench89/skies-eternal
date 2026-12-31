@@ -128,6 +128,7 @@ SWITCH(dreamcast_fog, "--dreamcast-fog", skies_dreamcast_fog_enable)
 SWITCH(skip_spells, "--skip-spells", skies_spell_skip_enable)
 SWITCH(dialogue_log, "--dialogue-log", skies_dialogue_log_enable)
 SWITCH(battle_buttons, "--battle-buttons", skies_battle_buttons_enable)
+SWITCH(battle_bar, "--battle-bar", skies_battle_bar_enable)
 SWITCH(live_battles, "--live-battles", skies_live_battle_enable)
 SWITCH(new_game_plus, "--new-game-plus", skies_new_game_plus_enable)
 SWITCH(hold_b, "--hold-b-skips-battles", skies_rates_hold_b_enable)
@@ -231,6 +232,11 @@ static int touch(const Line *line) {
            skies_touch_style_set(style != NULL ? style : "gamecube");
 }
 
+static int battle_bar_theme(const Line *line) {
+    const char *name = value(line, "--battle-bar-theme");
+    return skies_battle_bar_theme_set(name != NULL ? name : "brass");
+}
+
 static int camera_control(const Line *line) {
     const char *how = value(line, "--camera-control");
     const int plain = has(line, "--camera-control");
@@ -245,6 +251,11 @@ static int mouse_camera(const Line *line) {
         return 0;
     }
     skies_mouse_camera_set(plain || how != NULL, !plain && how != NULL && strcmp(how, "inverted") == 0);
+    return 1;
+}
+
+static int click_to_interact(const Line *line) {
+    skies_click_to_interact_set(has(line, "--click-to-interact"));
     return 1;
 }
 
@@ -422,8 +433,11 @@ static const Option options[] = {
     {{"--dialogue-log"}, dialogue_log, ANY_TIME, 0},
     {{"--touch-controls", "--touch-size", "--touch-opacity", "--touch-style"}, touch, ANY_TIME, 0},
     {{"--battle-buttons"}, battle_buttons, ANY_TIME, 0},
+    {{"--battle-bar"}, battle_bar, ANY_TIME, 0},
+    {{"--battle-bar-theme"}, battle_bar_theme, ANY_TIME, 0},
     {{"--camera-control"}, camera_control, ANY_TIME, 0},
     {{"--mouse-camera", "--mouse-sensitivity"}, mouse_camera, ANY_TIME, 0},
+    {{"--click-to-interact"}, click_to_interact, ANY_TIME, 0},
     {{"--field-of-view"}, field_of_view, ANY_TIME, 0},
     {{"--no-photo-mode"}, photo_mode, ANY_TIME, 0},
     {{"--no-save-states"}, save_states, ANY_TIME, 0},

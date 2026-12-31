@@ -2,6 +2,7 @@
  * list_windows: list children with quantity labels and the lists built for them.
  */
 
+#include "widescreen_pin.h"
 #include "guest.h"
 #include "task.h"
 #include "shop_state.h"
@@ -387,6 +388,7 @@ void list_cursor_reset_display_position(SkiesTask *obj);
  * 2-wide number) beside list node mode of the item transaction menu.
  */
 void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *root, u32 mode, f32 y_offset) {
+    const int skies_pin = skies_widescreen_pin(SKIES_PIN_RIGHT); /* skies: --widescreen edge pin, with its list */
     f32 saved = text_style_get_depth();
     ListWindowDrawQuantityLabelCoords *coords;
 
@@ -415,6 +417,7 @@ void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *root, u32 m
 
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
+    skies_widescreen_pin(skies_pin);
 }
 
 /* --- 0x801A6BDC: the shop's buy and equip menu --- */
@@ -590,6 +593,7 @@ static inline u8 shop_selected_member(ShopTask *task)
 
 void shop_buy_and_equip_menu(ShopTask *task)
 {
+    int skies_pin;
     s32 count;
     ShopWidget *list;
     s32 page;
@@ -785,6 +789,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
         {
             ShopFrame *frame = WIDGET(task->data_24->widgets_1F8[8])->frame_28;
 
+            skies_pin = skies_widescreen_pin(SKIES_PIN_RIGHT); /* skies: --widescreen edge pin, with its list */
             ((void (*)(s16, s16, const char *))text_queue_at_position)(336.0f + (frame->x_04 + frame->width_1C),
                         y + (frame->y_08 - frame->height_20), shop_quantity_label_text);
         }
@@ -794,6 +799,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
             ((void (*)(int, s32, s32, s32))text_queue_number)((s16)(360.0f + (frame->x_04 + frame->width_1C)),
                         y + (frame->y_08 - frame->height_20), task->data_24->quantity_04,
                         0xC002);
+            skies_widescreen_pin(skies_pin);
         }
         text_colour_stack_pop(1);
         text_style_set_depth(scale);

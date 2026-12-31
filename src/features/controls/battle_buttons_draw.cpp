@@ -63,7 +63,7 @@ void skies_battle_buttons_event(const union SDL_Event *event) {
 /* Adds the launcher's font at a size the buttons' letters are sharp at, while no frame holds
  * ImGui's font atlas (main.c, beside skies_touch_prepare). */
 void skies_battle_buttons_prepare(void) {
-  if ((!skies_battle_buttons() && !skies_options_available()) || font != nullptr) {
+  if ((!skies_battle_buttons() && !skies_battle_bar() && !skies_options_available()) || font != nullptr) {
     return;
   }
   ImFontAtlas *atlas = ImGui::GetIO().Fonts;
@@ -370,6 +370,19 @@ constexpr float kWheelX = 102.0f, kWheelY = 381.0f;
 constexpr float kGridX = 250.0f, kGridY = 109.0f, kGridCell = 25.0f;
 
 } // namespace
+
+/* The battle bar's (battle_bar_draw.cpp), which has the same words and letters. */
+ImFont *skies_battle_font(void) { return font != nullptr ? font : ImGui::GetFont(); }
+
+extern "C" const char *skies_battle_word(int which) {
+  const Words &w = words();
+  return which == SKIES_WORD_SPECIAL  ? w.special
+         : which == SKIES_WORD_BACK   ? w.back
+         : which == SKIES_WORD_WEAPON ? w.weapon
+                                      : w.commands[std::clamp(which, 0, SKIES_BATTLE_COMMANDS - 1)];
+}
+
+extern "C" const char *skies_ship_word(int place) { return words().ship[std::clamp(place, 0, SKIES_SHIP_COMMANDS - 1)]; }
 
 /* The turn grid, as a command is given its round: on each round it can have, that round's button.
  * Rounds the command covers now show its icon, so there the button is a small one in the corner. */

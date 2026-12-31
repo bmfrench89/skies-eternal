@@ -56,6 +56,13 @@ typedef struct BattleGrid {
 
 const BattleGrid *skies_battle_buttons_grid(void);
 
+/* A command's name in the game's language, by its place on the wheel, or one of these. */
+#define SKIES_WORD_SPECIAL 7
+#define SKIES_WORD_BACK 8
+#define SKIES_WORD_WEAPON 9
+const char *skies_battle_word(int which);
+const char *skies_ship_word(int place); /* a ship battle's, by its place on the wheel */
+
 #ifdef __cplusplus
 }
 #endif

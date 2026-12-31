@@ -146,6 +146,29 @@ add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)
 target_include_directories(battle_buttons_tests PRIVATE src/host src/features/controls extern/aurora/include)
 target_compile_definitions(battle_buttons_tests PRIVATE TARGET_PC)
 
+# What a click presses on foot and in conversations (src/features/controls/mouse_click.c).
+add_executable(mouse_click_tests tests/host/mouse_click_tests.c)
+target_include_directories(mouse_click_tests PRIVATE src/host extern/aurora/include)
+target_compile_definitions(mouse_click_tests PRIVATE TARGET_PC)
+
+# And in the game's menus (src/features/controls/menu_click.c).
+add_executable(menu_click_tests tests/host/menu_click_tests.c)
+target_include_directories(menu_click_tests PRIVATE src/host extern/aurora/include)
+target_compile_definitions(menu_click_tests PRIVATE TARGET_PC)
+
+# What a click or a tap orders in a battle, and the presses it becomes (src/features/controls/battle_bar.c).
+add_executable(battle_bar_tests tests/host/battle_bar_tests.c)
+target_include_directories(battle_bar_tests PRIVATE src/host src/features/controls src/game/include extern/aurora/include)
+target_compile_definitions(battle_bar_tests PRIVATE TARGET_PC)
+# And in a ship battle (src/features/controls/ship_bar.c).
+add_executable(ship_bar_tests tests/host/ship_bar_tests.c src/features/controls/battle_bar.c src/features/controls/ship_bar.c)
+target_include_directories(ship_bar_tests PRIVATE src/host src/features/controls extern/aurora/include)
+target_compile_definitions(ship_bar_tests PRIVATE TARGET_PC)
+if(NOT WIN32)
+  target_link_libraries(battle_bar_tests PRIVATE m)
+  target_link_libraries(ship_bar_tests PRIVATE m)
+endif()
+
 # The mouse's turn of the camera on foot (src/features/camera/mouse_camera.c).
 add_executable(mouse_camera_tests tests/host/mouse_camera_tests.c)
 target_include_directories(mouse_camera_tests PRIVATE src/host extern/aurora/include)

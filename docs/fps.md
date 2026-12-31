@@ -44,6 +44,7 @@ These are the things a player could notice, and the reason for each.
   identical particles are drawn together it can fade one particle's frame into its
   neighbour's.
 - **Text typing out:** one letter a tick is the game's typing speed, not a stutter.
+- **The battle bar's lists** go a whole row at a time, so they are shown as each tick has them.
 - **Sudden changes** such as a flash, a switch of colour or a texture jumping to another
   frame are shown as they are, not blended, since a blend would smear them.
 
@@ -99,13 +100,22 @@ of millions.
   game back, and its sound with it (made in step with the game, it runs dry and
   crackles). When 20 of the last 30 ticks come more than 6% late, or make their
   in-between pictures too late for their own refresh (more than one refresh after the
-  picture's place in the tick, or not at all), the port makes one picture a tick fewer,
+  picture's place in the tick, or not at all), and the game ran more than 3% slow over them or half of
+  them lost pictures, the port makes one picture a tick fewer,
   down to none extra (the ticks shown as they are), and logs how many ticks were of each
   kind and the game's speed; after 10 seconds of ticks on time it tries one more, waiting
   twice as long each time that fails (at most 2 minutes). Where the count had held for more than
   10 seconds before, only the view of the moment was too much, and it tries again after 2. `SKIES_FPS=govern=0` turns this
   off. A tick whose pictures miss their refresh keeps time, so before 2026-12-17 the
   governor never saw it: it showed fewer pictures than asked, unevenly.
+  Late ticks alone don't count since 2026-12-30: after two or three of 35 to 40 ms a tick leaves its extra picture out,
+  is over in 19 and the game is on time again. An Odin 2 in a storm's flight with every look on (`--fps 60`) went down to 30 for that
+  five times in 90 seconds, at 99 to 101% speed and with 4 to 9 of 30 pictures lost: 43 shown a second, where
+  `govern=0` showed 54 (standing at (1400, 1365) 38 and 50). Now it shows 58 there and 56 standing, more than `govern=0`, whose clouds are never
+  marched coarser, and evenly: 97% and 92% of the pictures one refresh after the last, for 61% before (Android's display times, 92c2dc95). Ten minutes
+  standing kept 55 to 56 a second at 680 MHz and 61 to 63 °C. At `--fps 120`, too much for it, it goes down to two a tick in 2 seconds, as before, and
+  stays there. An Odin 3 shows 60 and 120 as before. `SKIES_FPS=strict=1` is the old way, to compare, and
+  `governlog=N` logs the first N ticks after each change.
   With the weather the clouds give way first: when 8 of the last 30 ticks are late, their march
   goes from 140 lines to 120, then to 100, on a handheld, and by eighths down to half its lines on a computer, and back once
   5 seconds of ticks kept time (`ease_clouds`; not with `govern=0`, so a forced picture's time is always that of all the lines).

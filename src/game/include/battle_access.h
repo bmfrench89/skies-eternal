@@ -95,6 +95,7 @@ int battle_enemy_choose(int slot);          /* runs the enemy's script; returns 
 const char *battle_enemy_move_name(int slot);
 
 /* Phases and actions. */
+int battle_mode_on(void);                   /* a battle on foot, its set-up and results screens too */
 int battle_running(void);                   /* the battle state machine is in its phase loop */
 int battle_phase(void);
 int battle_phase_step(void);
@@ -215,6 +216,19 @@ int battle_attack_percent(int slot);            /* a slot's attack now, of what 
 int battle_status_resistance(int slot, int id); /* against the status a magic record sets: 10 is plain, less protects */
 int battle_colour_taken(int slot, int colour);  /* what a hit of the colour does to the slot, in tenths */
 int battle_move_damage(int slot, int id, int target, int colour); /* a middling roll of a spell, S-move or Attack (-1) */
+/* What the mouse's battle bar shows (src/features/controls/battle_bar.c). Texts are the game's bytes
+ * (skies_game_text_utf8 converts them); NULL for none. */
+const char *battle_move_name(int id);           /* a spell, S-move or item */
+const char *battle_move_help(int id);           /* and its description */
+int battle_item_count(int id);                  /* how many the battle's bag holds */
+const char *battle_menu_row_name(int row);      /* the open list's row, as its menu filled it */
+const char *battle_menu_row_help(int row);
+float battle_slot_height(int slot);             /* how tall the slot's character stands */
+int battle_slot_level(int slot);                /* a party member's */
+int battle_slot_mp_max(int slot);
+int battle_special_ready(void);                 /* Vyse's special commands have Run's place on the ring */
+void battle_menu_sound(int variant);            /* the menus' own: 3 refuses */
+int battle_slot_ailments(int slot);             /* the status box's icons, a bit each, 0 to 10 */
 int battle_enemy_moves(int slot, int *commands, int maximum); /* what its program can assign */
 int battle_enemy_command_number(int slot);      /* the program's number for the slot's command */
 

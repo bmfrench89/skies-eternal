@@ -59,6 +59,28 @@ class Tells(unittest.TestCase):
         self.assertEqual(self.learned(TELL, STORM, TELL, STORM, end="fight won 3"), [])
 
 
+class Broadsides(unittest.TestCase):
+    FIGHT = ("1 shipfight 547 a", "1 ship 0 0 36000 36000 Delphinus", "1 ship 1 47 240000 240000 Zelos", "2 shipturn 1 50 99",
+             "3 shiphp 0 22000", "4 shipround 0", "5 shiphp 0 36000", "6 shiphp 1 101000", "7 shipround 1", "8 shipturn 2 50 99",
+             "9 shiphp 0 25000", "9 shiphp 0 15500", "10 shipround 0", "11 shiphp 1 60000", "12 shipround 1", "13 shiphp 0 0")
+
+    def lines(self, *fight):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "a/44-0").mkdir(parents=True)
+            (Path(folder) / "a/44-0/events.txt").write_text("\n".join(fight) + "\n")
+            return story.broadsides(Path(folder))
+
+    def test_the_largest_hit_and_when_it_came(self):
+        self.assertEqual(self.lines(*self.FIGHT, "14 shipfight lost 2"), ["broadside 547 57 43"])
+
+    def test_a_battle_won_teaches_nothing(self):
+        self.assertEqual(self.lines(*self.FIGHT, "14 shipfight won 2"), [])
+
+    def test_small_hits_teach_nothing(self):
+        self.assertEqual(self.lines(*self.FIGHT[:8], "9 shiphp 0 22000", "10 shipround 0", "11 shiphp 0 8000",
+                                    "12 shipfight lost 2"), [])
+
+
 class Tries(unittest.TestCase):
     def test_a_later_try_ends_its_first_plain_walk_later(self):
         goals = ["map 2 a", "walk 1 2 20", "walk 3.5 -4    # 900", "walk 5 6"]
@@ -70,7 +92,8 @@ class Tries(unittest.TestCase):
     def test_a_pack_learns_from_its_own_lost_tries_too(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(story, "OUT", Path(folder)), \
                 mock.patch.object(story, "lessons", lambda _: ["storm 3 129 70", "storm 9 1 80", "calls 9"]), \
-                mock.patch.object(story, "tells", lambda _: ["tell 9 55 75"]):
+                mock.patch.object(story, "tells", lambda _: ["tell 9 55 75"]), \
+                mock.patch.object(story, "broadsides", lambda _: []):
             self.assertEqual(len(story.learnt()), 4)
             (Path(folder) / "lessons.txt").write_text("calls 23\nstorm 3 129 62\n")
             self.assertEqual(story.learnt(), ["calls 23", "storm 3 129 62", "storm 9 1 80", "calls 9"])

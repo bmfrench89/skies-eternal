@@ -61,6 +61,7 @@
 #include <dolphin/gx/GXTransform.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 // The debug traces' backtraces: bionic has backtrace only from API 33 (the app targets 28),
 // and Windows has neither backtrace nor dladdr.
@@ -81,6 +82,8 @@
 #include "../worldmap/weather.hpp"
 
 extern "C" {
+extern float (*matrix_stack_top)[4]; /* the matrix stack's top (src/engine/render/matrix.c) */
+int ship_battle_running(void);         /* src/game/shipbattle/ship_access.c */
 #include "../savestate/save_state.h"
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
@@ -901,6 +904,12 @@ extern "C" void fn_80251F8C(const void *mtx, GXProjectionType type) {
 
 namespace {
 
+/* A chunk model's bounding sphere, after its two list pointers (NjChunkModel, src/game/include/njobject.h). */
+struct NjSphere {
+    uint32_t lists[2];
+    float centre[3], radius;
+};
+
 /* The models the ink leaves alone though they are scenery: the swirl's two, and the frame
  * each was last named in. A model's address can be another's once its map is gone, so a name
  * holds for a few ticks only. */
@@ -911,6 +920,25 @@ struct UninkedModel {
 UninkedModel uninked[2];
 constexpr unsigned UninkedFrames = 8;
 bool drawing_uninked;
+
+/* A ship battle's sky: flat sheets of cloud over and under the ships, each of radius 16,463 or 16,779 and the camera well inside
+ * that. The largest of the scenery is 11,641 (Gregorio's cliffs), and Draco's wall, 7,354, holds the camera too. */
+constexpr float ShipSkyRadius = 14000.0f;
+
+bool ship_sky(const NjSphere &sphere) {
+    if (matrix_stack_top == nullptr || !ship_battle_running()) {
+        return false;
+    }
+    float distance = 0.0f, scale = 0.0f;
+    for (int row = 0; row < 3; row++) {
+        const float *m = matrix_stack_top[row];
+        const float c = m[0] * sphere.centre[0] + m[1] * sphere.centre[1] + m[2] * sphere.centre[2] + m[3];
+        distance += c * c;
+        scale += std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) / 3.0f;
+    }
+    const float radius = sphere.radius * scale;
+    return radius >= ShipSkyRadius && std::sqrt(distance) < radius * 0.5f;
+}
 
 } // namespace
 
@@ -932,16 +960,24 @@ extern "C" void skies_cel_shade_leave_model(int which, const void *model) {
  * Game: none.
  * In: the chunk model that starts drawing, or null when it is done.
  * Out: none.
- * Side effects: while a model skies_cel_shade_leave_model named draws, skies_cel_shade_draw
- *   marks its draws as it marks a backdrop's. Its depth stays, so nothing else changes.
+ * Side effects: while a model skies_cel_shade_leave_model named draws, or a sheet of a ship
+ *   battle's sky (ship_sky), skies_cel_shade_draw marks its draws as it marks a backdrop's.
+ *   Its depth stays, so nothing else changes. The real clouds' own test for a backdrop
+ *   (skies_real_clouds_sky_model) is not asked for a lit model without the weather, and is
+ *   left as it is: what it takes goes to the far plane.
  * Confirmed: with --real-clouds the line across the foot of the picture is gone in 18 frames of
  *   sailing (2270 to 2670), and where it was the picture is that of the clouds without the
  *   ink; with the outlines alone or no option nothing changes (Mac, 2026-12-23).
+ *   The ship battle's sky: the stair-stepped lines are gone in battles 530 and 520, the ships, Draco's wall and
+ *   Gregorio's cliffs keep their outlines, and without the outlines nothing changes (Mac, 2026-12-30, be9e1a64).
  */
 extern "C" void skies_cel_shade_model(const void *model) {
     drawing_uninked = false;
     for (const UninkedModel &named : uninked) {
         drawing_uninked |= model != nullptr && named.model == model && skies_vi_frames() - named.frame <= UninkedFrames;
+    }
+    if (model != nullptr && !drawing_uninked) {
+        drawing_uninked = ship_sky(*static_cast<const NjSphere *>(model));
     }
 }
 

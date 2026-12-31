@@ -12,6 +12,8 @@
  * mode's pictures and F12, src/features/photo/photo_mode.cpp, docs/photo-mode.md).
  * skies_capture_screen saves what ImGui drew instead: aurora draws that on the window itself,
  * after the colour target, so the launcher (a launcher script's captures) isn't in the others.
+ * SKIES_CAPTURE=words saves that beside each of --capture's pictures, see-through, as
+ * frame_<n>_words.png, to lay over it (--battle-bar's words, say).
  */
 
 #include <aurora/gfx.hpp>
@@ -21,6 +23,7 @@
 #include <backends/imgui_impl_wgpu.h>
 #include <png.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -46,6 +49,7 @@ struct Capture {
     int picture; /* --fps: the tick's k-th picture (frame_<n>_<k>.png), or -1 */
     int loads = skies_state_loads; /* save states loaded by then, named too: _load<n> */
     std::string path; /* skies_capture_to: its own path, compressed; empty for --capture's */
+    bool see_through = false; /* saved with its alpha */
     skies_capture_taker taker = nullptr; /* skies_capture_pixels: takes the pixels, and nothing is saved */
     wgpu::Texture texture;
     wgpu::Buffer buffer;
@@ -143,14 +147,18 @@ void save(Capture *capture) {
         capture->buffer.GetConstMappedRange(0, size_t(capture->row_stride) * capture->height));
     const bool bgra = capture->format == wgpu::TextureFormat::BGRA8Unorm ||
                       capture->format == wgpu::TextureFormat::BGRA8UnormSrgb;
-    std::vector<uint8_t> rgb(size_t(capture->width) * capture->height * 3);
+    const size_t channels = capture->see_through ? 4 : 3;
+    std::vector<uint8_t> rgb(size_t(capture->width) * capture->height * channels);
     for (uint32_t y = 0; y < capture->height; y++) {
         const uint8_t *row = pixels + size_t(y) * capture->row_stride;
-        uint8_t *out = rgb.data() + size_t(y) * capture->width * 3;
+        uint8_t *out = rgb.data() + size_t(y) * capture->width * channels;
         for (uint32_t x = 0; x < capture->width; x++) {
-            out[x * 3 + 0] = row[x * 4 + (bgra ? 2 : 0)];
-            out[x * 3 + 1] = row[x * 4 + 1];
-            out[x * 3 + 2] = row[x * 4 + (bgra ? 0 : 2)];
+            out[x * channels + 0] = row[x * 4 + (bgra ? 2 : 0)];
+            out[x * channels + 1] = row[x * 4 + 1];
+            out[x * channels + 2] = row[x * 4 + (bgra ? 0 : 2)];
+            if (capture->see_through) {
+                out[x * channels + 3] = row[x * 4 + 3];
+            }
         }
     }
     capture->buffer.Unmap();
@@ -167,7 +175,7 @@ void save(Capture *capture) {
         image.version = PNG_IMAGE_VERSION;
         image.width = capture->width;
         image.height = capture->height;
-        image.format = PNG_FORMAT_RGB;
+        image.format = capture->see_through ? PNG_FORMAT_RGBA : PNG_FORMAT_RGB;
 #ifdef PNG_IMAGE_FLAG_FAST
         image.flags |= PNG_IMAGE_FLAG_FAST; /* F12 during play: a short write over a small file */
 #endif
@@ -375,7 +383,7 @@ static Capture *start_capture(unsigned int frame, int picture, const char *path)
  *   one set of buffers, which the worker uses for the frame just ended.
  * Confirmed: this Mac, 2026-12-24: the launcher's captures, which skies_capture_to saved black.
  */
-extern "C" int skies_capture_screen(const char *path) {
+static int capture_screen(const char *path, bool see_through) {
     ImDrawData *drawn = ImGui::GetDrawData();
     const wgpu::Device device = aurora::gfx::device();
     const wgpu::TextureFormat format = aurora::gfx::color_format(); /* the window's, which ImGui draws in */
@@ -399,6 +407,7 @@ extern "C" int skies_capture_screen(const char *path) {
     };
     auto *capture = new Capture;
     capture->path = path;
+    capture->see_through = see_through;
     take(capture, device.CreateTexture(&descriptor), format, size.width, size.height);
 
     const wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
@@ -416,6 +425,20 @@ extern "C" int skies_capture_screen(const char *path) {
     aurora::gfx::queue().Submit(1, &commands);
     map(capture);
     return 1;
+}
+
+extern "C" int skies_capture_screen(const char *path) { return capture_screen(path, false); }
+
+/* SKIES_CAPTURE=words: once frame `frame` has ended, what ImGui drew over it, when --capture lists it.
+ * Its colours are already multiplied by its alpha: picture * (1 - alpha) + words. */
+extern "C" void skies_capture_words(unsigned int frame) {
+    static const bool words = [] {
+        const char *env = getenv("SKIES_CAPTURE");
+        return env != nullptr && strcmp(env, "words") == 0;
+    }();
+    if (words && std::find(frames.begin(), frames.end(), frame) != frames.end()) {
+        capture_screen((directory + "/frame_" + std::to_string(frame) + "_words.png").c_str(), true);
+    }
 }
 
 /* Waits for outstanding captures (at most a few seconds). */

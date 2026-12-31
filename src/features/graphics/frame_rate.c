@@ -176,6 +176,8 @@ static unsigned int govern_ticks;    /* ticks at the current count */
 #define GOVERN_WAIT_HELD 60 /* and when the count had held for longer than that: a view that passes */
 static unsigned int govern_wait = GOVERN_WAIT;
 static int govern_raised;            /* the last change was a raise */
+static int govern_strict;            /* SKIES_FPS=strict=1: late ticks alone take a picture, as before 2026-12-30 (to compare) */
+static unsigned int govern_log;      /* SKIES_FPS=governlog: how many ticks after each change are logged, 0 none */
 
 /* Views and tasks. */
 static float last_view[12]; /* the tick's last camera marked */
@@ -188,6 +190,7 @@ static unsigned int tasks_every;         /* SKIES_FPS=tasks */
 static float debug_level;                /* SKIES_FPS=debug, for debugfrom/debugto */
 static unsigned int debug_from, debug_to; /* SKIES_FPS=debugfrom/debugto: the ticks debug logs */
 static void *current_task;
+static int still_drawn; /* the tick has draws skies_frame_rate_still marked; its address is their task's id */
 #define TASKS_MAX 1024
 static struct {
     void *task;
@@ -334,6 +337,14 @@ static int set_tunable(const char *name, const char *value) {
     }
     if (strcmp(name, "govern") == 0) {
         govern = atoi(value) != 0;
+        return 1;
+    }
+    if (strcmp(name, "strict") == 0) {
+        govern_strict = atoi(value) != 0;
+        return 1;
+    }
+    if (strcmp(name, "governlog") == 0) {
+        govern_log = (unsigned int)atoi(value);
         return 1;
     }
     if (strcmp(name, "askrate") == 0) {
@@ -986,8 +997,13 @@ static int ease_clouds(int late) {
  *   game back, and its sound with it (made in step with the game, it runs dry and stutters).
  *   When 20 of the last 30 ticks came more than 6% late, or made their in-between pictures
  *   too late for their own refresh (skies_frame_rate_picture_slot: more than a slot after it,
- *   or a slot skipped), or a mix of the two, makes one picture a tick fewer (at one, the
+ *   or a slot skipped), or a mix of the two, and either the game ran more than 3% slow over
+ *   them or half of them lost pictures, makes one picture a tick fewer (at one, the
  *   ticks are shown as they are, as without the option); the log says how many of each.
+ *   Late ticks alone are no reason: a tick that lost its picture is short and makes up for the
+ *   two or three before it. An Odin 2 in a storm took 35 to 40 ms a tick and then 19, by turns, so 20 of
+ *   30 counted while the game kept its speed and lost 4 to 9 pictures, and it showed 43 a second
+ *   where it shows 54 with two a tick throughout (2026-12-30, 8878cf28).
  *   A tick whose pictures miss their refresh keeps time but shows fewer pictures than asked,
  *   unevenly. After govern_wait ticks
  *   that kept time, tries one more; a raise that fails within 150 ticks doubles the wait (to
@@ -1028,6 +1044,10 @@ static void govern_tick(unsigned long long now) {
     govern_late_pictures[slot] = pictures > 1 && pictures_were_late;
     govern_ns[slot] = interval;
     govern_ticks++;
+    if (govern_ticks <= govern_log) {
+        skies_log(SKIES_LOG_INFO, MODULE, "governlog %s tick %u: %.1f ms, %d pictures%s", govern_raised ? "raised" : "lowered",
+                  govern_ticks, (double)interval / 1e6, pictures, pictures_were_late ? ", late" : "");
+    }
     for (int i = 0; i < GOVERN_WINDOW; i++) {
         late += govern_late[i] || govern_late_pictures[i];
         late_ticks += govern_late[i];
@@ -1043,7 +1063,8 @@ static void govern_tick(unsigned long long now) {
     if (govern_ticks < GOVERN_WINDOW) {
         return;
     }
-    if (late >= 20 && pictures > 1) {
+    if (late >= 20 && pictures > 1 &&
+        (govern_strict || total > TICK_NS * GOVERN_WINDOW * 103 / 100 || late_pictures >= GOVERN_WINDOW / 2)) {
         if (govern_raised && govern_ticks < 150) {
             govern_wait = govern_wait < GOVERN_WAIT ? GOVERN_WAIT : govern_wait * 2 > 3600 ? 3600 : govern_wait * 2;
         } else if (govern_ticks > GOVERN_WAIT) {
@@ -1189,6 +1210,10 @@ int skies_frame_rate_tick_close(void) {
     }
     skies_facing_tick(0);
     aurora_replay_close_tick(); /* decodes the rest of the stream, so its reads are known */
+    if (still_drawn) {
+        aurora_replay_still_task((uint64_t)(uintptr_t)&still_drawn);
+        still_drawn = 0;
+    }
     tick_open = 0;
     for (int i = 0; i < freed_count; i++) {
         freed[i].read = aurora_replay_reads(freed[i].block, freed[i].size);
@@ -1437,6 +1462,24 @@ void *skies_frame_rate_task(void *task) {
         }
     }
     return previous;
+}
+
+/*
+ * skies_frame_rate_still (port; --fps and --fps-lead).
+ * Game: none; the port's own 2D whose parts jump from tick to tick, never slide (the battle bar's lists).
+ * In: on, 1 before its draws and 0 after them.
+ * Out: nothing.
+ * Side effects: marks them in the tick's GX stream as a task of their own, which the pictures between
+ *   ticks show as the tick has it (skies_frame_rate_tick_close), then puts the task running back.
+ * Confirmed: read from code.
+ */
+void skies_frame_rate_still(int on) {
+    if (!skies_frame_rate_marking() || !tick_open) {
+        return;
+    }
+    close_strip();
+    aurora_replay_task((uint64_t)(uintptr_t)(on ? (const void *)&still_drawn : current_task));
+    still_drawn |= on;
 }
 
 /*

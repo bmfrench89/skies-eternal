@@ -2652,3 +2652,9 @@ lessons learned, the development notes and
 | `skies_ai_host_period` | Audio | display sync: the AI buffer's length on the host's clock | [src/host/audio.c](../../src/host/audio.c) |
 | `skies_audio_output_rate` | Audio | display sync: the output's playback rate | [src/host/audio_output.c](../../src/host/audio_output.c) |
 | `fn_80210860` (`script_slot_object_post`) | Field scripts | ask an actor's script to take hold before it is given something to do | [src/game/field/script_tasks.c](../../src/game/field/script_tasks.c) |
+| `skies_mouse_click_pad` | System | the mouse camera's left click as presses of controller 1: A, or the way to the line of a choice | [src/features/controls/mouse_click.c](../../src/features/controls/mouse_click.c) |
+| `skies_menu_click_pad` | System | the mouse in the game's menus as presses of controller 1: the way to the line clicked, B for the right button, the wheel | [src/features/controls/menu_click.c](../../src/features/controls/menu_click.c) |
+| `menu_points_open` | Menus | which of the field menu, a shop, the save menu and the title is up, for a click | [src/game/menus/menu_points.c](../../src/game/menus/menu_points.c) |
+| `menu_points_ready` | Menus | whether that menu takes a button now | [src/game/menus/menu_points.c](../../src/game/menus/menu_points.c) |
+| `menu_points_at` | Menus | the line, tab or arrow at a place on the screen | [src/game/menus/menu_points.c](../../src/game/menus/menu_points.c) |
+| `menu_points_toward` | Menus | the next button from the menu's cursor toward it | [src/game/menus/menu_points.c](../../src/game/menus/menu_points.c) |

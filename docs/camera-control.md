@@ -82,15 +82,17 @@ show what the room's designers left out), kind 11, and the world map's ship came
 ## The mouse
 
 `--mouse-camera` (launcher: Gameplay, Mouse camera) turns the follow camera round Vyse with the
-mouse and tilts it, on foot; `=inverted` tilts the other way. `--mouse-sensitivity <percent>`
+mouse and tilts it, on foot, and looks round the ship on the world map
+([below](#behind-the-ship)); `=inverted` tilts the other way. `--mouse-sensitivity <percent>`
 (Mouse sensitivity) scales it from a tenth of a degree a count. Off by default. It works with or
 without Camera control: alone, it leaves the right stick and the D-pad as the console has them.
 L + R puts its tilt back as it swings the camera behind him.
 
 **The pointer** is held in the window only while he walks with the follow camera and the player
-has free control, and the window has the keyboard. Messages, menus, scenes, battles, the world
-map, fixed cameras, photo mode, the options page and the save states' slots let it go, and so
-does switching to another window. The code that holds it is
+has free control, or flies the ship, and the window has the keyboard. Messages, menus, scenes,
+battles, fixed cameras, photo mode, the options page and the save states' slots let it go, and so
+does switching to another window. With `--click-to-interact` ([controls.md](controls.md#a-click)) it is
+held only while the right button is down. The code that holds it is
 [controls.md](controls.md#the-mouse)'s.
 
 **Why it isn't only the C-stick.** The turn `camera_input_step` returns is thrown away while the eye
@@ -102,9 +104,10 @@ eye goes round by as much of the turn as they let through. Where a wall pulls th
 eye follows a fifth of the way a tick, as for the stick, up to the stick's own speed (3.8 degrees a
 tick) and half of the rest (with a fifth, the wall of a house still hid him for a picture); a faster turn brings it in sooner, and at once from 9 degrees a
 tick. Until it is in, it falls behind on the turn, as the stick's eye always is, so it doesn't sweep
-through the wall, as it did past a house for up to four frames at the stick's own speed. The camera
-steps every frame and the controller is read every second one, so the wall may pull the point in
-during the step between two readings: that step is answered the same way. (Brought in at once at any speed, it jumped 27 units in a frame where the
+through the wall, as it did past a house for up to four frames at the stick's own speed. The wall
+may also pull the point in on the step after a turn, when the hand stops or skips a read: that step
+is answered the same way. (The runs that showed it turned every second read; a hand turns at every one.)
+(Brought in at once at any speed, it jumped 27 units in a frame where the
 stick's largest step was 5: Mac run, 2026-12-29.)
 
 - **Standing, it takes the stick's own step** (`camera_follow_heading_step`), with the new pitch and
@@ -118,6 +121,14 @@ stick's largest step was 5: Mac run, 2026-12-29.)
   camera's step has read no input for three reads (same run).
 - A tick turns 18 degrees at most, because `--fps` takes more than 20 from a standing camera for
   a cut and stops blending; the rest of a quicker flick follows in the next ticks, up to 90 degrees.
+- **It stays 5 units under a ceiling.** The console's probes stop at the ceiling's own height, and the beams
+  under a roof's edge hang lower than that, so in Pirate Isle's village the camera could rest in one, a
+  beam across the top third of the picture. The stick's camera does it too, at the same headings (Mac
+  run, 2026-12-31), and is left as the console has it. Once the mouse has turned the camera it stays lower
+  until he walks or the stick turns it. It looks 10 degrees to each side as well, to be down in time,
+  and keeps the probes' 9 units over a floor. Only the eye goes lower: the point the probes start from
+  stays theirs, or they went under the boardwalk beside that house (same run). Turned onto that boardwalk, the
+  eye goes over it in one step, which shows as a jump of up to 17 units; easing up, it stuck in the boards.
 - The tilt has Camera control's limits, so it doesn't look up at the sky.
 - The game's own option that reverses the camera is the stick's; the mouse has `=inverted`.
 - The motion is read with the controller, 30 times a second, and `--fps` blends the turn between
@@ -126,18 +137,25 @@ stick's largest step was 5: Mac run, 2026-12-29.)
   (0x10000 a turn), after the sensitivity, and a replay turns the camera by it whatever its options
   are. The mouse does nothing during a replay or a `--press` script.
 
-### What the world map would take
+### Behind the ship
 
-Not built. The ship's camera is another one (kind 13, `worldmap_flying_camera`), and the
-player has no turn of it to give the mouse to: it stays behind the ship, and the C-stick's up and
-down climb and dive. Two ways to do it:
+On the world map the mouse looks round the ship, all the way round and up to 60 degrees up and down.
+The ship's camera is another one (kind 13, `worldmap_flying_camera`), with no turn of the player's:
+each step it heads for the ship's heading and pitch plus the angles of the view the D-pad picked. So
+the look is an angle of its own on top of those (`skies_mouse_camera_fly`), and steering stays as it is.
 
-- **Look around:** a player's angle round the ship, added where the flying camera places its eye, that
-  eases back once the mouse rests. Steering stays as it is. It must also go into the live step
-  (`src/features/graphics/live_step.c`), which runs the flying camera ahead of the tick, and be
-  checked against the weather, the clouds and the minimap, which read the view.
-- **Steer with the mouse:** motion as the stick's turn and the C-stick's climb. Less code, since it
-  goes in at the pad, but the ship turns slowly, so the mouse would feel heavy.
+- **It is there at once.** The step eases its angles toward the ones it heads for, and the eye the
+  picture is seen from then follows the camera's own place (`camera_state_update`, mode 7). A turn goes
+  into all three, so that easing is left with what the console gave it.
+- **It goes back behind the ship** once the hand has rested for a second and a half (45 reads) and the
+  ship is under way, gently. While the ship hovers the look stays. The D-pad's choice of a view and a
+  scene or script that takes the ship put it back too.
+- **The ground:** looking up takes the eye down, but no lower than 3 units over the ground below the ship.
+  The console's own views go where they always did.
+- A tick turns 15 degrees at most, 3 less than on foot, since the ship's own turn comes on top.
+- **`--quick-controls`** shows the ship and its camera ahead of the tick (`live_step.c`), so the look is
+  too: each picture adds what the mouse has moved since the tick (`look_round`), which is the turn
+  the next tick starts from. A replay gives its next turn bit by bit instead.
 
 ## Field of view
 

@@ -162,6 +162,80 @@ a command is given the round it happens in:
 the command and `skies_ship_round_button` (`src/game/shipbattle/ship_turns.c`) places it in its
 round, for each of the grid's five pickers.
 
+## The battle bar
+
+`--battle-bar` (the launcher's "Mouse and touch battles", off by default) gives battles a
+layout made for a mouse or a finger, in place of the wheel and its lists. On foot:
+
+- **The commands are tiles along the bottom**, each with its gear and name, beside everyone's HP
+  and MP. Keys 1 to 7 pick them.
+- **The whole field stays in view** above the bar while the party chooses: the camera stands behind
+  the party and to one side, as near as has everyone in the picture (`frame_field`). The
+  console's own cameras run on underneath, so what waits for them and the random chain are as ever.
+- **Clicking an enemy attacks it**, with nothing else chosen. The Attack tile does the same in two
+  steps and shows the game's own box for the enemy pointed at.
+- **Magic, S-Move and Items open one list** above the tile, all of it: no pages, no turning
+  through the colours. It scrolls with the wheel or by dragging. The choice is then clicked onto a
+  fighter or, for the party, onto their box.
+- **Back** is a tile at the left, the right button, or Esc: out of a list, or to the member before.
+- **Weapon** changes the weapon's colour.
+
+Between ships:
+
+- **Each gun has a card**, with its kind, name and Spirit cost, and the other commands tiles under
+  them. Keys 1 to 4 are the guns, 5 to 0 the tiles; Run has none.
+- **The turn grid is the game's own**, and a round is picked by clicking its column, by its number, or
+  by dragging the gun (or Guard, Focus or the special cannon) onto it. The rounds the command can
+  have are outlined, and what it costs and does is written under the grid.
+- **A gun that runs on, or lands later, asks for its last round** the same way.
+- **Items, Magic and Crew open one list**, the ship's items before the bag's.
+- **The game's messages** (no round left, not enough Spirit) come up in the bar's place until a click.
+  The special cannon's tile only buzzes in a turn with no round for it, as on the wheel.
+
+In both:
+
+- **A command being dragged** to its round or its target has its picture along, on the pointer or just
+  over the finger.
+- **A message or the results screens** go on with a click, which is A while no menu is up.
+- **By touch** the lists' rows are taller. On the turn grid a finger slides to the round it wants, whose
+  column lights, and picks it by lifting. The touch controls' pad stays away while a turn plays too;
+  a touch then brings it back.
+- **Nothing needs hovering or a right button**, so a finger can do it all: tiles are at least 44 of
+  the screen's 480 lines, a near miss of an enemy counts, and a choice that would go off with no
+  target takes a second tap, the first showing what it does. The touch controls hide while the bar is up.
+- **A controller brings the wheel back**, and so does a key that stands for one of its controls;
+  the press that does it is kept from the menus. Moving the mouse, clicking or touching brings the bar.
+- **The game decides everything.** The wheel, lists and target cursors still run, undrawn, and a
+  click reaches them as presses of controller 1, one at a time, each waiting for the menu to answer
+  (`walk`). `--record-pad` keeps those presses, so a recording replays without the bar.
+- **Where it stays away:** live battles, Japanese (its font has no kana), and while a
+  script or a replay has the pad.
+- `SKIES_BATTLE_BAR="tile:1;row:0;slot:4"` taps through a battle with nobody at the mouse
+  (`script`, battle_bar.c), taking over from the `--press` or `--replay-pad` that got there.
+
+`src/features/controls/battle_bar.c` works it (`tests/host/battle_bar_tests.c`), `ship_bar.c` between
+ships (`tests/host/ship_bar_tests.c`),
+`battle_bar_events.c` reads the window's events. The battle's wheel task draws the bar where it would
+draw the wheel (`battle_bar_draw`, `src/game/battle/party_hud.c`; `ship_bar_draw`,
+`src/game/shipbattle/command_wheel.c`): the pieces, the game's own portraits and gears, then the words
+(`battle_bar_draw.cpp`).
+
+### The battle bar's look
+
+`--battle-bar-theme` (the launcher's "Mouse and touch battles' look") picks what the bar is made of:
+`brass` (the default), `chart`, `moonlit` or `plain`, which has no art. Themes change nothing but the
+look: a click lands in the same place in all of them.
+
+- **The words are in the game's own font**, taken from the disc's font file when a battle first shows the
+  bar (`bar_canvas.cpp`). The console draws every letter in a cell of one width; here each is closed up to its
+  own, and the 24-line letters are made three times as fine so they stay sharp in a big picture.
+- **A theme is a row of a table** (`battle_bar_theme.cpp`): the colours of the words on each ground, and its
+  pieces from `assets/battle-bar/<theme>` (`battle_bar_theme.h` lists them: the bar's ground, cards, panels,
+  tiles, a key's cap, the marks round a target). Frames keep their corners' size and stretch between them, and what a
+  theme has no piece for is drawn in plain colours. A new `.png` there is compiled in by itself, and the table names it.
+- **The commands' and guns' pictures** (`assets/battle-bar/icons`) are the same in every theme with art, in place of the
+  game's gears; `plain` keeps the gears.
+
 ## The mouse
 
 `src/features/controls/mouse.c` is the port's one place that holds the mouse for the game: a
@@ -169,9 +243,56 @@ feature asks for the pointer each tick (`skies_mouse_hold`), takes the motion si
 asked (`skies_mouse_take`), and lets go when it is done. Losing the window, the port's own
 pages that stop the game (the options, the save states' slots) and photo mode let it go too. It knows nothing
 about what the motion means, so a feature that wants the mouse for something else starts here.
-Its one user today is the camera on foot
-([camera-control.md](camera-control.md#the-mouse)). Buttons, the wheel and the pointer's
-place are not read; a feature that needs them adds them there.
+`skies_mouse_peek` reads the motion without taking it, for pictures between ticks. Its one user
+today is the camera on foot and behind the ship
+([camera-control.md](camera-control.md#the-mouse)). The left and right
+buttons, where the pointer was, and the wheel are read for a click (below); in a battle the battle bar reads
+them itself, with the pointer free.
+
+### A click
+
+`--click-to-interact` (the launcher's Click to interact; off by default) is the option for it: the pointer stays on
+the screen, outdoors and at sea too, and the **right button held** turns the camera as the mouse camera does
+(`mouse_camera.c`'s `hand_turns`), at `--mouse-sensitivity`. Endymion asked for that after trying the clicks with the mouse
+camera, whose pointer is hidden wherever the camera follows (2026-12-30). With both options on, the button has to be held.
+
+With it, the mouse camera or the battle bar on, a left click does what A does (`src/features/controls/mouse_click.c`,
+2026-12-30): on foot and on the ship it talks, opens, uses a door or lands; in a conversation, and
+at a discovery's card, it moves things on. It is held as long as the mouse's button is.
+
+- **At a choice it picks the line it was made on**, not the one that is lit: the D-pad's presses to
+  that line, then A. A click above or below the lines does nothing (how far left or right it is doesn't matter), and a button of the player's own calls
+  the presses off.
+- **It does nothing on the world map's panel and in the cheats menu.** A click there would take the lit
+  line, wherever the pointer was.
+- **Battles aren't its business**, on foot or between ships: they are the battle bar's, up to the last results
+  screen. The messages on the map after one are the click's.
+- It becomes presses of controller 1 at the game's own reads, so the game decides everything and
+  `--record-pad` keeps them; a replay or a `--press` script has the pad to itself.
+- A click made while one of the port's pages stopped the game (photo mode, the save states' slots)
+  is forgotten when the game goes on (`skies_mouse_forget_click`).
+- `SKIES_CLICKS="900:300,1200:330:480,1300:r,1400:w-2"` clicks with nobody at the mouse, for tests and
+  recordings, as the window's own events: at presented frame 900 on line 300 of the window's height as 480
+  (bars included), in the middle; at 1200 on line 330, 480 across its width as 640; at 1300 a right click; at
+  1400 the wheel two notches down. It clicks during a `--press` script or a replay too.
+  `SKIES_DRAGS="900-1000:r:300:320:240:400"` holds the right button (`l`, the left one) over those frames while the
+  pointer goes from line 300, 320 across to line 240, 400 across.
+
+**In the game's menus** (`src/features/controls/menu_click.c`, 2026-12-30) the field menu, the shops, the save
+menu and the title's lines take the mouse too:
+
+- **A left click picks what it is on:** a line, a tab, or the arrow that turns a page or goes to the next
+  member. The cursor is walked there with the D-pad and then A is pressed, so a click acts at once, as A on the
+  line does. A click on nothing does nothing.
+- With `--save-files`, the left half of the save menu's "Page 1/14" turns back a page and the right half turns on.
+- **A right click goes back**, as B does.
+- **The wheel** moves the cursor a line a notch. Where a shop asks how many, it changes the number, and a click
+  on the lit line or on the price agrees to it. Another line does nothing there, since A would buy the lit one,
+  and nor does a double click's second.
+- What is where comes from the menus' own records (`src/game/menus/menu_points.c`): the windows slide and the
+  lists turn pages, so nothing is a fixed place but the rows inside a window. With `--widescreen` a menu drawn
+  against an edge is looked for there.
+- A button of the player's own calls the way to a line off, and so does another click.
 
 ## Touch controls
 

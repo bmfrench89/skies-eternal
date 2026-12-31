@@ -443,6 +443,7 @@ extern void direction_angles_from_a_to_b(Angles *, const Vec3f *, const Vec3f *)
 extern s32 battle_slot_is_able(s8 index);
 /* skies: --live-battles' follow camera (src/features/live_battle/live_battle.c); 0 leaves the view alone */
 extern int skies_live_battle_camera(float *eye, float *look);
+extern int skies_battle_bar_camera(float *eye, float *look); /* skies: --battle-bar */
 extern void rotation_turn_fixed_pair(Vec3f *destination_a, Vec3f *destination_b, const s32 *rotation);
 extern void rotation_turn_fixed_vector(Vec3f *destination, const s32 *rotation);
 extern void arena_free_list0_clone(BattleCameraOverviewModeState *state);
@@ -2714,8 +2715,9 @@ void battle_camera_apply_view_with_shake(BattleCameraApplyViewWithShakeCamera *c
     rotation[0] = camera->yaw_2C;
     rotation[1] = camera->pitch_30;
     rotation[2] = camera->roll_34;
-    /* skies: --live-battles' follow camera may place the eye (src/features/live_battle). */
-    if (skies_live_battle_camera(&eye.x, &look.x) != 0) {
+    /* skies: --live-battles' follow camera may place the eye (src/features/live_battle), or
+     * --battle-bar's view of the whole field (src/features/controls/battle_bar.c). */
+    if (skies_live_battle_camera(&eye.x, &look.x) != 0 || skies_battle_bar_camera(&eye.x, &look.x) != 0) {
         direction_angles_from_a_to_b((Angles *)rotation, (const Vec3f *)&look, (const Vec3f *)&eye);
         rotation[2] = 0;
     }

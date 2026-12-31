@@ -1182,6 +1182,7 @@ extern "C" void skies_photo_hold(int kept) {
     if (keyboard_pad) {
         PADSetKeyboardActive(0, TRUE);
     }
+    skies_mouse_forget_click(); /* made in photo mode, not in the game */
     clear_camera();
     want_screenshot = false;
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: photo mode closes", frame);

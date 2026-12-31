@@ -183,6 +183,8 @@ struct Twister {
 };
 constexpr int Twisters = 10;
 
+float sun_storm; /* the storm before the sun: storm_now, or in a room the one outside; worked out anew each tick */
+
 /* A save state has all of it: the tornadoes and their storm took six seconds to grow back after a load, and a battle's sky
  * is that of the map before it (Mac, 2026-12-27, a9edb595). */
 #include "../savestate/kept_begin.h"
@@ -475,10 +477,12 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
     if (!place.battle) {
         storm_outside = storm;
     }
+    const float outside = storm;
     if (place.indoors) {
         storm = 0.0f;
     }
     storm_now = storm;
+    sun_storm = place.roofed ? outside : storm;
     scenery_now[0] = storm * (1.0f - 0.8f * dark) * (1.0f - 0.9f * out[52]); /* as in_weather, real_clouds.cpp */
     scenery_now[1] = dark;
     skies_mist_shade = unsigned(256.0f * (1.0f - 0.6f * storm)); /* drawn after the clouds' pass, which darkens the rest */
@@ -555,8 +559,8 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
         const float away = std::hypot(strike.at[a] - here[0], strike.at[b] - here[1]);
         flash_now += to[3] * std::exp(-away / (3.0f * t.reach * place.unit));
     }
-    out[0] = storm;
-    out[1] = 1.0f;
+    out[0] = sun_storm; /* the sky in the windows is the storm's */
+    out[1] = place.roofed ? 2.0f : 1.0f;
     out[2] = everywhere;
     out[3] = t.shafts * (mode == Mode::Rain ? 0.6f : 1.0f) * (1.0f - snow);
     out[4] = wrap[0];
@@ -1255,7 +1259,7 @@ extern "C" void skies_weather_scene(void) {
  * Confirmed: not yet run in the game.
  */
 void skies_weather_calm() {
-    storm_now = rain_now = flash_now = leaves_now = 0.0f;
+    storm_now = sun_storm = rain_now = flash_now = leaves_now = 0.0f;
     scenery_now[0] = scenery_now[1] = 0.0f;
     skies_mist_shade = 256;
 }
@@ -1379,9 +1383,9 @@ extern "C" int skies_weather_far_ship(const float *position) {
     return std::min(x, WrapX - x) < far && std::min(z, WrapZ - z) < far;
 }
 
-/* How deep in a storm the camera is, 0 to 1 (0 with --weather off): the god rays' sun is behind it. */
+/* How deep in a storm the camera is, or the room it is in, 0 to 1 (0 with --weather off): the god rays' sun is behind it. */
 extern "C" float skies_weather_storm(void) {
-    return enabled ? storm_now : 0.0f;
+    return enabled ? sun_storm : 0.0f;
 }
 
 /*

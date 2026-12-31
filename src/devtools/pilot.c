@@ -141,6 +141,9 @@
 
 #define MODULE "skies::pilot"
 #define PI_F 3.14159265f
+#define CIRCLE_NEAR 15.0f    /* a walk this near its point... */
+#define CIRCLE_WALKED 40.0f  /* ...that has gone this far without getting nearer goes round it (go_straight) */
+#define CIRCLE_AIM 60        /* and then learns the camera again by taps, for this many free frames at most */
 #define STUCK_FRAMES 90      /* free frames with no progress before the next rung of the ladder */
 #define HELD_LIMIT 40000     /* frames with no free control before the run is called stuck */
 #define MAP_LIMIT 12000      /* frames a map line waits */
@@ -319,6 +322,9 @@ static unsigned int blocked_until;    /* no path was found: the free frame to lo
 static unsigned int allowance;           /* free frames for it (EXPLORE_SUB) */
 static unsigned int aimed_place = ~0u, aiming; /* the place whose camera the stick is learned for; frames spent on it */
 static unsigned int entries_at_spot, wrong_entries; /* interact: entries started when it got there; others A took */
+static float circled, circled_x, circled_z; /* a walk: how far it has gone since it last got nearer, and where it was */
+static unsigned int circle_from;            /* free_frames when it began to aim afresh; 0 when it does not */
+static int circles;                         /* how often it has */
 static unsigned int walk_plans; /* a walk with a height: the ways planned to it */
 static unsigned int plans, plan_free; /* paths planned for it; the free frame of the last */
 static float plan_x, plan_z;          /* where that one goes */
@@ -397,6 +403,12 @@ static int read_storm(const char *line) {
     int event, enemy, percent, first = 0, again = 0;
     return sscanf(line, "%*s %d %d %d %d %d", &event, &enemy, &percent, &first, &again) >= 3 &&
            skies_battle_watch_warn_storm(event, enemy, percent, first, again);
+}
+
+/* `broadside ROUTE PERCENT BELOW`: the same, for a ship battle. */
+static int read_broadside(const char *line) {
+    int route, percent, below;
+    return sscanf(line, "%*s %d %d %d", &route, &percent, &below) == 3 && skies_ship_driver_warn(route, percent, below);
 }
 
 /* `tell EVENT MOVE PERCENT`: the same. */
@@ -516,6 +528,8 @@ int skies_pilot_open(const char *path, const char *log_path) {
         } else if (strcmp(command, "storm") == 0 && read_storm(line)) {
             continue;
         } else if (strcmp(command, "tell") == 0 && read_tell(line)) {
+            continue;
+        } else if (strcmp(command, "broadside") == 0 && read_broadside(line)) {
             continue;
         } else if (strcmp(command, "order") == 0 && read_order(line)) {
             continue;
@@ -702,6 +716,10 @@ static void begin_goal(unsigned int frame) {
     clip_at = 0;
     path_count = -1;
     walk_plans = 0;
+    circled = 0.0f;
+    circled_x = circled_z = NAN;
+    circle_from = 0;
+    circles = 0;
     wrong_entries = 0;
     fights_asked = 0;
     ship_choices = 0;
@@ -855,6 +873,7 @@ static void note_progress(float distance) {
     if (distance < best_distance - 2.0f) {
         best_distance = distance;
         best_free = free_frames;
+        circled = 0.0f;
     }
 }
 
@@ -865,6 +884,43 @@ static int stuck(void) {
 /* Whether the player stands on the floor at height ty (NAN: any will do). */
 static int on_level(float ty) {
     return isnan(ty) || fabsf(skies_sense_player_y() - ty) <= WALK_LEVEL;
+}
+
+static int turn_to(PADStatus *pad, unsigned int frame, float angle);
+
+/* The turn between stick and world is learned while the stick and the player hold a line (autopilot.c's
+ * steer). When the camera has swung, after a battle say, and the point is near, the player can go round
+ * and round it with neither ever settling, and nothing is learned. So a walk that goes on moving near
+ * its point and gets no nearer stops, faces the point by taps, which teach the turn, and sets off again.
+ * 1 while it does that. */
+static int go_straight(PADStatus *pad, unsigned int frame, float x, float z, float tx, float tz, float distance) {
+    if (circle_from != 0) {
+        if (free_frames - circle_from < CIRCLE_AIM && !turn_to(pad, frame, atan2f(tz - z, tx - x))) {
+            return 1;
+        }
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: line %u: went round the point; aimed afresh from %.1f %.1f", frame,
+                  goals[goal_next].line, x, z);
+        circle_from = 0;
+        circled = 0.0f;
+        circled_x = circled_z = NAN;
+        best_distance = distance;
+        best_free = free_frames;
+        skies_autopilot_leg(frame);
+        return 0;
+    }
+    if (!isnan(circled_x)) {
+        circled += fminf(hypotf(x - circled_x, z - circled_z), 4.0f); /* a warp is no walk */
+    }
+    circled_x = x;
+    circled_z = z;
+    if (distance > CIRCLE_NEAR) {
+        circled = 0.0f;
+    } else if (circled > CIRCLE_WALKED && circles < 2) {
+        circles++;
+        circle_from = free_frames;
+        return 1;
+    }
+    return 0;
 }
 
 /* Walks to tx, tz: straight, or along a path planned on the collision once straight got
@@ -883,6 +939,9 @@ static int walk_to(PADStatus *pad, unsigned int frame, float tx, float ty, float
         return 0;
     }
     note_progress(distance);
+    if (path_count <= 3 && go_straight(pad, frame, x, z, tx, tz, distance)) {
+        return 0;
+    }
     if (path_count >= 0 && stuck() && !isnan(ty) && walk_plans < WALK_PLANS) {
         path_count = -1; /* another way, from where the player stands now */
     }

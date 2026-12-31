@@ -880,22 +880,45 @@ SaveDisplayCreateTaskObject *save_display_create_task(void *owner) {
  * sets the kill flag.
  *
  * save_display_frame_task: the save menu's frame.
- * Game: the save and load screens' frame at the top left and its turning ornament.
+ * Game: the save and load screens' progress bar, between the memory card and the console,
+ *   which slides in from off the left side to the middle of the screen (x 160 to 480).
  * In: self: the task (state; the frame's layout at payload_28; the parent's scale).
  * Out: nothing.
- * Side effects: as above. With --widescreen it is drawn at the wide frame's left side
- *   (skies_widescreen_pin; port only, off by default).
- * Confirmed: read from the code and the decompiled source; the left pin from captures of the
- *   title Load and in-game Save screens at 4:3, 16:9, 21:9 and 32:9 (2026-11-24,
- *   docs/widescreen.md).
+ * Side effects: as above. With --widescreen it slides in from the wide frame's left side
+ *   and stops in the frame's middle (save_display_bar_pin; port only, off by default).
+ * Confirmed: read from the code and the decompiled source; the bar's place and slide from the
+ *   s35 replay's load and save on the Mac at 16:9 and 21:9 (equal space each side), and at
+ *   4:3, where the captures match a build without the move (2026-12-30, docs/widescreen.md).
  */
+
+/* --widescreen (port only, off by default): the x the bar waits at off the left side, and
+ * the x it stops at, where it is centred in the 640-wide screen. */
+#define SAVE_BAR_PARKED_X -330.0f
+#define SAVE_BAR_CENTRED_X 160.0f
+
+/* skies: pins the bar, at screen x `at`, by a move that runs from the left pin's where it
+ * waits to none where it stops, so it comes from the wide frame's side and ends in its
+ * middle; returns the pin set before, for skies_widescreen_pin to restore. */
+static int save_display_bar_pin(f32 at)
+{
+    const int previous = skies_widescreen_pin(SKIES_PIN_LEFT);
+    f32 left = (SAVE_BAR_CENTRED_X - at) / (SAVE_BAR_CENTRED_X - SAVE_BAR_PARKED_X);
+
+    if (left < 0.0f) {
+        left = 0.0f;
+    } else if (left > 1.0f) {
+        left = 1.0f;
+    }
+    skies_widescreen_pin_by(left * skies_widescreen_pin_shift(at, at));
+    return previous;
+}
 
 /* A mode's items: an item list (guest address) and its count, retail layout. */
 
 void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
     SkiesTask *parent = self->parent_08;
     SaveDisplayFrameTaskEvent event;
-    const int skies_pin = skies_widescreen_pin(SKIES_PIN_LEFT); /* skies: --widescreen edge pin */
+    int skies_pin;
 
     switch (self->state_19) {
     case 0:
@@ -907,6 +930,7 @@ void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
         }
 
         panel_record_step(self->payload_28);
+        skies_pin = save_display_bar_pin(self->payload_28->field_04); /* skies: --widescreen */
         menu_sprites_draw_run(
             RESOURCE_ROOT_AT(0x08),
             HOST(save_frame_sprite_lists[self->payload_28->field_54].field_00),
@@ -934,6 +958,7 @@ void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
         event.field_24 = 1.0f;
         event.field_2a = 0;
         menu_sprites_draw_list_scaled_rotated(&event);
+        skies_widescreen_pin(skies_pin);
         break;
     case 0xfe:
         break;
@@ -941,7 +966,6 @@ void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
         self->flags_18 |= 0x40;
         break;
     }
-    skies_widescreen_pin(skies_pin);
 }
 
 /* --- 0x801A51A8: create a save menu display task (sibling) --- */

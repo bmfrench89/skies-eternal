@@ -105,14 +105,18 @@ stretched.
     (`fn_8015887C`: the player's ship at x 42 left, enemies at x 502 right);
   - the save and load screens (title Load, in-game Save, card mode and `--save-files`):
     the "Load"/"Save" title box (`fn_801A6344`), the slot and Yes/No boxes
-    (`fn_801A5D08`, `fn_801A5FD8`) and the card-access bar with its crystals
-    (`fn_801A4FFC`) at the left; the file list's rows with their faces (`fn_801A54AC`)
+    (`fn_801A5D08`, `fn_801A5FD8`) at the left; the progress bar between the memory card
+    and the console (`fn_801A4FFC`) by a move that runs from the left pin's, where it waits
+    off the side (x -330), to none where it stops, x 160 to 480, the middle of the screen
+    (since 2026-12-30: pinned left all the way, it stopped left of the wide frame's
+    middle); the file list's rows with their faces (`fn_801A54AC`)
     and its scroll arrows (`fn_801A1FBC`) at the right; the message box along the bottom
     a span over 64..576, its text and blinking cursor (`fn_801A5274`, `fn_801A66AC`)
     riding its left end;
   - the shop (Erinn's): the title box, gold window, Buy/Sell/Exit buttons, price panel
     and comparison panel (`fn_801B66F8`, `fn_801B6950`, `fn_801B6420`, `fn_801B2430`,
-    `fn_801B277C`) at the left; the Buy and Sell lists with their page markers
+    `fn_801B277C`, whose shadow spans the 640 and goes with it by `skies_widescreen_pin_whole`
+    since 2026-12-30: as a fill it stretched into a dark patch beside the panel) at the left; the Buy and Sell lists with their page markers
     (`fn_801B58E0`, `fn_801B1B3C`) and the selected item's tag (`fn_801B11EC`) at the
     right; the description box along the bottom a span over 64..576 (`fn_801B5FA8`), its
     text, and the exchange menus' cursor triangle on it (`fn_801B60E8`), riding it. The
@@ -583,7 +587,7 @@ named from captures at those frames.
 | Save and load | Message box at the bottom (both ends) | left, right | `fn_801A5274` (save_menu_display.c) | | yes | as above |
 | Save and load | File list: rows, slot status, party faces | right | `fn_801A54AC`, `fn_801A58A0`, `fn_801A5600` (save_menu_display.c), `fn_801C3BFC` (panel_records.c) | `fn_801A54AC` | yes | s35 591–797 |
 | Save and load | Yes/No and choice boxes | left | `fn_801A5FD8`, `fn_801A6344` (save_menu_display.c) | | yes | s35 557, 1979 |
-| Save and load | Menu frame and its rotating ornament | left | `fn_801A4FFC`, with `fn_801C47E4` (save_menu_display.c) | | yes | s35 580 |
+| Save and load | Progress bar (memory card to console) | none at rest (centred); slides in from the left | `fn_801A4FFC`, with `fn_801C47E4` (save_menu_display.c) | | yes, eased out as it slides in | s35 580 |
 | Shop | Backdrop's side borders | left, right | `fn_801ABA30` (game/menus/shop_panels.c), through `fn_801C4074` and `fn_801C4D00` | | no; pinned already (backdrop) | shop 3542–4699; s35 65742–66988 (ship parts) |
 | Shop | Title box, gold window and the mode buttons (Buy, Sell, Exit) | left | `fn_801B66F8` (title box), `fn_801B6950` (gold), `fn_801B6420` (mode buttons), `fn_801AFAA4` (shop_panels.c) | | yes | shop 3542; s35 65752 |
 | Shop | Gold and price panel | left | `fn_801B2430` (shop_panels.c) | | yes | s35 65836 |

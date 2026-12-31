@@ -98,8 +98,8 @@ extern SkiesTaskRoot task_scheduler_root;
 extern void render_matrix_transform_direction(void *matrix, const void *in, void *out);
 
 /* The flying camera's kind (field_camera_kind_updates), and where its state keeps the view it
- * asks for: the eye and the angles camera_submit_request is given. */
-enum { FLYING_CAMERA = 13, CAMERA_TRACKED = 0x0C, CAMERA_EYE = 0x7C, CAMERA_ANGLES = 0x88 };
+ * asks for: the eye and the angles camera_submit_request is given. It looks at a point `over` the ship. */
+enum { FLYING_CAMERA = 13, CAMERA_TRACKED = 0x0C, CAMERA_OVER = 0x30, CAMERA_EYE = 0x7C, CAMERA_ANGLES = 0x88 };
 enum { ACTOR_POSE = 0x38, ACTOR_POSE_BEFORE = 0x104, POSE_BYTES = 0x24, FLOOR_RECORD_BYTES = 0x34 };
 enum { STEERING_HEAD = 0x18, REQUEST_BYTES = 0x14, ACTIVE_BYTES = 0x40, ANGLE_FLAGS_BYTES = 12 };
 
@@ -453,6 +453,72 @@ static int next_camera(Pose *out) {
                           *(const int *)(camera_active_request + 0x28), 0);
 }
 
+/* The turn of a camera without roll that looks along `forward`: columns right, up and back. */
+static int turn_toward(const float *forward, float out[3][3]) {
+    const float world_up[3] = {camera_up_vector.x, camera_up_vector.y, camera_up_vector.z};
+    float right[3], up[3], back[3] = {-forward[0], -forward[1], -forward[2]};
+    if (!unit(back)) {
+        return 0;
+    }
+    cross(world_up, back, right);
+    if (!unit(right)) {
+        return 0;
+    }
+    cross(back, right, up);
+    for (int r = 0; r < 3; r++) {
+        out[r][0] = right[r];
+        out[r][1] = up[r];
+        out[r][2] = back[r];
+    }
+    return 1;
+}
+
+/*
+ * look_round: --mouse-camera's turn since the tick's own, for this picture: the eye goes round the ship by it
+ * (mouse_camera.c's turn_about) and looks at the same point over the ship. The next tick's camera
+ * (worldmap_flying_camera) starts from the same turn, so the picture is where that one will be.
+ */
+static void look_round(const Pose *body, float yaw, float pitch, Pose *camera) {
+    const float *over = (const float *)(field_camera_state + CAMERA_OVER);
+    float eye[3], forward[3], before[3][3], after[3][3], turned[3][3];
+    float level, length, heading, height;
+    for (int i = 0; i < 3; i++) {
+        eye[i] = (float)(camera->at[i] - body->at[i]);
+        forward[i] = over[i] - eye[i];
+    }
+    level = sqrtf(eye[0] * eye[0] + eye[2] * eye[2]);
+    length = sqrtf(level * level + eye[1] * eye[1]);
+    if (!turn_toward(forward, before)) {
+        return;
+    }
+    heading = atan2f(eye[0], eye[2]) + yaw;
+    height = atan2f(eye[1], level) - pitch;
+    eye[0] = sinf(heading) * cosf(height) * length;
+    eye[1] = sinf(height) * length;
+    eye[2] = cosf(heading) * cosf(height) * length;
+    for (int i = 0; i < 3; i++) {
+        forward[i] = over[i] - eye[i];
+    }
+    if (!turn_toward(forward, after)) {
+        return;
+    }
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) {
+            turned[r][c] = 0.0f;
+            for (int k = 0; k < 3; k++) {
+                /* after * before^-1 * the camera's own, which keeps its roll */
+                for (int m = 0; m < 3; m++) {
+                    turned[r][c] += after[r][k] * before[m][k] * camera->turn[m][c];
+                }
+            }
+        }
+    }
+    memcpy(camera->turn, turned, sizeof(turned));
+    for (int i = 0; i < 3; i++) {
+        camera->at[i] = body->at[i] + eye[i];
+    }
+}
+
 static void ship_pose(const FieldActor *actor, int z, Pose *out) {
     pose_of_angles(out, &actor->position, actor->angle_x_s32, actor->angle + actor->turn, z);
 }
@@ -584,7 +650,9 @@ static void predict_ship(void) {
         ship->position.z = kept_ship.position.z + (float)(ships[1].at[2] - ships[0].at[2]);
     }
     ship_pose(ship, next_roll(ship, roll), &ships[2]);
+    skies_mouse_camera_ahead(1);
     worldmap_flying_camera(field_camera_state);
+    skies_mouse_camera_ahead(0);
     camera_state_update(field_camera_state);
     predicted = pose_of_camera(&cameras[2], (const Vec3f *)(field_camera_state + CAMERA_EYE),
                                (const int *)(field_camera_state + CAMERA_ANGLES),
@@ -923,6 +991,7 @@ void skies_live_picture(float past) {
     double place;
     float motion;
     int from;
+    float yaw, pitch;
     Pose body, camera;
     past = past < 0.0f ? 0.0f : past > 1.0f ? 1.0f : past;
     if (!skies_live_step) {
@@ -959,6 +1028,10 @@ void skies_live_picture(float past) {
         blend_poses(&cameras[0], &cameras[1], past, &camera);
     } else {
         blend_poses(&cameras[from], &cameras[from + 1 > 2 ? 2 : from + 1], place - from, &camera);
+    }
+    if (!on_foot && skies_pad_mouse_between(past, &yaw, &pitch)) {
+        const float radians = 3.14159265f / 32768.0f * eased;
+        look_round(&body, yaw * radians, pitch * radians, &camera);
     }
     if (had_previous) {
         model_matrix(&previous, before);

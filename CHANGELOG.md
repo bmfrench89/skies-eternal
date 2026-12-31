@@ -2,6 +2,28 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.2.0 (2026-12-31)
+
+Play with the mouse or a finger: battles, conversations, menus and the ship's camera. Everything new is optional and off by default.
+
+**Before you update:** save states made in 2.1 won't load in 2.2. If you're in the middle of something, load your state in 2.1 and save in the game itself first. Your real saves carry over as always.
+
+- **Mouse and touch battles.** Battles get a layout made for a mouse or a finger. Every command is a tile along the bottom, magic, S-moves and items open in one scrolling list, and you attack an enemy by clicking it. In ship battles you click a cannon or drag it onto the turn grid. It comes in four looks: Brass, Sea chart, Moonlit and Plain. Pick up a controller and the original wheel is back. Turn it on under Gameplay in the launcher. It works on Android too, but not with Japanese text yet.
+- **Click to interact.** Play with the pointer on the screen: a left click talks, opens doors, lands the ship, moves conversations on and picks lines in menus and shops, and a right click goes back. Hold the right button and move the mouse to look around. It's under Gameplay, and it isn't on Android.
+- **Mouse camera: now on the ship too.** Move the mouse to look around your ship while you fly. Let it rest and the view swings back behind you. A left click now does what A does as well.
+- **Mouse camera: no more beams in the way at Pirate Isle.** Under a roof there, the camera could end up inside it.
+- **Weather is faster.** In a full storm, the clouds take about a quarter less time to draw on computers, and 9 to 16% less on the Odin 2 and 3.
+- **Smooth motion holds up better in storms on handhelds.** It could drop to 30 pictures a second when the device was in fact keeping up. In one storm flight, an Odin 2 now shows 58 a second where it showed 43.
+- **Weather and Real clouds: dry rooms.** It no longer rains below deck on the Albatross at the start of the story, inside more than 25 other rooms, most of them aboard the Delphinus and the Little Jack, or in the halls of Soltis, where clouds could show through a wall. We're still going through the towns, so if you find rain indoors, tell us where.
+- **Weather waits until after the intro.** The opening now looks as the game made it, not dark and rainy. Weather comes in once you're off the enemy ship.
+- **Weather: cleaner storm clouds.** Clouds near the tornadoes no longer show a black, jagged patch when thin cloud surrounds your ship, and a tornado behind a bank of cloud fades into it smoothly.
+- **Real clouds and Weather on handhelds: no more grey film at a cloud wall.** It used to lie over your ship and the rocks near it.
+- **Real clouds: ship battles are clear again.** With Real clouds on, a ship battle could vanish in flat grey cloud, like the one against the Draco. Ship battles now keep the game's own clear sky, with Weather on too, so there are no storms in them any more.
+- **Cel shading:** no more jagged black lines around the clouds in ship battles.
+- **Widescreen fixes.** Attack names and the minimap no longer turn pale during glowing effects in ship battles. The save and load bar stops in the middle. In shops, the number you're buying stays next to its price, and the stat window keeps its shadow.
+- **A rare crash when quitting is fixed.** A save state still being written is now finished first.
+- **The credits:** no more thin lines across the pictures and under some names at higher resolutions.
+
 ## 2.1.0 (2026-12-30)
 
 Automatic saves, a mouse camera, and a fix for a crash when saving on a PS5.

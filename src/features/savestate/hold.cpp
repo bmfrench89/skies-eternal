@@ -225,6 +225,7 @@ void hold_game(const HoldPage &page) {
     if (keyboard_pad) {
         PADSetKeyboardActive(0, TRUE);
     }
+    skies_mouse_forget_click(); /* the page's, not the game's */
 }
 
 void hold_resume() {

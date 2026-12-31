@@ -556,6 +556,7 @@ extern int skies_new_game_plus_refuses(int slot); /* --new-game-plus (docs/new-g
 extern void skies_save_files_menu_opened(int loading);
 extern void skies_event_save_menu(int location); /* skies: --trace-events (src/devtools/events.c) */
 extern void card_menu_note(SkiesTask *task); /* skies: the menu the pilot reads (card_access.c) */
+extern void card_menu_note_load(SkiesTask *task); /* skies: and the one a click does */
 extern int skies_save_files_list_shown(void);
 extern void skies_save_files_set_list_shown(void);
 extern int skies_save_files_flip(void);
@@ -3338,5 +3339,6 @@ SkiesTask *card_menu_open_to_load(SkiesTask *owner, s32 value) {
     }
     menu->loaded_0A = 0;
     menu->opened_00 = (u8)value;
+    card_menu_note_load(object); /* skies: a click in it (menu_points.c) */
     return object;
 }

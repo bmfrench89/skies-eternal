@@ -328,7 +328,7 @@ static void show_walls(const Cell *cell, int row, int column, float x, float z, 
     const float own_x = WORLD_HALF_X - CELL_SIZE * ((float)column + 0.5f);
     const float own_z = WORLD_HALF_Z - CELL_SIZE * ((float)row + 0.5f);
 
-    for (int32_t i = 0; skies_cloud_walls_on != 0 && i < cell->file->count; i++) {
+    for (int32_t i = 0; skies_cloud_walls_on == 1 && i < cell->file->count; i++) {
         if (strncmp(records[i].name, "fldStorm1", sizeof(records[i].name)) == 0) {
             void *textures = NULL;
             const float place[3] = {records[i].place[0] - own_x + x, records[i].place[1],

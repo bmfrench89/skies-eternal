@@ -28,6 +28,10 @@ void skies_state_bytes(SkiesState *state, const char *name, void *data, size_t s
     (void)state, (void)data, (void)size, (void)name;
 }
 
+/* The mouse's right button. */
+static int right_down;
+int skies_mouse_right_held(void) { return right_down; }
+
 static int pointer_held;
 static float hand_x, hand_y;
 int skies_mouse_hold(int hold) { return pointer_held = hold; }
@@ -35,6 +39,34 @@ void skies_mouse_take(float *x, float *y) {
     *x = hand_x;
     *y = hand_y;
     hand_x = hand_y = 0.0f;
+}
+
+void skies_mouse_peek(float *x, float *y) {
+    *x = hand_x;
+    *y = hand_y;
+}
+
+/* A roof's edge at `roof_height` over everything on the -x side of `roof_edge`. */
+static int roof;
+static uint16_t floor_flags;
+static float roof_height, roof_edge, floor_height;
+int32_t ground_heights_above_below(uint32_t selector, Surfaces *result, int32_t count) {
+    (void)selector, (void)count;
+    result->above_found = roof != 0 && result->at.x < roof_edge && result->at.y < roof_height;
+    result->above = roof_height;
+    result->above_flags = (uint16_t)roof;
+    result->below_flags = floor_flags;
+    result->below_found = result->at.y > floor_height;
+    result->below = floor_height;
+    return 1;
+}
+
+int32_t ground_heights_below(int32_t selector, Under *result, int32_t count) {
+    (void)selector, (void)count;
+    result->found = result->at.y > floor_height;
+    result->height = floor_height;
+    result->flags = floor_flags;
+    return 1;
 }
 
 static int failures;
@@ -71,8 +103,162 @@ static int hand(float x, float y) {
     return skies_mouse_camera_read(1, &yaw, &pitch);
 }
 
+/* The ship's camera's step, as worldmap_flying_camera's: the eye 15 units off, at the angles it heads for. */
+static int look[2], wanted[2];
+static float ground = -1000.0f;
+static void fly(int moves, int input_allowed, int dpad) {
+    wanted[0] = -0x800; /* the view's own: from above, and to the ship's heading, 0 */
+    wanted[1] = 0;
+    skies_mouse_camera_fly(&base, &eye, wanted, 15.0f, ground, moves, input_allowed, dpad, look);
+}
+
+/* With --click-to-interact the pointer is free until the right button is held, on foot and behind the ship. */
+static void click_to_interact_tests(void) {
+    main_mode = 6;
+    skies_mouse_camera_set(0, 0);
+    CHECK(!skies_mouse_camera());
+    skies_click_to_interact_set(1);
+    CHECK(skies_mouse_camera() && skies_click_to_interact());
+    for (kind = 1;; kind = 13) {
+        CHECK(!hand(10.0f, 0.0f) && !pointer_held);
+        right_down = 1;
+        CHECK(hand(10.0f, 0.0f) && pointer_held && yaw < 0);
+        right_down = 0;
+        CHECK(!hand(10.0f, 0.0f) && !pointer_held);
+        if (kind == 13) {
+            break;
+        }
+    }
+    kind = 1;
+    /* the mouse camera as well: the same; and alone, as it was */
+    skies_mouse_camera_set(1, 0);
+    CHECK(!hand(10.0f, 0.0f) && !pointer_held);
+    skies_click_to_interact_set(0);
+    CHECK(hand(10.0f, 0.0f) && pointer_held);
+    hand(0.0f, 0.0f);
+    skies_mouse_camera_set(0, 0);
+}
+
+static void flying_tests(void) {
+    float heading, height, length, was, yaw_between, pitch_between;
+    int i;
+
+    kind = 13;
+    main_mode = 6;
+    skies_mouse_camera_set(0, 0);
+    eye = (Point){base.x, base.y + 15.0f * sinf(RADIANS(0x800)), base.z + 15.0f * cosf(RADIANS(0x800))};
+    skies_mouse_camera_turn(0, 0, 0);
+    fly(1, 1, 0);
+    CHECK(wanted[0] == -0x800 && wanted[1] == 0 && look[0] == 0 && look[1] == 0); /* off: the console's */
+
+    /* The pointer is held behind the ship, and a tick turns 15 degrees at most. */
+    skies_mouse_camera_set(1, 0);
+    fly(1, 1, 0);
+    CHECK(wanted[0] == -0x800 && wanted[1] == 0);
+    hand_x = 400.0f;
+    CHECK(skies_mouse_camera_read(1, &yaw, &pitch) && pointer_held && yaw == -FLYING_PER_TICK);
+    waiting_yaw = 0.0f;
+
+    /* A turn is there at once: in the angles it heads for, in its own, and the eye that is seen from. */
+    skies_mouse_camera_turn(-0x800, 0x400, 0);
+    fly(1, 1, 0);
+    CHECK(wanted[1] == -0x800 && wanted[0] == -0x400 && look[1] == -0x800 && look[0] == 0x400);
+    way(&base, &eye, &heading, &height, &length);
+    CHECK(near(heading, RADIANS(-0x800)) && near(height, RADIANS(0x400)) && near(length, 15.0f));
+    fly(1, 1, 0); /* one read's turn is one step's */
+    CHECK(look[1] == 0 && look[0] == 0 && wanted[1] == -0x800);
+
+    /* Up and down it stops at 60 degrees in all, and turning back answers at once. */
+    for (i = 0; i < 10; i++) {
+        skies_mouse_camera_turn(0, 0x800, 0);
+        fly(1, 1, 0);
+    }
+    CHECK(wanted[0] == FLYING_STEEPEST);
+    skies_mouse_camera_turn(0, -0x100, 0);
+    fly(1, 1, 0);
+    CHECK(wanted[0] == FLYING_STEEPEST - 0x100);
+    /* Near the ground the eye stays over it; the console's own angle is left alone. */
+    ground = base.y - 3.0f - 7.5f;
+    fly(1, 1, 0);
+    CHECK(near(RADIANS(wanted[0]), 3.14159265f / 6.0f));
+    ground = base.y;
+    fly(1, 1, 0);
+    CHECK(wanted[0] <= 0 && wanted[0] >= -1);
+    ground = -1000.0f;
+
+    /* All the way round, and past it. */
+    for (i = 0; i < 40; i++) {
+        skies_mouse_camera_turn(0x800, 0, 0);
+        fly(1, 1, 0);
+        CHECK(wanted[1] >= -0x8000 && wanted[1] <= 0x8000);
+    }
+
+    /* The hand rests: the look stays a second and a half, then goes back while the ship flies on, gently. */
+    fly(1, 1, 9); /* the D-pad picks a view: the look is gone */
+    CHECK(wanted[1] == 0 && wanted[0] == -0x800);
+    for (i = 0; i < 4; i++) {
+        skies_mouse_camera_turn(0x800, 0, 0);
+        fly(1, 1, 0);
+    }
+    for (i = 0; i < RESTS; i++) {
+        skies_mouse_camera_turn(0, 0, 0);
+        fly(1, 1, 0);
+    }
+    CHECK(wanted[1] == 0x2000);
+    fly(0, 1, 0);
+    for (i = 0; i < 300; i++) { /* it hovers: it stays */
+        skies_mouse_camera_turn(0, 0, 0);
+        fly(0, 1, 0);
+    }
+    CHECK(wanted[1] == 0x2000);
+    fly(1, 1, 0);
+    for (was = (float)wanted[1], i = 0; i < 150; i++) {
+        /* The live step's look ahead is what the next read and step then do, and changes nothing. */
+        int ahead_yaw;
+        skies_mouse_camera_ahead(1);
+        fly(1, 1, 0);
+        ahead_yaw = wanted[1];
+        skies_mouse_camera_ahead(0);
+        skies_mouse_camera_turn(0, 0, 0);
+        fly(1, 1, 0);
+        CHECK(wanted[1] == ahead_yaw);
+        CHECK((float)wanted[1] <= was && was - (float)wanted[1] < (float)0x200 && look[1] == 0);
+        was = (float)wanted[1];
+    }
+    CHECK(wanted[1] == 0);
+
+    /* Between two ticks, what the hand has moved so far, limited as the next step will limit it, and kept for it. */
+    hand_x = -10.0f;
+    hand_y = 0.0f;
+    CHECK(skies_mouse_camera_between(1, &yaw_between, &pitch_between) && yaw_between > 181.0f && yaw_between < 183.0f &&
+          pitch_between == 0.0f && hand_x == -10.0f);
+    yaw_between = 0.0f;
+    pitch_between = 0x9000;
+    CHECK(skies_mouse_camera_between(0, &yaw_between, &pitch_between) && pitch_between == (float)FLYING_PER_TICK);
+
+    /* A scene has the ship: no turn, the look goes, and the pointer is let go. */
+    skies_mouse_camera_turn(0x800, 0, 0);
+    fly(1, 1, 0);
+    for (i = 0; i < 60; i++) {
+        skies_mouse_camera_read(1, &yaw, &pitch);
+        skies_mouse_camera_turn(0x100, 0, 0);
+        fly(1, 0, 0);
+        CHECK(look[1] == 0);
+    }
+    CHECK(wanted[1] == 0 && !pointer_held && !skies_mouse_camera_between(1, &yaw_between, &pitch_between));
+
+    /* On foot again: nothing of it is left. */
+    fly(1, 1, 0);
+    skies_mouse_camera_turn(0x800, 0, 0);
+    fly(1, 1, 0);
+    kind = 1;
+    skies_mouse_camera_turn(0, 0, 0);
+    CHECK(look_yaw == 0.0f && look_pitch == 0.0f);
+    skies_mouse_camera_set(0, 0);
+}
+
 /* A turn by `turn` a read, with the mouse or the stick, past the corner of a house, as measured in the game
- * (2026-12-29): the camera steps twice a read, and the walls pull the point in from 44 units to 18.5, in the
+ * (2026-12-29): a turn every second step, and the walls pull the point in from 44 units to 18.5, in the
  * turn's own step or (`late`) the one after. The way to where the camera heads meets the corner `phase` into a
  * read. The stick's eye is 8 degrees behind there. Gives the eye's heading behind the corner, in degrees, and
  * its distance from him after each step. */
@@ -125,6 +311,65 @@ static float stick_out(const Path *stick, float behind) {
                                       (stick->behind[tick] - stick->behind[tick - 1]);
 }
 
+/* Under the edge of a roof (Pirate Isle's, 2026-12-31: the point the camera heads for just under its ceiling). */
+static void ceiling_tests(void) {
+    const Point high = {base.x, base.y + 10.0f, base.z + 49.0f};
+    Point low = high;
+
+    roof = 0x1400;
+    roof_height = high.y + 0.4f;
+    roof_edge = 1000.0f;
+    /* The stick's camera, or one he walks with, is the console's. */
+    placed = 0;
+    CHECK(skies_mouse_camera_height(&base, &high) == high.y);
+    /* The mouse's stays under it. */
+    placed = 1;
+    CHECK(near(skies_mouse_camera_height(&base, &high), roof_height - UNDER_CEILING));
+    /* Not nearer to a floor than the probes go: a boardwalk under it. */
+    floor_height = high.y - 11.0f;
+    CHECK(near(skies_mouse_camera_height(&base, &high), high.y - 2.0f));
+    floor_height = high.y - 7.0f;
+    CHECK(skies_mouse_camera_height(&base, &high) == high.y);
+    /* The roof's own slope below it is no floor. */
+    floor_flags = CEILING;
+    CHECK(near(skies_mouse_camera_height(&base, &high), roof_height - UNDER_CEILING));
+    floor_flags = 0;
+    floor_height = 0.0f;
+    /* Never under the point it looks at, and nothing from a floor above or a ceiling far up. */
+    roof_height = base.y + 2.0f;
+    low.y = base.y + 1.9f;
+    CHECK(near(skies_mouse_camera_height(&base, &low), base.y));
+    roof_height = high.y + UNDER_CEILING + 0.1f;
+    CHECK(skies_mouse_camera_height(&base, &high) == high.y);
+    roof_height = high.y + 0.4f;
+    roof = 0x1000;
+    CHECK(skies_mouse_camera_height(&base, &high) == high.y);
+    /* It heads down before it is under the edge: 10 degrees are 8.5 units here. */
+    roof = 0x1400;
+    roof_edge = high.x - 8.0f;
+    CHECK(near(skies_mouse_camera_height(&base, &high), roof_height - UNDER_CEILING));
+    roof_edge = high.x - 9.0f;
+    CHECK(skies_mouse_camera_height(&base, &high) == high.y);
+    /* A boardwalk between the eye and where it heads: over it in one step, and no higher than there. */
+    skies_mouse_camera_set(1, 0);
+    low.y = high.y - 15.0f;
+    floor_height = high.y - 10.0f;
+    CHECK(near(skies_mouse_camera_over(&high, &low), high.y - 1.0f));
+    floor_height = high.y - 5.0f;
+    CHECK(skies_mouse_camera_over(&high, &low) == high.y);
+    floor_flags = CEILING;
+    CHECK(skies_mouse_camera_over(&high, &low) == low.y);
+    floor_flags = 0;
+    placed = 0;
+    CHECK(skies_mouse_camera_over(&high, &low) == low.y);
+    placed = 1;
+    floor_height = 0.0f;
+    CHECK(skies_mouse_camera_over(&high, &low) == low.y);
+    skies_mouse_camera_set(0, 0);
+    roof = 0;
+    placed = 0;
+}
+
 int main(void) {
     /* Behind him, looking along -z, 11.25 degrees up. */
     const Point start = {100.0f, 14.0f + 50.0f * sinf(RADIANS(0x800)), -30.0f + 50.0f * cosf(RADIANS(0x800))};
@@ -132,6 +377,7 @@ int main(void) {
     int angle, i;
     float distance;
 
+    ceiling_tests();
     focus = eye = start;
 
     /* Off: nothing is held, read or turned. */
@@ -323,6 +569,10 @@ int main(void) {
     CHECK(!skies_camera_control() && !pointer_held);
     skies_mouse_camera_turn(5, 0, 1);
     CHECK(skies_camera_control());
+
+    replayed = 0;
+    click_to_interact_tests();
+    flying_tests();
 
     if (failures == 0) {
         printf("mouse camera: all tests passed\n");

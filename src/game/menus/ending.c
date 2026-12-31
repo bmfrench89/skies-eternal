@@ -13,6 +13,7 @@
 #include "main_mode.h"
 #include "pad_record.h"
 #include "draw_context.h"
+#include "render_state.h"
 
 typedef unsigned int u32;
 
@@ -184,11 +185,43 @@ void ending_task_step(void);
 void ending_credits(EndingObject *obj);
 void ending_fill_credit_entries(SkiesTask *state);
 
+/*
+ * ending_pictures_clamp, ending_pictures_wrap: hold the ending's pictures at their edges while one
+ * is drawn, and put the wrap back.
+ *
+ * Game: none, this is the port's. Retail draws these pictures with repeating textures, so where a
+ *   pixel's middle isn't a texel's, an edge is mixed with the opposite edge. Above the console's size
+ *   that drew dark lines on the joins of a page's six pictures and a dashed line, the top of a sheet's
+ *   letters, under some names. Dolphin shows both very faintly at the console's size; the port, whose
+ *   pixels fall on the texels there, neither.
+ * In: ending_pictures_wrap: the two wraps ending_pictures_clamp returned.
+ * Out: ending_pictures_clamp: the wraps that were set, S in the high half and T in the low.
+ * Side effects: render_state_current's wraps and bound key (-1, so the next bind loads again).
+ * Confirmed: on the Mac (2026-12-31), the Gordo page and the last page: both lines are gone at 2x and
+ *   no pixel differs at 1x. A thin outline stays round the last page's small title strip at 2x; it is
+ *   in the large picture under it.
+ */
+static u32 ending_pictures_clamp(void) {
+    u32 before = ((u32)(u16)render_state_current.wrap_s << 16) | (u16)render_state_current.wrap_t;
+
+    render_state_current.wrap_s = 0;
+    render_state_current.wrap_t = 0;
+    render_state_current.current_48 = -1;
+    return before;
+}
+
+static void ending_pictures_wrap(u32 before) {
+    render_state_current.wrap_s = before >> 16;
+    render_state_current.wrap_t = before & 0xFFFF;
+    render_state_current.current_48 = -1;
+}
+
 /* --- 0x801C8BC0: draw a quad from a rectangle record, when it is on screen --- */
 
 void ending_draw_rect_quad(void *resource, f32 x_offset, f32 y_offset,
                  f32 depth, EndingDrawRectQuadRect *rect, u32 flags) {
     f32 values[8];
+    u32 wraps;
 
     if (y_offset < -512.0f) {
         return;
@@ -209,8 +242,10 @@ void ending_draw_rect_quad(void *resource, f32 x_offset, f32 y_offset,
     values[7] = rect->coords[7];
 
     sprite_rect_begin(1);
+    wraps = ending_pictures_clamp(); /* skies: no opposite edge above the console's size */
     sprite_rect_bind_texture_and_colour(rect->value, flags);
     sprite_rect_draw(values, depth);
+    ending_pictures_wrap(wraps);
     sprite_rect_empty_stub();
 }
 
@@ -245,9 +280,11 @@ void ending_draw_textured_quad(EndingDrawTexturedQuadTable *table, EndingDrawTex
     u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     EndingDrawTexturedQuadVertex out[4];
     EndingDrawTexturedQuadTexture *texture;
+    u32 wraps;
 
     texture = HOST(((EndingDrawTexturedQuadEntry *)HOST(table->entries))[index].texture);
     render_texture_select_list(table);
+    wraps = ending_pictures_clamp(); /* skies: no opposite edge above the console's size */
     render_texture_bind_by_key(*(u32 *)HOST(texture->data));
 
     out[0].x = x;
@@ -275,6 +312,7 @@ void ending_draw_textured_quad(EndingDrawTexturedQuadTable *table, EndingDrawTex
     out[3].v = 1.0f;
     out[3].color = color;
     primitive_textured_strip_2d(out, 4, flags);
+    ending_pictures_wrap(wraps);
 }
 
 /* --- 0x801C8DF0: the ending sequence's task step --- */

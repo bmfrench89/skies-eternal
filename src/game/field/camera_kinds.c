@@ -1719,11 +1719,18 @@ s32 worldmap_camera_view_by_dpad(s32 index, s32 flags)
  * Side effects: updates +0xE6 through worldmap_camera_view_by_dpad, sets the view (+0x08, the entry's low
  *   byte; also worldmap_camera_view), offsets pitch and heading from worldmap_view_angle_offsets, writes the
  *   camera position, transform and smoothed angles (+0x70/+0x74).
+ *   With --mouse-camera (port) the player's look is added to the angles.
  * Confirmed: seen in the port (view 4 below the ship after the Blackbeard battle; PR #93;
  *   docs/game/world-map.md, "Camera views").
  */
+/* skies: --mouse-camera (src/features/camera/mouse_camera.c), off by default: the angles stay as they are. */
+extern void skies_mouse_camera_fly(const void *ship, void *eye, s32 *wanted, float distance, float ground, int moves,
+                                   int input_allowed, int dpad, s32 *turn);
+
 void worldmap_flying_camera(u8 *object)
 {
+    s32 look[2];
+    s32 moves;
     Vec3f displacement;
     Vec3f rotated;
     Vec3f position;
@@ -1743,6 +1750,7 @@ void worldmap_flying_camera(u8 *object)
     displacement.x = position.x - *(float *)(object + 0x0C);
     displacement.y = position.y - *(float *)(object + 0x10);
     displacement.z = position.z - *(float *)(object + 0x14);
+    moves = displacement.x != 0.0f || displacement.y != 0.0f || displacement.z != 0.0f; /* skies */
 
     angle = angle_difference_wrapped(rotation[1], *(s32 *)(object + 0x3C));
     if (angle != 0) {
@@ -1773,6 +1781,10 @@ void worldmap_flying_camera(u8 *object)
         worldmap_view_angle_offsets[*(s16 *)(object + 0x08) * 2];
     *(s32 *)(object + 0x44) +=
         worldmap_view_angle_offsets[*(s16 *)(object + 0x08) * 2 + 1];
+    /* skies: --mouse-camera: the player's look round the ship, on top of the view's angles. */
+    skies_mouse_camera_fly(object + 0x0C, object + 0x7C, (s32 *)(object + 0x40), *(float *)(object + 0xCC),
+                           ship_ground_height, moves, player_script_held == 0 && actor_has_script_target(player_actor) == 0,
+                           pad_record_table[5]->pressed & 0xF, look);
 
     *(float *)(object + 0x24) =
         *(float *)(object + 0x0C) + *(float *)(object + 0x30);
@@ -1784,6 +1796,8 @@ void worldmap_flying_camera(u8 *object)
     camera_rotation_from_points((s32 *)(object + 0x70),
                 (Vec3f *)(object + 0x0C),
                 (Vec3f *)(object + 0x4C));
+    *(s32 *)(object + 0x70) += look[0]; /* skies: there at once: the steps below ease the rest */
+    *(s32 *)(object + 0x74) += look[1];
     *(s32 *)(object + 0x70) =
         angle_step_toward_scaled(*(s32 *)(object + 0x40), *(s32 *)(object + 0x70),
                     0x800, 0x1000);

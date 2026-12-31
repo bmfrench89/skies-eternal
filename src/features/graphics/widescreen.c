@@ -163,6 +163,7 @@ static int last_stretched;
  * 3 each primitive to the side its centre is on, if it reaches within NEAR_SIDE of that
  * side. */
 static int pin_side;
+static int pin_whole; /* what spans the screen is pinned too (skies_widescreen_pin_whole) */
 static float span_left, span_right;
 /* Pinned art drawn smaller (skies_widescreen_pin_scale): its size, 1 as drawn, and the
  * 2D point it shrinks towards. */
@@ -758,7 +759,8 @@ int skies_widescreen_stretch(int count, float *x, float *y, float *z, const unsi
         top = fminf(top, eye_y);
         bottom = fmaxf(bottom, eye_y);
     }
-    const int spans = low <= FILL_MARGIN && high >= SCREEN_WIDTH - FILL_MARGIN;
+    /* Under a pin whose window is nearly as wide as the screen, its shadow spans it and is no fill. */
+    const int spans = low <= FILL_MARGIN && high >= SCREEN_WIDTH - FILL_MARGIN && !(pin_whole && pin_side != 0);
     /* In a backdrop (skies_widescreen_backdrop): its paper layer (mode 1: the tiles, and
      * the results' 256-pixel compass, which fills a 4x4 hole in them and would leave
      * gaps if it kept its width) and its strips (at most STRIP high: border rows,
@@ -1055,6 +1057,21 @@ int skies_widescreen_pin_by(float shift) {
     span_left = shift;
     span_right = shift;
     return previous;
+}
+
+/*
+ * skies_widescreen_pin_whole (port; for a window nearly as wide as the 4:3 screen, such as the shop's
+ * stat comparison, whose shadow reaches from side to side).
+ * In: on: from here, a piece drawn under a pin moves with it even when it spans the 640; 0 for the usual
+ *   rule, where such a piece is a fill and stretches across the wide frame.
+ * Out: none.
+ * Side effects: ends an open primitive when it changes. Nothing with the feature off.
+ */
+void skies_widescreen_pin_whole(int on) {
+    if (enabled && on != pin_whole) {
+        skies_gx_end();
+        pin_whole = on;
+    }
 }
 
 /*

@@ -13,6 +13,9 @@ build/macos-release/skies-eternal --disc <disc> --weather[=drift|storm|rain|snow
 sail into (Endymion, 2026-12-25). Nothing is drawn from the game's random chain, and the game reads
 nothing of it.
 
+**Not in the intro.** From a new game's start until the way off Alfonso's ship there is no weather in any mode, so a new player first
+sees the game's own look (Endymion, 2026-12-30; [real-clouds.md](real-clouds.md) has the rule).
+
 | Mode | What there is |
 | --- | --- |
 | `drift` (the default) | Three storms drift slowly over the world map. Seen from afar each is a dark tower with lightning in it and curtains of rain below; sail under one and it rains on the ship. On foot under an open sky, rain comes and goes over nine minutes. |
@@ -289,6 +292,17 @@ A second of these settings is 60 of the game's pictures (`skies_vi_frames`), whi
   storm's underside in white scraps (its light ray left the slab at once, so nothing shaded it); the
   underside had flat plates and a cut-off base (its unevenness was clamped, and hung below the slab);
   bolts ended in a blunt stub with ticks at their joints; a dim scene went black.
+- It rained in rooms with a sky in their windows: 185 of the disc's 254 scenes rain with `storm`, and some twenty of those are indoors, most aboard the
+  Delphinus (Mac, 2026-12-30, edb41120). No one model tells such a scene from a deck, so whole scenes are listed (`indoor_scenes`,
+  real_clouds.cpp), and cabins of cutscenes that go outside as well by a model that holds the camera (`rooms`). In both the room is left as
+  the game draws it, and the storm keeps the sky (`weather.y` 2): made calm with the room, the windows showed a flat grey one (6f174819).
+  The Albatross right after the intro (me032a) was missed until 2.2: it has no deck, and its cabin, hold and bridge are now the same to 1 of 255
+  as without weather, but for the windows (Mac, 2026-12-31, 54c889ca).
+  Its round looked at each scene where it opens. The later Little Jack (me033a: its bridge and the room below) and the bridges of me247a, before and
+  after the Draco (Vigoro's, Belleza's, the Delphinus's), share a scene with open decks and have a row each in `rooms`, traced on every tick:
+  the switch falls on the cut, and the open shots are the same to the pixel as before (Mac, 2026-12-31, on 5c389d05). So has
+  Gregorio's bridge in the flashback of me242a (f8149ebb). Still wet: the tavern
+  and the inn of Lower Valua (me005a, me005b); other towns' houses haven't been looked at.
 - A battle on a ship's deck stayed dry: its stage has a backdrop the clouds don't take for a sky (`sky draws 0`),
   and the rain waited for one. A battle now rains when the field or world map it began on showed its sky, and
   keeps the weather it began in; its own backdrop stays, darkened. Seen

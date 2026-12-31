@@ -84,6 +84,15 @@ static int turn_loss;                /* HP lost to the enemy so far this turn */
 static int silencer;                 /* the enemy has silenced the crew in this battle */
 static int worst_turn, worst_round;  /* the most lost in a turn, and in a round of figure 10 */
 
+/* `broadside` lines: what lost tries taught of a ship battle's hits. */
+#define LESSONS 8
+static struct {
+    int route;   /* the battle's route word */
+    int percent; /* of the ship's HP that one hit takes */
+    int below;   /* in turns that begin with the enemy at or under this per cent of its HP */
+} broadsides[LESSONS];
+static int broadside_count;
+
 static int kits_plenty;              /* the hold has CARE_KITS and more */
 static int mending;                  /* this turn's last round is kept for the last member's kit */
 static int topping_now, topping_turns; /* the last shot waits for repairs this turn; the turns it has waited */
@@ -105,6 +114,16 @@ int skies_ship_driver_policy(const char *name) {
         }
     }
     return 0;
+}
+
+int skies_ship_driver_warn(int route, int percent, int below) {
+    if (broadside_count == LESSONS || percent < 1 || percent > 100 || below < 1 || below > 100) {
+        return 0;
+    }
+    broadsides[broadside_count].route = route;
+    broadsides[broadside_count].percent = percent;
+    broadsides[broadside_count++].below = below;
+    return 1;
 }
 
 void skies_ship_driver_begin(int which) {
@@ -277,6 +296,20 @@ static void care_watch(void) {
     silencer |= ship_silenced();
 }
 
+/* The hits a lost try taught count as seen, two a turn, from the turn they may come in. Route 547 was lost
+ * twice in the first turn that brought them, about 20,000 of 36,000 HP in its first round and in its last. */
+static void care_lessons(void) {
+    int maximum, i, theirs = ship_side_hp(1, NULL);
+    ship_side_hp(0, &maximum);
+    for (i = 0; i < broadside_count; i++) {
+        if (broadsides[i].route == skies_sense_route_word() && theirs <= enemy_first / 100 * broadsides[i].below) {
+            int hit = maximum / 100 * broadsides[i].percent;
+            worst_round = hit > worst_round ? hit : worst_round;
+            worst_turn = hit * 2 > worst_turn ? hit * 2 : worst_turn;
+        }
+    }
+}
+
 /* Whether the turn should end with a kit: another turn like the worst after this one could sink the ship,
  * and with an enemy that has more than twice its HP, two could. A kit ordered once the ship is low comes
  * too late when the enemy acts first in the round: route 545 was lost so in turn 7, 33 kits in the hold. */
@@ -297,6 +330,7 @@ static void care_turn(void) {
         kits += ship_effect(SHIP_CARD_SHIP_ITEM, ids[i], &amount) == SHIP_EFFECT_REPAIR ? ship_item_held(ids[i]) : 0;
     }
     kits_plenty = kits >= CARE_KITS;
+    care_lessons();
     mending = mend_due();
     skies_events_note("shipkits %d mending %d", kits, mending);
     for (i = 0; i < SHIP_MEMBERS; i++) {
@@ -410,6 +444,41 @@ static int place_aside(Order *out, int member, int kind, int id, int early) {
         }
     }
     return best >= 0 && place_in(out, member, kind, id, best);
+}
+
+/* A repair for a hit still to come: between the first round the enemy can hit in and the turn's last, where
+ * the guns could use the round least. In the first it is wasted whenever the party's card plays before the
+ * enemy's (ship_card_score_clash), and in the last the enemy's mostly plays first. Route 547 was lost in turn 6
+ * with a kit in both: 20,520 taken after the first at full HP, and the next hit before the second. */
+static int place_between(Order *out, int member, int kind, int id) {
+    int round, first = 0, best = -1, best_worth = 0;
+    while (first < ship_rounds() && round_theirs[first] <= 0) {
+        first++;
+    }
+    for (round = first + 1; round < ship_rounds() - 1; round++) {
+        int worth;
+        if ((tried[member] & (1u << round)) != 0 || !ship_round_open(member, kind, -1, round)) {
+            continue;
+        }
+        worth = round_worth(member, round);
+        if (best < 0 || worth < best_worth) {
+            best = round;
+            best_worth = worth;
+        }
+    }
+    return best >= 0 && place_in(out, member, kind, id, best);
+}
+
+/* Whether a member before this one repairs in a round that is neither the turn's first nor its last. */
+static int mends_between(int member) {
+    int i, amount;
+    for (i = 0; i < member && i < planned_count; i++) {
+        if (planned[i].round > 0 && planned[i].round < ship_rounds() - 1 &&
+            ship_effect(planned[i].kind, planned[i].id, &amount) == SHIP_EFFECT_REPAIR) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* How many commands of an effect the members before this one give this turn. */
@@ -596,9 +665,16 @@ static int care(Order *out, int member, int spirit) {
         place_aside(out, member, found.kind, found.id, hp + healed > full)) { /* else the first round is a repair's */
         return 1;
     }
+    /* A turn like the worst takes a full ship: whatever else is planned, one repair falls between its hits. */
+    if (worst_turn >= maximum && !mends_between(member) &&
+        best_effect(&found, member, SHIP_EFFECT_REPAIR, maximum, least, kits_plenty ? ITEMS_ONLY : 1) &&
+        place_between(out, member, found.kind, found.id)) {
+        return 1;
+    }
     if (heavy && planned_times(member, SHIP_EFFECT_REPAIR) < 2 && missing + worst_turn / 2 >= maximum / 100 * CARE_KEEP &&
         best_effect(&found, member, SHIP_EFFECT_REPAIR, missing + worst_turn / 2, least, kits_plenty) &&
-        place_aside(out, member, found.kind, found.id, 0)) {
+        ((missing < maximum / 100 * CARE_KEEP && place_between(out, member, found.kind, found.id)) ||
+         place_aside(out, member, found.kind, found.id, 0))) {
         return 1;
     }
     if (spirit * 4 < spirit_max && planned_effect(member, SHIP_EFFECT_SPIRIT) == 0 &&

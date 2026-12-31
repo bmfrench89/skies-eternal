@@ -76,7 +76,10 @@ flags; with every option at its first value, the game plays as the console did.
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
 | | A button for every battle command | `--battle-buttons` |
+| | Mouse and touch battles | `--battle-bar` |
+| | Mouse and touch battles' look: Brass, Sea chart, Moonlit, Plain | `--battle-bar-theme <name>` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
+| | Click to interact: Off, On (not on Android) | `--click-to-interact` |
 | | Mouse camera: Off, On, Inverted up and down (not on Android) | `--mouse-camera[=inverted]` |
 | | Mouse sensitivity: 25% to 300% (not on Android) | `--mouse-sensitivity <percent>` |
 | | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |

@@ -66,7 +66,8 @@ right shoulder button is Z, and the Menu button is Start.
   them loading, so keep saving in the game too.
 - Automatic saves: every few minutes the game saves by itself. The states are in the
   Automatic column of the slots, the saves on Continue's Automatic page.
-- Mouse camera, for looking around on foot: turn it on under Gameplay in the launcher.
+- Mouse camera, for looking around on foot and on the ship, Click to interact, and Mouse and
+  touch battles: turn them on under Gameplay in the launcher.
 - Cheats menu: L + R + Start.
 - Quit: L + R + Start, then Quit game at the bottom of the menu.
 

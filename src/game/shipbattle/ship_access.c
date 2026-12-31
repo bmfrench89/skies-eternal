@@ -34,7 +34,9 @@ typedef unsigned int u32;
 
 /* A ship's cannon, retail 0x22 bytes. */
 typedef struct AccessCannon {
-    u8 pad_00[0x14];
+    char name[0x11];
+    u8 pad_11;
+    s16 id;              /* the part, from 0x190 */
     s8 kind;             /* SHIP_CANNON_*, negative with none fitted */
     s8 element;          /* the enemy's modifier that scales it (ship_deal_next_card's byte_09) */
     s16 attack;          /* ship_card_effect_accumulate_damage's power */
@@ -129,6 +131,11 @@ extern AccessRouteWords party_route;
 extern ShipRouteRecord *ship_route_entry;
 extern ShipRoute *ship_selected_route;
 extern ItemRecord ship_item_records[];
+extern char *ship_part_descriptions[];
+extern char *ship_item_descriptions[];
+extern char *item_descriptions[];
+extern char *item_category4_help_texts[]; /* the spells' */
+extern void *crew_help_texts[];
 extern u8 game_progress[];       /* +0x328 the characters at the guns, a byte each */
 extern u8 party_derived_stats[]; /* 0x78 bytes a character; +0x48 the bonus to a main gun's attack */
 extern void (*card_effect_handlers[])(s8 *record, s32 index);
@@ -142,6 +149,7 @@ extern void ship_card_effect_side_flag_02(s8 *card);
 
 extern u8 *ship_party_record(void);
 extern int ship_command_wheel_is_in_mode(void);
+extern s32 ship_member4_second_kind_available(void);
 extern s32 ship_command_row_available(s32 target, s32 row, s32 kind, s32 member, s32 count);
 extern s32 ship_item_usable_index(s32 mode, AccessItem *items, s32 index);
 extern s32 ship_value_meets_threshold(s32 value);
@@ -306,6 +314,12 @@ int ship_can_cannon(int member, int cannon) {
     return ship_battle_menu.points >= cost ? cost : -1;
 }
 
+/* ship_command_entry_menu only buzzes for the special cannon before it is available (no C! round in the
+ * turn); after that it asks for the round, or says why not. */
+int ship_special_answers(void) {
+    return ship_member4_second_kind_available() != 0;
+}
+
 /* As the menu moves a gun's last round: a secondary cannon's while ship_command_bound_selection
  * allows the next (its reach and the points), a torpedo's by its reach
  * (ship_command_selection_adjust_endpoint). Rounds of this turn and the next. */
@@ -428,6 +442,67 @@ int ship_can_crew(int id) {
         }
     }
     return ship_crew_cost(id);
+}
+
+/* --- what the menus show of them --- */
+
+const char *ship_command_name(int kind, int id) {
+    switch (kind) {
+    case SHIP_CARD_CANNON:
+        return ship_cannon_kind(id) >= 0 ? party()->ship.cannons[id].name : 0;
+    case SHIP_CARD_MAGIC:
+        return id >= 0 && id < 0x24 ? magic_records[id].name : 0;
+    case SHIP_CARD_SHIP_ITEM:
+        return id >= 0x1E0 && id < 0x1FE ? ship_item_records[id - 0x1E0].name : 0;
+    case SHIP_CARD_ITEM:
+        return id >= 0xF0 && id < 0x140 ? item_records[id - 0xF0].name : 0;
+    case SHIP_CARD_CREW:
+        return id >= 0 && id < SHIP_CREW_COUNT ? crew_records[id].name : 0;
+    }
+    return 0;
+}
+
+/* As the menus' own help (X): ship_party_member_show_name, show_skill_name and the items' and the
+ * crew's in ship_command_menu_item and ship_command_menu_option. */
+const char *ship_command_help(int kind, int id) {
+    if (ship_command_name(kind, id) == 0) {
+        return 0;
+    }
+    switch (kind) {
+    case SHIP_CARD_CANNON:
+        return party()->ship.cannons[id].id >= 0x190 ? ship_part_descriptions[party()->ship.cannons[id].id - 0x190] : 0;
+    case SHIP_CARD_MAGIC:
+        return item_category4_help_texts[id];
+    case SHIP_CARD_SHIP_ITEM:
+        return ship_item_descriptions[id - 0x1E0];
+    case SHIP_CARD_ITEM:
+        return item_descriptions[id - 0xF0];
+    case SHIP_CARD_CREW:
+        return crew_help_texts[id];
+    }
+    return 0;
+}
+
+int ship_cannon_cost(int cannon) {
+    return ship_cannon_kind(cannon) < 0 ? -1 : party()->ship.cannons[cannon].cost[0] + party()->ship.cannons[cannon].cost[1];
+}
+
+/* As ship_item_menu_build_rows counts them: the window's entries hold places in the party's list. */
+int ship_item_left(int kind, int id) {
+    const AccessItem *items = kind == SHIP_CARD_SHIP_ITEM ? party()->ship_items : party()->items;
+    int i, round;
+
+    for (i = 0; i < (kind == SHIP_CARD_SHIP_ITEM ? 30 : 80); i++) {
+        if (items[i].id == id) {
+            int left = items[i].count;
+            for (round = 0; round < ship_rounds(); round++) {
+                const s8 *entry = &ship_command_window[0x14 + round * 5];
+                left -= entry[0] == kind && entry[2] == i;
+            }
+            return left;
+        }
+    }
+    return 0;
 }
 
 /* --- the two ships --- */

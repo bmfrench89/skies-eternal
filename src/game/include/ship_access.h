@@ -102,6 +102,15 @@ int ship_crew_cost(int id);
 int ship_item_ids(int kind, int *ids, int maximum); /* the usable items carried */
 int ship_item_held(int id);                         /* how many of a ship item are in the hold */
 
+/* What the menus show of them, for the port's battle bar (src/features/controls/ship_bar.c): in the
+ * game's own characters; NULL for none. `kind` is a card's, the ids as in a ShipCardView. */
+const char *ship_command_name(int kind, int id);
+const char *ship_command_help(int kind, int id);
+int ship_cannon_cost(int cannon);       /* for one round of it, whether it can be paid or not; -1 with no gun there */
+int ship_item_left(int kind, int id);   /* held, less those this turn's grid has already */
+int ship_wheel_gear(int place);         /* 0 not on the wheel, 1 there but not to be chosen now, 2 ready (command_wheel.c) */
+int ship_special_answers(void);         /* choosing the special cannon does more than buzz: its round, or a message */
+
 /* The two sides: 0 the party's ship, 1 the enemy's. */
 int ship_side_hp(int side, int *maximum);   /* the bar on screen, which sinks the ship; -1 for none */
 int ship_side_id(int side);

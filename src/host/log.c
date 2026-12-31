@@ -368,7 +368,7 @@ void skies_at_exit(void (*handler)(void)) {
  * Game: none.
  * In: status, the process's exit status.
  * Out: does not return.
- * Side effects: writes what is still pending (the console, coverage, captures), closes the disc,
+ * Side effects: writes what is still pending (the console, coverage, captures, a save state), closes the disc,
  *   shuts aurora down and ends the process. On Android it runs skies_at_exit's handlers and
  *   flushes stdio itself, then _exit: exit() would destroy the libraries' global mutexes while
  *   Android's own threads (hwuiTask, VsyncReceiver) and the refresh clock still take them, and
@@ -385,6 +385,7 @@ void skies_exit(int status) {
     skies_console_flush();
     skies_coverage_write();
     skies_capture_finish();
+    skies_state_slots_finish();
     aurora_dvd_close();
     skies_look_pipelines_stop();
     aurora_shutdown();
@@ -480,6 +481,7 @@ void skies_restart(void) {
     skies_log(SKIES_LOG_INFO, "skies::main", "soft reset: restarting the game");
     skies_console_flush();
     skies_capture_finish();
+    skies_state_slots_finish();
     aurora_dvd_close();
     skies_look_pipelines_stop();
     aurora_shutdown();

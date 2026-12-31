@@ -69,6 +69,8 @@ the development notes.
    the gradient, by the same fog: `scene + fog * (behind - fog colour)`. The fog colour is
    the one most of the frame's fogged draws set (the GXSetFog adapter tallies them). A
    far island melts into the clouds as it melted into the game's sky.
+   Rooms are left out (`indoor_scenes`, `rooms`): on the Delphinus's bridge at night, whose fog is the game's own dimness, the
+   walls faded into the sky outside (`me035e` 152 of 255 bright for 42, Mac, 2026-12-30).
 5. **The sun itself** (`disc`, on by default since 2026-12-26; asked for by Endymion, 2026-12-25). The composite draws it at the frame's own size
    (`with_sun`): a white-hot disc, a glare with faint rays, and a wide warm glow. Low in the sky it is larger, golden, a
    little flat, and its glow lies along the horizon. Cloud near it is seen against the light: its thick parts go bluer and
@@ -131,6 +133,11 @@ stands where the painted sheet did and the island is clear again. There the bank
 stopped, and a line lay across it from the inside, for one haze was reckoned for the bank and the far clouds behind it together; each has its own now. A wall that no other goes on from slopes down to the cloud sea at its end (`slope_ends`), where the game's sheets stop upright; that and the closed hollows are seen in the test scene only. The ship is stopped 40 to 55 short of the middle, with or without the clouds (859, flown into by the stick).
 While the ship is in a wall the game also lays a painted cloud over the whole picture (`fld_sfilter_task`, kinds 0 to 3), which
 showed as blocky patches over the bank (Mac, 2026-12-26, eefda33c); it is left out with `walls=1`.
+A handheld grows no banks, and until 2026-12-30 it drew the game's sheets. The clouds paint over them wherever the sky is behind, so no wall was to be
+seen, but over near rocks the sheets stayed as grey glass with the ink's outline, and in a storm the painted cloud, which takes the storm's
+dark, left the ship half see-through in what looked like clear air (Steam Deck, 2.0.3 and 2.1.0; the Mac with `SKIES_HANDHELD=1`, 92c2dc95). The plain game
+veils the ship as strongly there, in a white wall. Now the sheets are left out there too, and the painted cloud is drawn at
+two fifths (`mist=0.4`; `mist=1` is the game's, sheets and all).
 The game's mist puffs (`footprint_quad_task`) flew at the camera and passed it in one step, each a pale flash over the whole picture
 for a few pictures, with real clouds or without (nine in a flight through 859; none with the puffs left out: Mac, 2026-12-26, c42366c0).
 With real clouds on, those of open sky now fade out between 90 and 20 units from the camera, and those of a wall are left out with `walls=1`. The same flights at 7a02a247 had none.
@@ -167,6 +174,13 @@ each; with `AURORA_GPU_TIMES=<pictures>` the log gives each its own time. Look a
 Each area can have its own tunables (`tune_for` in the source); `SKIES_REAL_CLOUDS` still
 applies over them. Besides the default (the world map's), there is one so far:
 
+- **Ship battles** (routes 500 and up): none, and no weather. Their sky is sheets of painted cloud some 16,000 off, drawn lit, which
+  without `--weather` are not taken for a sky; the clouds were marched before them and hid the ships in grey (Draco's, 530).
+- **The intro with `--weather`** (routes 201, 200 and 101: me201a, me200a, me101b and me101c, battles included): none, and no weather, so that a new
+  player first sees the game's own look. The weather comes in with the scene after
+  Alfonso's escape (me032a), all indoors: a storm shows in the bridge's windows first, then on the first flight. Nothing of it is saved: a save,
+  an automatic save or a save state goes by the map it is on, and New Game+ plays the intro the same way. With `--real-clouds` alone
+  nothing changed there.
 - **Glacia from inside** (route 123): none either, for it lies under the ice: a pale blue haze above the city, and in me123c the
   blinding white that Fina can't see through (Mac, 2026-12-26, 3c59f40e with snow). No weather comes with them there.
 - **The Dark Rift from inside** (route 122): no real clouds, since 2026-12-26 (`opacity` 0). The inside is tunnels and
@@ -362,6 +376,19 @@ cross-hatch. Three things came of it:
   it), but with 140 lines a quarter still lost small bright clouds far off, one of them wholly (world map flight, tick 2579, on both Odins). Half keeps them.
   The test scene flies too: `seq` and `share` in a job (`jobs/turns.json`). What to look at after a change: a thin mast's tip and the
   rigging (a sample none of whose marched neighbours is as far), the edge of a bank, and lightning's first picture.
+  On a computer the march through the clouds overhead was then half of it, and nearly every step of that was in empty air: cut off at a bank or at the
+  Dark Rift's wall, a ray still took its hundred steps, of a few units each. They are now as long as an uncut ray's, and never under half of the
+  longest a storm allows; and no rain is marched where a bank hides all behind it. Main 80757bde and that taking turns in one run (M5 Pro, 1920x1080):
+  22% less by the tornadoes and at the jump spot, 21% at the wall by Sailors' Island, 13 to 18% at three places in a drifting storm. The pictures differ
+  by 32 of 255 at most, fewer than 1 pixel in 1,000 by more than 8. A handheld's are the same to the pixel. Of the rest, by leaving each out: the tornadoes
+  11 to 23%, the banks' and the rift's march 11 to 20%, the rain 9 to 17%, the light in the clouds 1 to 5% (2026-12-30).
+  Under a storm's cloud, `density` has just looked up how low the longest rag hangs there (`under_by`). A computer's steps grow with how far the ray is below
+  that, up to five times: 8% less in a storm, at Pirate Isle and by the wall, 5% by the tornadoes, 3% at a lone storm (M5 Pro), 16 of 255 off at most.
+  On an Odin 2 the same took 13 to 18% less and still pictures were right, but flown past the tornadoes with the handheld look small patches of cloud blinked: against
+  a flight in steps a third as long, 206 blinks of more than 6 of 255 in 531 ticks, for 35 before. A thin rag is met or missed by where the steps fall. So a
+  handheld passes over those of its next steps that lie too far below the rags to find anything, and the others stay where they were: about half its cloud steps in a
+  full storm, 14 to 16% less time on an Odin 2 (4.9 to 4.2 ms in a storm, 8.1 to 7.0 by the tornadoes) and 9 to 13% on an Odin 3, with no pixel off by more than 1
+  of 255, on either or in the flight. For a computer that gained nothing (2.5% more in a storm to 4% less at a lone one) (2026-12-30, 41a2ac9a).
 - **A handheld** (`skies_handheld`) marches 240 lines (140 with weather) with 28 steps and 4 light steps, smoothed (`lighten`).
   Until 2026-12-29 it had 360 when no other look was on: an Odin 3 held 60 pictures a second with them, but an Odin 2 took 27 ms for the clouds alone and soon kept
   154, with 14 of 650 pictures late; with 240 it takes 15 ms, keeps 171 and has 3 late. Only the smallest wisps are weaker. When pictures come late it gives up lines, a seventh at a time, down to

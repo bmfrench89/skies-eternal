@@ -889,4 +889,16 @@ int skies_state_slots_poll(void) {
     return loaded;
 }
 
+/*
+ * skies_state_slots_finish (port; from skies_exit and skies_restart, src/host/log.c).
+ * Game: none.
+ * In: none.
+ * Out: none.
+ * Side effects: waits until the state being written is in its file. Before the graphics shut down, which could still fail, and
+ *   before a restart, which would end the thread that writes: the old file would stay and the new state be lost.
+ * Confirmed: on the Mac (2026-12-31), states taken 2 and 7 frames before a quit and just before a soft reset were
+ *   complete and loaded in a new process. The loss itself was read from code: the build before kept them too, by timing.
+ */
+void skies_state_slots_finish(void) { finish_writing(); }
+
 } // extern "C"

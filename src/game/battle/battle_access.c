@@ -40,6 +40,10 @@
 #include "magic_record.h"
 #include "item_record.h"
 #include "game_progress.h"
+#include "main_mode.h"
+
+extern char *magic_descriptions[];
+extern char *item_descriptions[];
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -85,11 +89,15 @@ extern s32 current_battle_phase;
 extern u8 battle_round_counter;
 extern s32 battle_initiative;
 extern s32 battle_mode_state;
+extern s32 main_mode;
+extern void *battle_results_state;
 extern s16 battle_turn_wait_bits;
 extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 
 extern int battle_slot_is_able(int index_wide);
+extern u8 *sound_effect_play(s32 priority, int index, int variant);
+extern float battle_character_height_above_position(int id_wide, Vec3f *output);
 extern int battle_party_slot_record_value_1c(int index_wide);
 extern s8 moon_stones_owned_mask(void);
 extern s32 battle_piece_touches(s32 index, s32 otherIndex);
@@ -533,6 +541,12 @@ const char *battle_enemy_move_name(int slot) {
 /* battle_mode_state_machine state 5 runs the phase table. */
 int battle_running(void) {
     return battle_mode_state == 5;
+}
+
+/* The battle's mode is the one that runs, or its results screens are up: the field's mode shows those
+ * (battle_results_begin), and their block is there from then until they have ended. */
+int battle_mode_on(void) {
+    return main_mode == MAIN_MODE_BATTLE || battle_results_state != NULL;
 }
 
 int battle_phase(void) {
@@ -1585,6 +1599,109 @@ int battle_move_about(int id, BattleMoveAbout *about) {
     return 0;
 }
 
+const char *battle_move_name(int id) {
+    return id >= 0 && id < 0x3C ? magic_records[id].name : id >= 0xF0 && id < 0x140 ? item_records[id - 0xF0].name : 0;
+}
+
+const char *battle_move_help(int id) {
+    return id >= 0 && id < 0x3C ? magic_descriptions[id] : id >= 0xF0 && id < 0x140 ? item_descriptions[id - 0xF0] : 0;
+}
+
+int battle_item_count(int id) {
+    int i;
+
+    for (i = 0; i < 80; i++) {
+        if (party_spirit->items[i].id == id) {
+            return party_spirit->items[i].count;
+        }
+    }
+    return 0;
+}
+
+/* A row of the open list's own texts, for Vyse's special commands, which have no table row of their own. */
+static const AccessMenuEntry *menu_row(int row) {
+    int menu;
+    SkiesTask *task = battle_mode_state == 5 && current_battle_phase == BATTLE_PHASE_CHOOSE ? top_menu(&menu) : 0;
+    const AccessMenuData *data;
+
+    if (task == 0 || task->state == 0 || task->slots[0] == 0 || menu < BATTLE_MENU_MAGIC || menu > BATTLE_MENU_ITEMS) {
+        return 0;
+    }
+    data = (const AccessMenuData *)task->slots[0];
+    return row >= 0 && row < 8 && row < data->count ? &data->entries[row] : 0;
+}
+
+const char *battle_menu_row_name(int row) {
+    const AccessMenuEntry *entry = menu_row(row);
+
+    return entry != 0 && entry->record != 0 ? (const char *)HOST(entry->record) : 0;
+}
+
+const char *battle_menu_row_help(int row) {
+    const AccessMenuEntry *entry = menu_row(row);
+
+    return entry != 0 && entry->text != 0 ? (const char *)HOST(entry->text) : 0;
+}
+
+int battle_special_ready(void) {
+    const AccessRing *ring = command_ring_task != 0 ? (const AccessRing *)command_ring_task->slots[0] : 0;
+
+    return ring != 0 && command_ring_task->state != 0 && ring->availability != 0 && ring->availability[6] == 2;
+}
+
+void battle_menu_sound(int variant) {
+    sound_effect_play(0, 1, variant);
+}
+
+/* As a status window measures its actor (battle_status_window_create_or_reset). */
+float battle_slot_height(int slot) {
+    Vec3f position;
+
+    return character(slot) != 0 ? battle_character_height_above_position(slot, &position) : 0.0f;
+}
+
+int battle_slot_level(int slot) {
+    int who = battle_party_character(slot);
+
+    return who >= 0 ? *(s8 *)((u8 *)&game_progress + who * 0x5C + 0xB) : 0;
+}
+
+int battle_slot_mp_max(int slot) {
+    return member(slot) != 0 ? (s8)member(slot)->max_mp : 0;
+}
+
+/* The icons a member's status box shows, as battle_party_slot_character_id gathers them. */
+int battle_slot_ailments(int slot) {
+    SkiesBattleMember *m = member(slot);
+    s16 status = 0;
+    u32 flags;
+    s16 other;
+
+    if (m == 0) {
+        return 0;
+    }
+    flags = m->status;
+    if (flags & 0x80) status += 1;
+    if (flags & 0x100) status += 2;
+    if (flags & 0x200) status += 4;
+    if (flags & 0x400) status += 8;
+    if (flags & 0x800) status += 16;
+    if (flags & 0x1000) status += 32;
+    if (flags & 0x4000) status += 64;
+    other = m->field_0E;
+    if (other & 1) status |= 0x80;
+    if (other & 2) status |= 0x80;
+    if (other & 8) status |= 0x80;
+    if (other & 0x10) status |= 0x80;
+    if (other & 4) status |= 0x100;
+    if (other & 0x20) status |= 0x200;
+    if (other & 0x40) status |= 0x200;
+    if (other & 0x80) status |= 0x200;
+    if (other & 0x100) status |= 0x200;
+    if (other & 0x200) status |= 0x400;
+    return status;
+}
+
 int battle_weapon_colour(int slot) {
     return member(slot) != 0 && slot < BATTLE_PARTY_SLOTS ? member(slot)->weapon_element : -1;
 }
@@ -1780,9 +1897,6 @@ static void hud_panel_fill(void) {
         SkiesBattleMember *m = battle_members[i];
         AccessPanelRow *row = &hud_panel.rows[i];
         s8 character;
-        s16 status = 0;
-        u32 flags;
-        s16 other;
 
         if (m == 0) {
             continue;
@@ -1794,26 +1908,7 @@ static void hud_panel_fill(void) {
         row->mp = (s16)(s8)m->mp;
         row->mp_max = (s16)(s8)m->max_mp;
         row->choice = m->weapon_element;
-        flags = m->status;
-        if (flags & 0x80) status += 1;
-        if (flags & 0x100) status += 2;
-        if (flags & 0x200) status += 4;
-        if (flags & 0x400) status += 8;
-        if (flags & 0x800) status += 16;
-        if (flags & 0x1000) status += 32;
-        if (flags & 0x4000) status += 64;
-        other = m->field_0E;
-        if (other & 1) status |= 0x80;
-        if (other & 2) status |= 0x80;
-        if (other & 8) status |= 0x80;
-        if (other & 0x10) status |= 0x80;
-        if (other & 4) status |= 0x100;
-        if (other & 0x20) status |= 0x200;
-        if (other & 0x40) status |= 0x200;
-        if (other & 0x80) status |= 0x200;
-        if (other & 0x100) status |= 0x200;
-        if (other & 0x200) status |= 0x400;
-        row->status = status;
+        row->status = (s16)battle_slot_ailments(i);
     }
 }
 

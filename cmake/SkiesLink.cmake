@@ -41,6 +41,8 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
   src/features/controls/controls.c
   src/features/controls/mouse.c
+  src/features/controls/menu_click.c
+  src/features/controls/mouse_click.c
   src/launcher/c/imgui_layer.cpp
   src/launcher/c/host_layer.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c
@@ -76,6 +78,12 @@ add_library(skies_runtime OBJECT
   src/features/cheats/cheat_editor.cpp
   src/features/cheats/game_edit.c
   src/features/photo/photo_mode.cpp
+  src/features/controls/battle_bar.c
+  src/features/controls/battle_bar_draw.cpp
+  src/features/controls/battle_bar_theme.cpp
+  src/features/controls/bar_canvas.cpp
+  src/features/controls/battle_bar_events.c
+  src/features/controls/ship_bar.c
   src/features/controls/battle_buttons.c
   src/features/controls/battle_buttons_draw.cpp
   src/features/controls/touch_controls.cpp
@@ -215,6 +223,22 @@ foreach(art pieces flight silhouettes edges outline mask)
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/title/intro/${art}.png ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
     VERBATIM)
 endforeach()
+# The battle bar's pieces, by theme (src/features/controls/battle_bar_theme.cpp, tools/art/battle_bar_pieces.py).
+file(GLOB skies_bar_pngs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-bar/*/*.png)
+foreach(png ${skies_bar_pngs})
+  get_filename_component(piece ${png} NAME_WE)
+  get_filename_component(theme ${png} DIRECTORY)
+  get_filename_component(theme ${theme} NAME)
+  set(source ${CMAKE_CURRENT_BINARY_DIR}/generated/bar_${theme}_${piece}_png.c)
+  add_custom_command(
+    OUTPUT ${source}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${png} -DOUTPUT=${source} -DSYMBOL=skies_bar_${theme}_${piece}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS ${png} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    VERBATIM)
+  list(APPEND skies_bar_pieces ${source})
+endforeach()
+target_sources(skies_runtime PRIVATE ${skies_bar_pieces})
 # The maps that let another region's disc play (config/regions, decision 0047).
 file(GLOB skies_region_maps CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/config/regions/*.json)
 add_custom_command(

@@ -466,6 +466,7 @@ int skies_vi_poll_events(void);
 int skies_capture_to(const char *path);
 /* The same of what ImGui drew in the frame just ended, between two frames: the launcher. */
 int skies_capture_screen(const char *path);
+void skies_capture_words(unsigned int frame);
 /* The same to a function, for a save state's picture: RGB rows from the top, or NULL. */
 typedef void (*skies_capture_taker)(const unsigned char *rgb, unsigned int width, unsigned int height);
 int skies_capture_pixels(skies_capture_taker taker);
@@ -778,12 +779,28 @@ int skies_camera_control_tilt(int units, int angle); /* for mouse_camera.c */
 void skies_mouse_camera_set(int on, int invert);
 int skies_mouse_sensitivity_set(int percent); /* 0, having logged why, outside 10 to 500 */
 int skies_mouse_camera(void); /* on, or a replay has turned the camera */
+/* --click-to-interact (docs/controls.md "A click"): clicks are the game's, the pointer stays on the screen, and
+ * the right button held turns the camera as the mouse camera does. */
+void skies_click_to_interact_set(int on);
+int skies_click_to_interact(void);
 int skies_mouse_camera_read(int players, int *yaw, int *pitch);
 void skies_mouse_camera_turn(int yaw, int pitch, int from_replay);
 int skies_mouse_camera_moved(void); /* since it was last asked */
 int skies_mouse_camera_begin(const void *base, void *focus, void *eye, int wanted, int input_allowed, int request);
 int skies_mouse_camera_placed(int walks);
+float skies_mouse_camera_height(const void *base, const void *focus);
+float skies_mouse_camera_over(const void *focus, const void *eye);
 void skies_mouse_camera_end(const void *base, const void *focus, void *eye);
+void skies_mouse_camera_fly(const void *ship, void *eye, int *wanted, float distance, float ground, int moves,
+                            int input_allowed, int dpad, int *turn);
+void skies_mouse_camera_ahead(int on);
+int skies_mouse_camera_between(int hand, float *yaw, float *pitch);
+int skies_pad_mouse_between(float past, float *yaw, float *pitch); /* pad.c: the replay's, or the hand's */
+/* A left click for A while the mouse camera is on (src/features/controls/mouse_click.c,
+ * docs/controls.md "A click"). PADRead calls it, before the recording is written, so a replay
+ * presses the same. `players`: whether controller 1 is the player's own at this read. Returns the
+ * buttons it added to the pad. */
+int skies_mouse_click_pad(struct PADStatus *pad, int players);
 /* Field of view (--field-of-view <percent>, camera_control.c): the 3D view widened by the
  * percent (50 to 200; 100 is the console's). _set returns 0, having logged why, outside that. */
 int skies_field_of_view_set(int percent);
@@ -865,6 +882,20 @@ void skies_battle_buttons_rounds(int member, int first, int last, int turn, unsi
 void skies_battle_buttons_prepare(void);
 void skies_battle_buttons_event(const union SDL_Event *event);
 void skies_battle_buttons_draw(void);
+
+/* The battle bar (src/features/controls/battle_bar.c, docs/controls.md "The battle bar"):
+ * --battle-bar gives battles on foot a layout for the mouse and touch, --battle-bar-theme its look
+ * (brass, chart, moonlit or plain; 0 for another name). vi.c calls _event (1 when a finger was
+ * the bar's), PADRead calls _pad, battle_camera_apply_view_with_shake _camera, and the battle's
+ * menus draw it in place of their own while _active (battle_bar_art.h). */
+void skies_battle_bar_enable(int on);
+int skies_battle_bar_theme_set(const char *name);
+int skies_battle_bar(void);
+int skies_battle_bar_active(void);
+int skies_battle_bar_hides_pad(void);
+int skies_battle_bar_event(const union SDL_Event *event);
+void skies_battle_bar_pad(struct PADStatus *pad, int free);
+int skies_battle_bar_camera(float *eye, float *look);
 
 /* Fast-forward (src/features/fastforward/fast_forward.cpp, docs/fast-forward.md): the
  * game's ticks faster than the console's, the sound at real time. --fast-forward <n> while
@@ -1130,6 +1161,9 @@ unsigned skies_weather_glow(void); /* how much of a scene's own warm glow is lef
 void skies_look_pipelines_prepare(void);
 void skies_look_pipelines_stop(void);
 
+/* Waits until the save state being written is in its file (src/features/savestate/save_state_slots.cpp). */
+void skies_state_slots_finish(void);
+
 /* Bloom (--bloom, src/features/graphics/bloom.cpp, docs/bloom.md): a glow round the 3D scene's
  * bright parts, drawn at the cel-shading pass's point. Off by default. Configure (mode
  * subtle or dreamy; null for subtle) before aurora starts; returns 0, having logged why,
@@ -1346,6 +1380,8 @@ void skies_gx_rewrites_freeing(const void *block, size_t size);
 int skies_frame_rate_replayable(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
+/* Around draws whose parts jump from tick to tick, never slide: the pictures between show them as the tick has them. */
+void skies_frame_rate_still(int on);
 void skies_frame_rate_tick_begin(void);
 /* Without pictures between ticks: as a tick's frame opens, has slow real clouds marched coarser. */
 void skies_frame_rate_plain_tick(unsigned long long now);

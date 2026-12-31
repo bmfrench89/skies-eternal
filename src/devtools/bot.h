@@ -119,6 +119,7 @@ unsigned int skies_ship_watch_played(int kind, int id);
 /* --- ship_driver.c: the crew's commands by name --- */
 
 int skies_ship_driver_policy(const char *name); /* 0 for no such policy */
+int skies_ship_driver_warn(int route, int percent, int below); /* a `broadside` line; 0 when it cannot be kept */
 void skies_ship_driver_begin(int policy);
 void skies_ship_driver_report(void);
 unsigned short skies_ship_driver_buttons(unsigned int frame, const char **why);

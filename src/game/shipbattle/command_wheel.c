@@ -6,6 +6,7 @@
 #include "sprite.h"
 #include "guest.h"
 #include "widescreen_pin.h" /* skies: --widescreen edge pins */
+#include "battle_bar_art.h" /* skies: --battle-bar */
 #include "vec3f.h"
 
 /* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
@@ -289,6 +290,8 @@ extern void ship_battle_list_load_resources(void);
 extern void sprite_arena_release(void *allocation);
 extern void *sprite_copy_draw_context_head(const void *source);
 extern void *sprite_file_find_group(void *table, int index);
+extern void sprite_fill_box(void *record, int colour, float depth, float x, float y, float width, float height);
+extern f32 sprite_draw_flat_shape(void *record);
 extern ShipCommandWheelCreateTaskInner *arena_allocate_tracked(int);
 extern SkiesTask *task_set_task(void *, void (*)(void *));
 extern void render_matrix_transform_point(ShipCommandWheelRotateMatrix matrix, Vec3f *input, Vec3f *output);
@@ -843,13 +846,99 @@ static void ship_command_wheel_report(void)
                                     skies_widescreen_pin_shift(0.0f, 200.0f));
 }
 
+static int bar_drawn; /* port: the bar was drawn since the turn grid was */
+
+/*
+ * ship_bar_draw_pictures (port; --battle-bar): the game's own pictures on the bar.
+ * In: held, 1 for a dragged command's and 0 for the others; the depth of the first; the wheel's gears and
+ *   the list's icons (sprite groups of ship_hud_sprites2); skies_battle_bar_art.
+ * Side effects: draws them where the bar has them.
+ */
+static void ship_bar_draw_pictures(int held, f32 from)
+{
+    /* ship_command_wheel_replace_resources': the wheel's own flip over as it opens for the next member */
+    static const int gears[8] = {16, 14, 12, 11, 15, 13, 0x8C, 17};
+    BattleBarArt art;
+    s32 i;
+
+    for (i = 0; skies_battle_bar_art(i, &art); i++) {
+        const f32 depth = from + (held ? 0.0f : 0.0001f * (f32)i);
+        SpriteGroup *group = 0;
+        const SpriteEntry *entry;
+        ShipCommandWheelDrawArg arg;
+        f32 x, y;
+
+        if (art.held != held) {
+            continue;
+        }
+        if (art.kind == BAR_ART_GEAR && art.id >= 0 && art.id < 8) {
+            group = sprite_file_find_group(ship_hud_sprites2, art.id == 6 && (*(ShipCommandWheelDrawRoot * *)&ship_command_wheel)->inner->field_04 != 0
+                                                                  ? 0x8D : gears[art.id]);
+        } else if (art.kind == BAR_ART_ICON) {
+            group = sprite_file_find_group(ship_hud_sprites2, art.id);
+        }
+        if (group == 0 || group->entries_04 == 0 || group->count_08 < 1) {
+            continue;
+        }
+        entry = GROUP_ENTRIES(group);
+        x = group->origin_x_14;
+        y = group->origin_y_18;
+        group->origin_x_14 = art.x + art.w * 0.5f - (entry->x0_04 + entry->x1_0C) * 0.5f;
+        group->origin_y_18 = art.y + art.h * 0.5f - (entry->y0_08 + entry->y1_10) * 0.5f;
+        arg.list = group;
+        arg.field_04 = depth;
+        arg.field_08 = 0.0f;
+        arg.flags = 0;
+        arg.mode = 0;
+        arg.field_14 = art.bright;
+        arg.field_18 = 1.0f;
+        ship_draw_sprite_group_context_f0(&arg);
+        group->origin_x_14 = x;
+        group->origin_y_18 = y;
+    }
+}
+
+/*
+ * ship_bar_draw (port; --battle-bar): the bar, in place of the wheel: its pieces and words
+ *   (skies_battle_bar_paint), and between them the game's own pictures.
+ * Side effects: draws them, past the 4:3 screen's sides in a wide picture.
+ */
+static void ship_bar_draw(void)
+{
+    const int pin = skies_widescreen_pin(SKIES_PIN_STAY);
+
+    skies_battle_bar_paint(BAR_PAINT_UNDER, -1.09f); /* over the turn grid's -1.0998, which an open list covers */
+    ship_bar_draw_pictures(0, -1.0865f);
+    skies_battle_bar_paint(BAR_PAINT_OVER, -1.083f);
+    skies_widescreen_pin(pin);
+    bar_drawn = 1;
+}
+
+/*
+ * ship_bar_draw_on_grid (port; --battle-bar, called by the turn grid's task once the grid is drawn): the
+ *   marks on the rounds, and the command being dragged over them. The grid's task runs after the wheel's,
+ *   and these are see-through: drawn with the bar they would keep the grid out from under them.
+ * Side effects: draws them, when the bar itself was drawn.
+ */
+void ship_bar_draw_on_grid(void)
+{
+    if (bar_drawn) {
+        const int pin = skies_widescreen_pin(SKIES_PIN_STAY);
+        skies_battle_bar_paint(BAR_PAINT_GRID, -1.079f);
+        ship_bar_draw_pictures(1, -1.075f);
+        skies_widescreen_pin(pin);
+        bar_drawn = 0;
+    }
+}
+
 /*
  * ship_command_wheel_draw: draw the ship battle's command wheel.
  * Game: the command wheel at the bottom left of a ship battle (Attack, Focus, ...).
  * In: none (the wheel task ship_command_wheel).
  * Out: nothing.
  * Side effects: draws the wheel as described above. With --widescreen it is drawn at
- *   the wide frame's left side (skies_widescreen_pin; port only, off by default).
+ *   the wide frame's left side (skies_widescreen_pin; port only, off by default). While
+ *   --battle-bar has the commands it draws the bar instead (ship_bar_draw).
  * Confirmed: the s35 replay's first ship battle (frame 30665) at 4:3, 16:9 and 21:9;
  *   docs/widescreen.md "Edge pinning".
  */
@@ -858,6 +947,15 @@ void ship_command_wheel_draw(void) {
     ShipCommandWheelDrawArg arg;
     s32 i;
 
+    if (skies_battle_bar_active()) {
+        skies_widescreen_pin(skies_pin);
+        ship_bar_draw(); /* skies: --battle-bar */
+        return;
+    }
+    if (skies_battle_bar_hides_wheel()) {
+        skies_widescreen_pin(skies_pin);
+        return; /* the bar comes with the next pad read */
+    }
     for (i = 0; i < 0x12; i++) {
         if (i >= 0 && i < 8) {
             arg.list = (*(ShipCommandWheelDrawRoot * *)&ship_command_wheel)->resources[i];
@@ -961,6 +1059,21 @@ void ship_command_wheel_draw(void) {
     skies_widescreen_pin(skies_pin);
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */
+
+/* skies: a gear of the wheel, for ship_access.h: 0 not there, 1 there but not to be chosen, 2 ready. */
+int ship_wheel_gear(int place)
+{
+    const ShipCommandWheelDrawInner *inner;
+
+    if (ship_command_wheel == 0 || place < 0 || place > 7) {
+        return 0;
+    }
+    inner = (*(ShipCommandWheelDrawRoot * *)&ship_command_wheel)->inner;
+    if ((place == 6 && inner->field_03 != 1) || (place == 7 && inner->field_02 != 1)) {
+        return 0;
+    }
+    return 1 + ((inner->field_5e >> place) & 1);
+}
 
 /* --- 0x8012CE60: replace the eight slot resources --- */
 
@@ -1785,7 +1898,8 @@ void ship_battle_list_task(unsigned char *task) {
         break;
     case 1:
         /* Payload byte 0: hidden flag. */
-        if (*(signed char *)((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]) == 0) {
+        if (*(signed char *)((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]) == 0 &&
+            !skies_battle_bar_active()) { /* skies: --battle-bar draws a list of its own (port only) */
             const int skies_pin = skies_widescreen_pin(SKIES_PIN_RIGHT); /* skies: --widescreen edge pin */
             ship_battle_list_draw_commands();
             ship_battle_list_draw_rows();

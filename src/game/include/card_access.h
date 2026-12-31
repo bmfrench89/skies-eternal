@@ -30,5 +30,6 @@ typedef struct CardMenuView {
 } CardMenuView;
 
 int card_menu_view(CardMenuView *view); /* 0 unless the menu is open to save */
+struct SkiesTask *card_menu_up(void);    /* the menu's task while it is open, to save or to load; 0 while it isn't */
 
 #endif

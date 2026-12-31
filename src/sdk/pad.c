@@ -56,6 +56,7 @@
 #include "platform.h"
 
 #include "../features/controls/controls.h"
+#include "../features/controls/mouse.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -566,6 +567,29 @@ static void read_mouse(int players) {
     skies_mouse_camera_turn(yaw, pitch, replaying);
 }
 
+/*
+ * skies_pad_mouse_between (port; the live step, src/features/graphics/live_step.c).
+ * Game: none; between two ticks, after the host's events were polled.
+ * In: how far past the game's last read the picture is, in ticks (0 to 1).
+ * Out: 1 with how far the mouse has turned the ship's camera since that read, in the game's angle units:
+ *   the hand's, or that part of the turn a replay gives at the next one.
+ * Side effects: none: the game's next read takes it.
+ * Confirmed: read from code.
+ */
+int skies_pad_mouse_between(float past, float *yaw, float *pitch) {
+    size_t next;
+
+    *yaw = *pitch = 0.0f;
+    if (!skies_pad_replaying()) {
+        return pad_as_held && skies_mouse_camera_between(1, yaw, pitch);
+    }
+    for (next = replay_mouse_next; next < replay_mouse_count && replay_mouse[next].frame <= last_read_frame + 1; next++) {
+        *yaw += (float)replay_mouse[next].yaw * past;
+        *pitch += (float)replay_mouse[next].pitch * past;
+    }
+    return skies_mouse_camera_between(0, yaw, pitch);
+}
+
 /* PADRead */
 u32 fn_8024084C(GamePADStatus *game) {
     PADStatus host[PAD_MAX_CONTROLLERS];
@@ -657,6 +681,14 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
+    /* --mouse-camera: a click, as a press a recording keeps. It leaves the sticks the hand's, for the live step. */
+    if (skies_mouse_scripted()) {
+        skies_mouse_script(skies_vi_frames());
+    }
+    held.button |= (u16)skies_mouse_click_pad(
+        &host[0], !taken && (skies_mouse_scripted() || (press_count == 0 && !skies_pad_replaying())));
+    /* --battle-bar (src/features/controls/battle_bar.c): what was clicked, as presses a recording keeps. */
+    skies_battle_bar_pad(&host[0], !taken && press_count == 0 && !skies_pad_replaying());
     if (record_file != NULL && (!recorded_any || !same_pad(&recorded, &host[0]))) {
         if (!recorded_any && skies_pad_menu_has_quit()) {
             fputs("# cheats-menu quit\n", record_file);

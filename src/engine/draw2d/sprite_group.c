@@ -421,6 +421,12 @@ void sprite_group_emit_party_window(void *resource, u32 state_flags, u32 state_m
                 HOST(((SpriteModelRecord *)HOST(party_window_sprite_model->records_04))->textures_20));
 }
 
+/* Port only (--battle-bar): the same at another size, each picture's top left corner kept. */
+void sprite_group_emit_party_window_scaled(void *resource, f32 scale_x, f32 scale_y, f32 depth, f32 bright) {
+    sprite_group_emit_to_ring_logo(resource, 0, 0, scale_x, scale_y, depth, 0.0f, bright, 1.0f,
+                HOST(((SpriteModelRecord *)HOST(party_window_sprite_model->records_04))->textures_20));
+}
+
 /* --- 0x801D5340: emit a sprite group with the battle menu textures --- */
 
 /*

@@ -356,10 +356,51 @@ def tells(folder: Path) -> list[str]:
             if kept > 1 and broken == 0 and not after[event, move] & bare.get(event, set())]
 
 
+BROADSIDE = 45  # per cent of the ship's HP, from which two hits a turn all but sink it
+
+
+def broadsides(folder: Path) -> list[str]:
+    """The route's `broadside` lines: the largest share of the ship's HP that one round of a lost ship battle took,
+    when two such would sink it, and the most HP the enemy had, in per cent, at the start of a turn with one (85% of
+    the largest and more counts as one)."""
+    hits: dict[int, list[tuple[int, int]]] = {}  # by route: the round's loss and the enemy's HP as the turn began
+    for events in sorted(folder.glob("*/*/events.txt")):
+        text = events.read_text(errors="replace")
+        for fight in re.split(r"^\d+ (?=shipfight \d+ )", text, flags=re.M)[1:]:
+            if not re.search(r"^\d+ shipfight lost", fight, re.M):
+                continue
+            route, hp, most, theirs, loss, seen = int(fight.split()[1]), {}, {}, 100, 0, []
+            for line in fight.splitlines()[1:]:
+                words = line.split()[1:]
+                if words[:1] == ["ship"] and words[1:2] in (["0"], ["1"]) and len(words) >= 5:
+                    side = int(words[1])
+                    hp[side], most[side] = int(words[3]), max(most.get(side, 1), int(words[4]))
+                elif words[:1] == ["shiphp"]:
+                    side, now = int(words[1]), int(words[2])
+                    if side == 0:
+                        loss += max(hp.get(0, now) - now, 0)
+                    hp[side] = now
+                elif words[:1] in (["shipround"], ["shipturn"]) or words[:2] == ["shipfight", "lost"]:
+                    seen.append((loss * 100 // most.get(0, 1), theirs))
+                    loss = 0
+                    if words[0] == "shipturn":
+                        theirs = hp.get(1, 0) * 100 // most.get(1, 1)
+                    if words[0] == "shipfight":
+                        break
+            hits.setdefault(route, []).extend(seen)
+    lines = []
+    for route, seen in sorted(hits.items()):
+        largest = max(percent for percent, _ in seen)
+        if largest >= BROADSIDE:
+            below = max(theirs for percent, theirs in seen if percent * 100 >= largest * 85)
+            lines.append(f"broadside {route} {min(largest + 1, 100)} {min(below + 1, 100)}")
+    return lines
+
+
 def learnt() -> list[str]:
     """What the lost tries taught. A pack brings what those of the computer it was made on did; this computer's own
     add what a battle has no such line for, of the kinds the pack has, since its game may not know the others."""
-    own, packed = lessons(OUT) + tells(OUT), OUT / "lessons.txt"
+    own, packed = lessons(OUT) + tells(OUT) + broadsides(OUT), OUT / "lessons.txt"
     if not packed.exists():
         return own
     lines = packed.read_text().splitlines()

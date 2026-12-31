@@ -10,11 +10,22 @@
 
 extern int card_menu_any_display_animating(SkiesTask *task);
 
-static SkiesTask *open_menu; /* the menu's task while it is open to save */
+static SkiesTask *open_menu; /* the menu's task while it is open to save, */
+static SkiesTask *open_any;  /* and to save or load */
 
 /* card_menu_open_to_save has made the menu, or card_menu_state_close is ending it (0). */
 void card_menu_note(SkiesTask *task) {
-    open_menu = task;
+    open_menu = open_any = task;
+}
+
+/* card_menu_open_to_load has made it. */
+void card_menu_note_load(SkiesTask *task) {
+    open_any = task;
+}
+
+/* The menu's task while it is up, 0 while it isn't (menu_points.c). */
+SkiesTask *card_menu_up(void) {
+    return open_any;
 }
 
 int card_menu_view(CardMenuView *view) {

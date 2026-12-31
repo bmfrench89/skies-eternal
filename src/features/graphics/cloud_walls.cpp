@@ -45,6 +45,7 @@ void render_matrix_rotate_zyx(void *matrix, int32_t x, int32_t y, int32_t z);
 void render_matrix_rotate_yxz(void *matrix, int32_t x, int32_t y, int32_t z);
 void render_matrix_scale(void *matrix, float x, float y, float z);
 int skies_cloud_walls_on; /* set by skies_real_clouds_frame_begin */
+unsigned int skies_wall_mist = 256;
 }
 
 #define MODULE "skies::clouds"
@@ -391,13 +392,16 @@ std::shared_ptr<const WallMap> make_map(std::vector<Piece> pieces, std::array<fl
  *   cells the game hasn't loaded.
  * In: the root of the wall's model; where it stands; the middle of the map cell the ship is in. A wall's
  *   own rotation is half a turn about y and its scale 1, on all 75 (read from the disc's cells, Mac, 2026-12-26).
- * Out: 1 when the real clouds draw this wall and the game's sheets are to be left out, else 0.
+ * Out: 1 when the game's sheets are to be left out, for a bank of the real clouds or for nothing (skies_cloud_walls_on 2), else 0.
  * Side effects: remembers the wall for as long as it is handed over; the first time its middle is found from its model.
  * Confirmed: the game's own, see docs/real-clouds.md, "The cloud walls"; the far land's not yet run in the game.
  */
 extern "C" int skies_cloud_wall(const void *tree, const float *position, const float *cell) {
     if (tree == nullptr || skies_cloud_walls_on == 0) {
         return 0;
+    }
+    if (skies_cloud_walls_on == 2) {
+        return 1; /* no bank, and no sheets either */
     }
     middle[0] = cell[0];
     middle[1] = cell[2];

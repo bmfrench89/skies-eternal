@@ -170,8 +170,15 @@ title logo, and widescreen on handhelds.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
   screen, so every hit and roll comes out the same.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
-- **Mouse camera** on foot: move the mouse to look around Vyse, with a choice of sensitivity. Off by
-  default, and not on Android.
+- **Mouse and touch battles:** a battle layout made for a mouse or a finger, on foot and in ship
+  battles. The commands are tiles along the bottom, an enemy is attacked by clicking it, and a
+  ship's cannons are dragged onto the turn grid. Four looks to choose from, and a controller brings
+  the original wheel back. Off by default, and not with Japanese text yet.
+- **Click to interact:** the pointer stays on the screen, and a click talks, opens doors, lands the
+  ship and picks lines in menus and shops. Hold the right button to look around. Off by default, and
+  not on Android.
+- **Mouse camera** on foot and on the ship: move the mouse to look around, with a choice of
+  sensitivity. Off by default, and not on Android.
 - **Photo mode** with L + R + Y (P on the keyboard): the game holds still while you fly a
   free camera round the moment, zoom and roll it, hide the HUD, and save the picture. On
   the world map you can pick the time of day too. F12 takes a screenshot any time.

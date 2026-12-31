@@ -222,7 +222,9 @@ int skies_vi_poll_events(void) {
             skies_save_state_event(&event->sdl);
             skies_photo_event(&event->sdl);
             skies_mouse_event(&event->sdl);
-            skies_touch_event(&event->sdl);
+            if (!skies_battle_bar_event(&event->sdl)) {
+                skies_touch_event(&event->sdl); /* not while the finger is on the battle's bar */
+            }
             skies_battle_buttons_event(&event->sdl);
             break;
         default:
@@ -1244,7 +1246,9 @@ static void end_tick_frame(void) {
         skies_hold_picture_point();
     }
     skies_battle_buttons_draw();
-    skies_touch_draw();
+    if (!skies_battle_bar_hides_pad()) {
+        skies_touch_draw(); /* its pad would lie over the bar's buttons, and the turn it plays */
+    }
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
@@ -1279,6 +1283,9 @@ static void end_tick_frame(void) {
         skies_frame_rate_presented(frames_presented + 1, 0);
         latency_shown(0.0f);
         skies_barrier_frame_end(0);
+    }
+    if (!tick_hidden && !defer) {
+        skies_capture_words(frames_presented + 1); /* a deferred frame is still being read: SKIES_DECODE_OVERLAP=0 */
     }
     if (probe) {
         skies_barrier_probe_end_done(frames_presented + 1);
@@ -1379,7 +1386,9 @@ static Uint64 show_picture(float motion, float looks) {
         skies_hold_picture_point();
     }
     skies_battle_buttons_draw();
-    skies_touch_draw();
+    if (!skies_battle_bar_hides_pad()) {
+        skies_touch_draw(); /* its pad would lie over the bar's buttons, and the turn it plays */
+    }
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();

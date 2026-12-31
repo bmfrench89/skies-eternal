@@ -475,3 +475,12 @@ void title_menu_draw_entries(void) {
                                       state->controls.selector == 2, state->primary.current.x);
     }
 }
+
+/* skies: the line the hand is on, and whether a line can be picked, for a click (menu_points.c). */
+int title_menu_selected(void) {
+    return title_menu_state->controls.selector;
+}
+
+int title_menu_enabled(int line) {
+    return title_menu_state->controls.enabled[line] != 0;
+}

@@ -19,6 +19,7 @@ struct WeatherPlace {
     bool world_map;
     bool battle;     /* a battle, which keeps the weather it began in */
     bool indoors;    /* under a roof, whether its scene draws its sky or none: no rain, no gloom; the sky outside stays stormy */
+    bool roofed;     /* indoors by what is known of the scene, with the sky in its windows */
 };
 
 /* The weather's part of the clouds' uniforms: the shader's Params from `weather` on. */

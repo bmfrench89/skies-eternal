@@ -30,8 +30,11 @@ extern unsigned int skies_aster_wall_ambient;
  * clouds may draw a wall in place of its sheets (src/features/graphics/cloud_walls.cpp). It then hands
  * over the root of its model, its place and the middle of the ship's map cell, and draws the sheets only
  * when that answers 0. fld_sfilter_task (game/field/sound_emitters.c) then leaves out the painted cloud it
- * lays over the picture while the ship is in a wall. Retail: 0. */
+ * lays over the picture while the ship is in a wall. 2: the clouds paint over the walls' sheets wherever sky is behind
+ * and grow no bank (a handheld), so the sheets are left out everywhere, and the painted cloud is drawn as strongly as
+ * skies_wall_mist says, in 256ths. Retail: 0. */
 extern int skies_cloud_walls_on;
+extern unsigned int skies_wall_mist;
 extern int skies_cloud_wall(const void *tree, const float *position, const float *cell);
 
 /* The chunk model drawers (engine/render/chunk_cpu.c), in the passes of see-through strips: not 0 while the real

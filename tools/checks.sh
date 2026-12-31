@@ -107,10 +107,22 @@ build/units-only/auto_save_tests
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
 build/units-only/battle_buttons_tests
+cmake --build --preset units-only --target battle_bar_tests >/dev/null
+build/units-only/battle_bar_tests
+cmake --build --preset units-only --target ship_bar_tests >/dev/null
+build/units-only/ship_bar_tests
 
 step "The mouse camera: which way it turns, its limits, and walls (docs/camera-control.md)"
 cmake --build --preset units-only --target mouse_camera_tests >/dev/null
 build/units-only/mouse_camera_tests
+
+step "A mouse click: what it presses on foot, in conversations and at a choice (docs/controls.md)"
+cmake --build --preset units-only --target mouse_click_tests >/dev/null
+build/units-only/mouse_click_tests
+
+step "The mouse in the menus: the way to a line, back, and the wheel (docs/controls.md)"
+cmake --build --preset units-only --target menu_click_tests >/dev/null
+build/units-only/menu_click_tests
 
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null

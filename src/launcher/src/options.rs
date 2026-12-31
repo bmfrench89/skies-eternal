@@ -1196,6 +1196,38 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         owners: &["--battle-buttons"],
         ..OPT
     });
+    // The battle bar (src/features/controls/battle_bar.c, docs/controls.md).
+    o.push(Opt {
+        id: "battle_bar",
+        deck: Deck::Gameplay,
+        kind: Kind::Toggle,
+        label: "Mouse and touch battles",
+        help: "Battles get a layout made for a mouse or a finger: every command along the bottom, an \
+               enemy attacked by clicking it, and a ship's cannons dragged onto the turn grid. A \
+               controller brings the original wheel back.",
+        flag: Some("--battle-bar"),
+        initial: "off",
+        owners: &["--battle-bar"],
+        ..OPT
+    });
+    o.push(Opt {
+        id: "battle_bar_theme",
+        deck: Deck::Gameplay,
+        kind: Kind::Choice,
+        label: "Mouse and touch battles' look",
+        help: "What the bar along the bottom is made of: an airship's brass and blue steel, a \
+               captain's desk with parchment on dark wood, night-blue glass with silver moons, or \
+               plain panels.",
+        choices: vec![
+            choice("brass", "Brass", ""),
+            choice("chart", "Sea chart", "--battle-bar-theme chart"),
+            choice("moonlit", "Moonlit", "--battle-bar-theme moonlit"),
+            choice("plain", "Plain", "--battle-bar-theme plain"),
+        ],
+        initial: "brass",
+        owners: &["--battle-bar-theme"],
+        ..OPT
+    });
     o.push(Opt {
         id: "camera_control",
         deck: Deck::Gameplay,
@@ -1215,13 +1247,29 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
     });
     // The mouse camera (src/features/camera/mouse_camera.c, docs/camera-control.md), where there is a mouse.
     if !android {
+        // The pointer stays, clicks act (src/features/controls/mouse_click.c, docs/controls.md).
+        o.push(Opt {
+            id: "click_to_interact",
+            deck: Deck::Gameplay,
+            kind: Kind::Choice,
+            label: "Click to interact",
+            help: "Play with the pointer on the screen. A left click talks, opens and lands, moves conversations on \
+                   and picks lines in menus and shops; a right click goes back. Hold the right button and move \
+                   the mouse to look around.",
+            choices: vec![choice("off", "Off", ""), choice("on", "On", "--click-to-interact")],
+            initial: "off",
+            owners: &["--click-to-interact"],
+            ..OPT
+        });
         o.push(Opt {
             id: "mouse_camera",
             deck: Deck::Gameplay,
             kind: Kind::Choice,
             label: "Mouse camera",
-            help: "On foot, move the mouse to look around Vyse, all the way round and up and down. The \
-                   pointer comes back for menus, conversations and battles. A controller works as it did.",
+            help: "Move the mouse to look around Vyse on foot, and around your ship while you fly. Behind the \
+                   ship the view swings back when you let it rest. A left click talks, opens and moves \
+                   conversations on, as A does. The pointer comes back for menus, conversations and \
+                   battles. With Click to interact on, the right button has to be held. A controller works as it did.",
             choices: vec![
                 choice("off", "Off", ""),
                 choice("on", "On", "--mouse-camera"),
@@ -1236,7 +1284,7 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
             deck: Deck::Gameplay,
             kind: Kind::Choice,
             label: "Mouse sensitivity",
-            help: "How far the Mouse camera turns for the same move of your hand.",
+            help: "How far the mouse turns the camera for the same move of your hand.",
             choices: vec![
                 choice("25", "25%", "--mouse-sensitivity 25"),
                 choice("50", "50%", "--mouse-sensitivity 50"),
