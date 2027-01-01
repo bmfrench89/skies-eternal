@@ -1,82 +1,43 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2027-01-01, at the end of a cloud session that had no Thor and no disc, to go on **on the PC with the Thor plugged in**.
-For whoever takes over: the owner, or the next Claude session. Replace it at the end of each session rather than adding to it.
+Written 2027-01-01, at the end of a session on the PC with the Thor plugged in. For whoever takes over: the owner, or the next
+Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the second screen has been made anew and has to be looked at on the Thor; the two big mods still wait for a
-person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
+**In one line:** the second screen has been seen on the Thor and mended, and its pull request is ready and waits for the owner's word;
+the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
-## Start here, on the PC
+## Start here
 
-Open a session in the PC's `skies-eternal` folder and say "Read HANDOFF.md, then continue". The first job is to see the new second
-screen on the Thor.
+Open a session in the PC's `skies-eternal` folder, the only one there is, and say "Read HANDOFF.md, then continue". The branch is
+`claude/youthful-thompson-44cfej`.
 
-**1. Get the branch.** Look at `git status` first: if the folder holds changes of its own, commit or stash them, never discard them.
-
-```sh
-git fetch origin
-git switch claude/youthful-thompson-44cfej       # or, the first time: git switch -c <that name> --track origin/<that name>
-git pull --ff-only
-git submodule update --init                      # the renderer stays at 297efa9
-```
-
-**2. Build and install the test app**, with the PC's own tools, as before ([docs/android.md](docs/android.md), "Building and
-installing"). It has to be built on the PC: Android updates an app in place only when the same key signed it.
+The Thor's builds are made in WSL (Ubuntu-22.04, `~/se`), not in the Windows folder: the key there is the one that signed the test
+app, and Android updates an app in place only with the same key. `~/se` takes its commits from the Windows folder.
 
 ```sh
-cmake --preset android-arm64-release && cmake --build --preset android-arm64-release
+cmake --build --preset android-arm64-release
 python3 tools/android/pipeline_seed.py install
 gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$PWD/build/android-arm64-release
 adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-That is `io.github.bmfrench89.skieseternal.dev`. It stands beside the app that is played and has a folder and saves of its own, so
-look at everything there first. Update the played app only once the second screen is right and the owner says so.
-
-**3. Turn it on.** It is off by default now: Graphics, "Second screen". A scripted run that skips the launcher needs `--companion`
-in its command line.
-
-**4. Look**, on copies of saves, in the order under "Next". For a picture of the bottom screen, `adb shell dumpsys SurfaceFlinger
---display-id` lists the displays' ids, and `adb exec-out screencap -d <id> -p > bottom.png` takes one. (That is how Android does it
-in general; it was not tried from here.) The pictures show the game: none of them goes into the repository.
-
-**5. If something is wrong**, this is where to look. All of it is in `src/features/companion/` and, in the app's Java folder, the
-four files `Companion*.java`:
-
-| What one sees | Where |
-| --- | --- |
-| Nothing on the bottom screen | `adb logcat`, for `skies::companion`: "the second screen's companion is on", then "showing on display". The first missing: the option is off. Only the second: `CompanionPresentation.pick` |
-| The page stays at the title, or is empty | the library and the app are of different builds: the snapshot's version (9) differs, and the app reads nothing |
-| A wrong face, or a letter in its place | `read_portraits` in `companion.c`; which model is whose |
-| Wrong or odd names of regions, places, crew, items | `companion_book.c`; the texts come from the disc |
-| The ship stands or heads wrong on the chart | the map fields in `companion.c`, `followShip` in `CompanionBoard.java` |
-| Clouds or places differ from the game's map screen | `fill_progress` in `companion.c`, against `worldmap_screen_init_state` and `worldmap_hotspots_refresh` |
-| Text too small, something cut off, colours | `CompanionBoard.java` (the pages), `CompanionArt.java` (colours, frames, icons). Try changes with `preview.py`, half a minute, before building the app |
-| The game is slower with it on | `skies_companion_frame` on the game's side; how often `CompanionBoard.poll` asks to look again on the app's |
-
-A change to the snapshot's or the book's layout is a change in C and in `CompanionState.java`, and a new version number.
-`tools/android/test_companion_layout.py` tells when the two differ.
-
-`preview.py` wants Java 21 and Python 3.11 or later, and fetches about 460 MB the first time. Its `--game` wants Linux.
-
-**6. At the end:** put what was seen on the Thor into [docs/companion.md](docs/companion.md) (the frame rate too; the old figure
-there is of the first version), run `tools/checks.sh`, commit, and push to the same branch.
+That is `io.github.bmfrench89.skieseternal.dev`, with a folder and saves of its own. Update the played app only once the owner says
+so. The second screen is off by default: Graphics, "Second screen", or `--companion` in a scripted run.
 
 ## Where the work is
 
 | What | Where |
 | --- | --- |
-| The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** (it goes on from `claude/sharp-lamport-ga46rb`) |
+| The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
+| The second screen for upstream | branch **`pr/second-screen`**: one commit on upstream's v2.3.0 |
+| A rare stop as a battle begins, for upstream | branch **`pr/battle-start-race`**: one commit on upstream's v2.3.0 |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
 
-**The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of
-the fork's own is on the branch above, so a new session has to start from that branch. Its base is
-upstream's v2.0.1. Upstream is at v2.0.3; a trial merge conflicts in `docs/routes.md`, the renderer's commit, and five files of
-the battle and the pilot (`battle_driver.c`, `battle_watch.c`, `pilot.c`, `battle_access.c` and its header). It was not kept.
-
-Work in `skies-eternal`, not in `skiesofarcadiadecomp`. The `aurora` fork only needs touching when the renderer itself is to be
-changed.
+**The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of the fork's own is on the first
+branch above. Its base is upstream's v2.0.1, and upstream is at v2.3.0 now. A trial merge with v2.0.3 conflicted in
+`docs/routes.md`, the renderer's commit, and five files of the battle and the pilot (`battle_driver.c`, `battle_watch.c`, `pilot.c`,
+`battle_access.c` and its header). It was not kept, and v2.3.0 has not been tried.
 
 ## What upstream's owner asked for (2026-12-28)
 
@@ -87,32 +48,36 @@ Endymion would take the fork's work in several pull requests against upstream's 
 3. what the new mods need from the port;
 4. then the mods. Whether they ship with the game or are downloads of their own is not decided.
 
-He works in a private repository, brings a change in with its author named, and it goes out with the next release. None of these has
-been opened. The owner wanted the second screen better first, and says when.
+He works in a private repository, brings a change in with its author named, and it goes out with the next release. None has been
+opened yet: the first is ready, and the owner wants it to go first.
 
 ## What the last session did
 
-1. **The second screen, made anew** ([docs/companion.md](docs/companion.md)). Before, it was one page of text and bars. Now it has
-   tabs: the town's map or the world chart (with the ship, clouds over what is not explored, a compass and a course to set), the
-   party with gear and stats, the inventory, a journal and settings, and a battle page with the faces of both sides. It has light
-   and dark paper, and lays itself out for other sizes of screen.
-2. **It is off by default now**, as upstream wants it. Who had it on by default has to turn it on once: Graphics, "Second screen".
-3. **A preview tool** (`tools/android/companion_preview/preview.py`) draws every page without a handheld, and with `--game` runs the
-   game's own side of it on a made-up game and checks every value on the app's side.
-   `tools/android/test_companion_layout.py` holds the two sides' layouts together and is part of the checks.
+1. **Saw the second screen on the Thor**, the fork's build and the pull request's on v2.3.0: the sky, a landing, a dungeon, three
+   story battles, ship battles, the results, the tabs, both papers, the buttons, leaving and coming back, sleep and wake.
+2. **Mended what that showed:** a second ship battle in one session stopped the game; the ship's heading before it has moved; an
+   empty chart while a battle's results show; the heading naming the place flown from; two regions' names on each other; and a page of
+   a game nobody had loaded, through the title's intro (now the logbook's cover).
+3. **Checked the chart against the game's own map screen**, with two opposite patterns of explored squares set by a cheat file.
+4. **Measured it:** 59.6 and 59.7 pictures a second with it, 59.8 without ([docs/companion.md](docs/companion.md)).
+5. **Found a rare stop that is upstream's:** the battle-start capture uploads a texture while the FIFO's thread changes passes. Mended
+   here (`src/sdk/gx_copy.cpp`) and on a branch of its own.
+6. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
+   merge. All its commits are on GitHub. If it is still there, close what has it open, then run
+   `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
-**Last checked** on 2026-12-30: all 46 steps of `tools/checks.sh` and the Linux and arm64 builds (`checks.py --builds`; the two
-Blenders were not set up, and no model tool changed), the preview at four sizes with `--game`, and the companion's code once under
-the address and undefined-behaviour sanitizers. **None of the second screen's new pages has been seen on the Thor or with the disc.**
-The app itself was not packaged either: Google's Android tools can't be reached from a cloud session.
+**Last checked** 2027-01-01, on both trees as they are now: `tools/checks.sh` passed (54 steps here, 47 on the pull request's branch),
+the arm64 builds had no warnings, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
+C++ library and a virtual display, and the PC's WSL is Ubuntu 22.04. It works on 24.04, as `tools/bench/setup.sh` sets it up.
 
-What the Thor has played of the mods is at the end of [the Crewless Ship's page](docs/crewless-ship.md) and in
-[docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md). Language mods, and a New Game+ played on, are still to be tried there.
+**Not seen yet:** other discs and languages on the second screen, and the Chinese translation with it. What the Thor has played of the
+mods is at the end of [the Crewless Ship's page](docs/crewless-ship.md) and in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md).
+Language mods, and a New Game+ played on, are still to be tried there.
 
 ## What only the owner can do
 
-Look at the second screen on the Thor (what to look for is under "Next"), and play the mods. The pilot walks, fights and reads, but
-it does not judge:
+Say whether the second screen is right (is the text large enough at arm's length, is every button easy to hit?), and play the mods.
+The pilot walks, fights and reads, but it does not judge:
 
 - whether the lightning bridge and the wind are fair to a hand on the stick;
 - whether the sounds fit. They were picked by number and nobody has heard them;
@@ -121,19 +86,9 @@ it does not judge:
 
 ## Next
 
-**The second screen on the Thor.** Nothing of the new one has run there, nor with the disc. In this order:
-
-1. Each page in a town, a dungeon, the sky, a battle and a ship battle, on light and dark paper (the wheel's first switch). Is the
-   text large enough at arm's length, and is every button easy to hit?
-2. The party's faces, on the Party page: the companion takes `bchara/ma000.mld` to `ma005.mld` for Vyse, Aika, Fina, Drachma, Enrique and Gilder, in
-   that order. That was worked out from the code and never seen.
-3. The regions' and places' names on the chart, the clouds against the game's own map screen, and whether the ship on the chart
-   heads the way it does above.
-4. The frame rate with it on and off, in the intro's throne room and over the sky.
-5. A battle's page from the first turn to the last, then the app left and opened again.
-
-Then its pull request, on the owner's word: a branch from upstream's `main` without what is the fork's alone (`skies_mod_place`,
-`skies_mod_notes` and the notes on the page, and the `--game` part of the preview, which wants the offline bench).
+**The pull requests**, on the owner's word: the second screen first, then the small one for the battle start, then the fixes for
+battles that stand still. What is the fork's alone stays out of the first (`skies_mod_place`, `skies_mod_notes` and the notes on the
+page, and the `--game` part of the preview). A fault mended in one of the two trees has to be mended in the other.
 
 Then the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything new
 there, and the strength of the bosses above all.
@@ -175,6 +130,14 @@ what is next.
 
 ### Things that cost time once
 
+- **A file pushed to the app's folder on the Thor needs `chmod 660`**, or the game says there is no memory card. A save keeps the name
+  it was made with: renamed, it is ignored.
+- **Upstream's build can't load the fork's mods.** In the test app, run it with `--no-scripts`.
+- The pilot's `fight N STAGE` wants a formation the map has; over the open sky there is none and the game stops. Story battles work
+  anywhere: `fight 65 68 event`, `fight 23 69 event`, `fight 38 67 event`.
+- `adb shell input gamepad keyevent BUTTON_Y` opens the map screen in flight, once the picture has faded in.
+- A button sent that way lasts only a moment, and the message about rumble in a new game misses it. `--press` with
+  `tools/routes/opening-antonio.txt` and an empty card goes through the whole opening.
 - **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
   the ship can land nowhere. That looked like a fault of the port and was not.
 - **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: the pagoda 28, the Crewless Ship 4). The
