@@ -4,13 +4,20 @@ On a handheld with a second display, such as the AYN Thor, the bottom screen can
 logbook while you play on the top one: the chart, the party, what you carry, the journey so far,
 and in a battle both sides of it.
 
-It is off by default. The launcher's Graphics page turns it on ("Second screen", Android only). On
-the command line it's `--companion`. With no second display it does nothing.
+![Both screens in flight: the ship on top, and below it the world chart with a course set](images/companion-sky.jpg)
 
-![Six of the pages](images/companion-preview.jpg)
+*The pictures on this page are screenshots from an AYN Thor. Some of the chart, the crew and the
+discoveries was filled in for them, so a new game shows less.*
 
-*Drawn by the preview tool from a made-up game: the names, the faces and the map are invented. In
-the game they are your disc's.*
+## Turning it on
+
+It is off by default. In the launcher, open **Graphics**, scroll to **Second screen**, switch it on
+and set sail. It's there on Android only, and with no second display it does nothing. On the command
+line it's `--companion`.
+
+![The launcher's Graphics page with Second screen switched on](images/companion-launcher.jpg)
+
+Until a game is loaded the bottom screen shows the logbook's cover.
 
 ## The pages
 
@@ -23,6 +30,9 @@ Tabs along the bottom turn them. The first tab follows the game.
   does. An arrow shows where you are and which way you face, and a red cross the destination the
   game marks, when it marks one. The game's own Z button still hides the small map on the top
   screen, so you can keep the map on the bottom one only.
+
+  ![On foot: the same map large on the bottom screen, beside the party](images/companion-map.jpg)
+
 - **Elsewhere on foot:** the world chart. Where there is a map as well, the button under
   the party turns between the two.
 - **In the skies:** the world chart, with your ship on it, the way it heads and the wake behind it.
@@ -37,7 +47,14 @@ Tabs along the bottom turn them. The first tab follows the game.
   Moon Stones. A bright stone with a factor ("x1.5") is a weakness, a struck one ("x.5", "0") a
   resistance, a pale one is normal damage. The factor is what the game's damage code multiplies by.
   Below stand the party's HP and MP, what holds each member, and the stone each weapon is set to.
+
+  ![A battle: each foe's HP and how it takes the Moon Stones, with the party below](images/companion-battle.jpg)
+
 - **In a ship battle:** Spirit and both ships' HP, the numbers the game's own screen shows.
+
+**The other tabs**
+
+![The party, the items, the journal and the settings](images/companion-pages.jpg)
 
 **Party:** each member's level, HP and MP, what is missing to the next level, what they wear, and
 their stats.
