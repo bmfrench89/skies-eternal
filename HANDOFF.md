@@ -3,8 +3,8 @@
 Written 2027-01-01, at the end of a session on the PC with the Thor plugged in. For whoever takes over: the owner, or the next
 Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the second screen has been seen on the Thor and mended. The owner said to open its pull request, and GitHub refused it:
-upstream lets only its collaborators open one, so Endymion has to let it in first;
+**In one line:** the second screen's pull request is open ([#8](https://github.com/itsendymion/skies-eternal/pull/8)) and waits for
+Endymion, whose three review points are mended in both trees;
 the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Start here
@@ -30,7 +30,7 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The second screen for upstream | branch **`pr/second-screen`**: two commits on upstream's v2.3.0. The text for it: [docs/pr-second-screen.md](docs/pr-second-screen.md) |
+| The second screen for upstream | branch **`pr/second-screen`**: three commits on upstream's v2.3.0, [pull request #8](https://github.com/itsendymion/skies-eternal/pull/8). A push to it changes the pull request |
 | A rare stop as a battle begins, for upstream | branch **`pr/battle-start-race`**: one commit on upstream's v2.3.0 |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
@@ -49,9 +49,8 @@ Endymion would take the fork's work in several pull requests against upstream's 
 3. what the new mods need from the port;
 4. then the mods. Whether they ship with the game or are downloads of their own is not decided.
 
-He works in a private repository, brings a change in with its author named, and it goes out with the next release. None has been
-opened yet: the owner wants the second screen to go first, and said so on 2027-01-01. It could not be opened: the repository's
-setting is "collaborators only" (`gh api repos/itsendymion/skies-eternal --jq .pull_request_creation_policy`).
+Endymion works in a private repository, brings a change in with its author named, and it goes out with the next release. The first,
+the second screen, was opened on 2027-01-01 with the owner's word. The others are not open.
 
 ## What the last session did
 
@@ -65,12 +64,18 @@ setting is "collaborators only" (`gh api repos/itsendymion/skies-eternal --jq .p
 5. **Found a rare stop that is upstream's:** the battle-start capture uploads a texture while the FIFO's thread changes passes. Mended
    here (`src/sdk/gx_copy.cpp`) and on a branch of its own.
 6. **Put screenshots in the second screen's page**, for the people who play ([docs/companion.md](docs/companion.md)), from the Thor.
-7. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
+7. **Mended Endymion's three points about the second screen**, each seen on the Thor: only a built-in screen is used (tried with a
+   simulated external display, not a real television); no work is done without one (0.5 µs a frame, from 152); and a save state's
+   load drops what was remembered of the game's memory. That last one was a real crash: a state saved without the option as a room
+   changed, then loaded with it.
+8. **Found a fault of upstream's on the Thor:** after a sleep and a wake the top screen sometimes stays black. Plain v2.3.0 did it
+   on the second wake of two. Not looked into, and told only in a line of the pull request.
+9. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
    merge. All its commits are on GitHub. If it is still there, close what has it open, then run
    `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
 **Last checked** 2027-01-01, on both trees as they are now: `tools/checks.sh` passed (54 steps here, 47 on the pull request's branch),
-the arm64 builds had no warnings, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
+the arm64 builds had no warnings but two about `strtok` in upstream's `scene.c`, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
 C++ library and a virtual display, and the PC's WSL is Ubuntu 22.04. It works on 24.04, as `tools/bench/setup.sh` sets it up.
 
 **Not seen yet:** other discs and languages on the second screen, and the Chinese translation with it. What the Thor has played of the
@@ -89,10 +94,10 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests:** the second screen first. It has the owner's word, so open it once the setting above lets it: base `main`, head
-`bmfrench89:pr/second-screen`, the text of `docs/pr-second-screen.md`, and take that file out after. Then, each on the
-owner's word, the small one for the battle start and the fixes for battles that stand still. What is the fork's alone stays out of the first (`skies_mod_place`, `skies_mod_notes` and the notes on the
-page, and the `--game` part of the preview). A fault mended in one of the two trees has to be mended in the other.
+**The pull requests:** see what Endymion says on #8 (`gh pr view 8 -R itsendymion/skies-eternal --comments`). Then, each on the
+owner's word, the small one for the battle start and the fixes for battles that stand still. What is the fork's alone stays out of
+#8 (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
+the two trees has to be mended in the other.
 
 Then the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything new
 there, and the strength of the bosses above all.
