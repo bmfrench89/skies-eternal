@@ -1093,6 +1093,16 @@ static void keep_sky(SkiesCompanionSnapshot *s) {
     }
 }
 
+static int party_there(void) {
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (game_progress.party[i] >= 0 && game_progress.party[i] < 8) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void fill(SkiesCompanionSnapshot *s) {
     int route = 0;
     int i, playing;
@@ -1127,6 +1137,10 @@ static void fill(SkiesCompanionSnapshot *s) {
     default:
         s->kind = COMPANION_NONE;
         break;
+    }
+    /* The title's own intro scenes run like any room, with nobody in the party: no game is under way. */
+    if ((s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) && !party_there()) {
+        s->kind = COMPANION_TITLE;
     }
     playing = s->kind != COMPANION_NONE && s->kind != COMPANION_TITLE;
     if (s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) {
