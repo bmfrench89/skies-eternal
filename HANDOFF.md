@@ -1,10 +1,66 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2026-12-30 at the end of a cloud session (no Thor, no disc), for whoever takes over: the owner, or the next
-Claude session. Replace it at the end of each session rather than adding to it.
+Written 2027-01-01, at the end of a cloud session that had no Thor and no disc, to go on **on the PC with the Thor plugged in**.
+For whoever takes over: the owner, or the next Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** the second screen has been made anew and has to be looked at on the Thor; the two big mods still wait for a
 person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
+
+## Start here, on the PC
+
+Open a session in the PC's `skies-eternal` folder and say "Read HANDOFF.md, then continue". The first job is to see the new second
+screen on the Thor.
+
+**1. Get the branch.** Look at `git status` first: if the folder holds changes of its own, commit or stash them, never discard them.
+
+```sh
+git fetch origin
+git switch claude/youthful-thompson-44cfej       # or, the first time: git switch -c <that name> --track origin/<that name>
+git pull --ff-only
+git submodule update --init                      # the renderer stays at 297efa9
+```
+
+**2. Build and install the test app**, with the PC's own tools, as before ([docs/android.md](docs/android.md), "Building and
+installing"). It has to be built on the PC: Android updates an app in place only when the same key signed it.
+
+```sh
+cmake --preset android-arm64-release && cmake --build --preset android-arm64-release
+python3 tools/android/pipeline_seed.py install
+gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$PWD/build/android-arm64-release
+adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+That is `io.github.bmfrench89.skieseternal.dev`. It stands beside the app that is played and has a folder and saves of its own, so
+look at everything there first. Update the played app only once the second screen is right and the owner says so.
+
+**3. Turn it on.** It is off by default now: Graphics, "Second screen". A scripted run that skips the launcher needs `--companion`
+in its command line.
+
+**4. Look**, on copies of saves, in the order under "Next". For a picture of the bottom screen, `adb shell dumpsys SurfaceFlinger
+--display-id` lists the displays' ids, and `adb exec-out screencap -d <id> -p > bottom.png` takes one. (That is how Android does it
+in general; it was not tried from here.) The pictures show the game: none of them goes into the repository.
+
+**5. If something is wrong**, this is where to look. All of it is in `src/features/companion/` and, in the app's Java folder, the
+four files `Companion*.java`:
+
+| What one sees | Where |
+| --- | --- |
+| Nothing on the bottom screen | `adb logcat`, for `skies::companion`: "the second screen's companion is on", then "showing on display". The first missing: the option is off. Only the second: `CompanionPresentation.pick` |
+| The page stays at the title, or is empty | the library and the app are of different builds: the snapshot's version (9) differs, and the app reads nothing |
+| A wrong face, or a letter in its place | `read_portraits` in `companion.c`; which model is whose |
+| Wrong or odd names of regions, places, crew, items | `companion_book.c`; the texts come from the disc |
+| The ship stands or heads wrong on the chart | the map fields in `companion.c`, `followShip` in `CompanionBoard.java` |
+| Clouds or places differ from the game's map screen | `fill_progress` in `companion.c`, against `worldmap_screen_init_state` and `worldmap_hotspots_refresh` |
+| Text too small, something cut off, colours | `CompanionBoard.java` (the pages), `CompanionArt.java` (colours, frames, icons). Try changes with `preview.py`, half a minute, before building the app |
+| The game is slower with it on | `skies_companion_frame` on the game's side; how often `CompanionBoard.poll` asks to look again on the app's |
+
+A change to the snapshot's or the book's layout is a change in C and in `CompanionState.java`, and a new version number.
+`tools/android/test_companion_layout.py` tells when the two differ.
+
+`preview.py` wants Java 21 and Python 3.11 or later, and fetches about 460 MB the first time. Its `--game` wants Linux.
+
+**6. At the end:** put what was seen on the Thor into [docs/companion.md](docs/companion.md) (the frame rate too; the old figure
+there is of the first version), run `tools/checks.sh`, commit, and push to the same branch.
 
 ## Where the work is
 
@@ -19,9 +75,8 @@ the fork's own is on the branch above, so a new session has to start from that b
 upstream's v2.0.1. Upstream is at v2.0.3; a trial merge conflicts in `docs/routes.md`, the renderer's commit, and five files of
 the battle and the pilot (`battle_driver.c`, `battle_watch.c`, `pilot.c`, `battle_access.c` and its header). It was not kept.
 
-Open the next session on `skies-eternal`, not on `skiesofarcadiadecomp`, choose the branch above,
-and say "Read HANDOFF.md, then continue". The `aurora` fork only needs attaching when the renderer
-itself is to be changed.
+Work in `skies-eternal`, not in `skiesofarcadiadecomp`. The `aurora` fork only needs touching when the renderer itself is to be
+changed.
 
 ## What upstream's owner asked for (2026-12-28)
 
@@ -68,13 +123,13 @@ it does not judge:
 
 **The second screen on the Thor.** Nothing of the new one has run there, nor with the disc. In this order:
 
-1. Build and install the app, turn on Graphics, "Second screen", and look at each page in a town, a dungeon, the sky, a battle and a
-   ship battle, on light and dark paper.
-2. The party's faces: the companion takes `bchara/ma000.mld` to `ma005.mld` for Vyse, Aika, Fina, Drachma, Enrique and Gilder, in
+1. Each page in a town, a dungeon, the sky, a battle and a ship battle, on light and dark paper (the wheel's first switch). Is the
+   text large enough at arm's length, and is every button easy to hit?
+2. The party's faces, on the Party page: the companion takes `bchara/ma000.mld` to `ma005.mld` for Vyse, Aika, Fina, Drachma, Enrique and Gilder, in
    that order. That was worked out from the code and never seen.
 3. The regions' and places' names on the chart, the clouds against the game's own map screen, and whether the ship on the chart
    heads the way it does above.
-4. The frame rate with it on and off, in the throne room and over the sky.
+4. The frame rate with it on and off, in the intro's throne room and over the sky.
 5. A battle's page from the first turn to the last, then the app left and opened again.
 
 Then its pull request, on the owner's word: a branch from upstream's `main` without what is the fork's alone (`skies_mod_place`,
