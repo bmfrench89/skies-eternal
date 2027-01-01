@@ -30,6 +30,11 @@
  * starts the panel's task with Save already chosen (worldmap_ship_menu_task). The save task
  * counts on that: on route 99 it leaves the scheduler's limit to the panel, and without it
  * the ship sails on under the save menu with its gauge and compass drawn over it.
+ *
+ * The second screen's Save button (--companion) asks the same ways: elsewhere as the poll does,
+ * on the world map through the ship's next update (skies_save_anywhere_take_request), so the
+ * panel holds the ship there too. Where the story keeps Save off that panel the button stays
+ * dark (L + R + Z opens the panel as it is).
  */
 
 #include "platform.h"
@@ -49,6 +54,8 @@
 #define WORLD_MAP_ROUTE 99
 #define CAMERA_MODE_BLOCKING 0x0C
 #define NO_SCHEDULER_LIMIT 0x7FFFFFFF
+#define FIELD_RUNNING 8 /* main_mode_states[MODE_FIELD]: the scene runs; 9 to 11 take it to a battle */
+#define PANEL_BRIDGE_ONLY 2 /* script_byte_variables[0x11]: the ship's panel offers To Bridge alone */
 
 /* The game's pad records (host table of six pointers, config/retail_data.json): held
  * buttons at +0x00, pressed this frame at +0x08. */
@@ -63,6 +70,7 @@ extern PadRecord *pad_record_table[6];
 extern uint8_t *ship_transition_task;
 
 extern int32_t main_mode; /* main mode: 6 field, 7 battle */
+extern int main_mode_states[]; /* each main mode's own state */
 extern int32_t save_requested; /* save requested */
 extern int32_t save_at_world_map; /* 1: the world map's request (location 0x3C) */
 extern int32_t player_control_locked; /* 1 while the player has no free control */
@@ -76,12 +84,14 @@ extern int32_t card_write_in_progress; /* a card write is in progress */
 extern int32_t reset_in_progress; /* a reset is in progress */
 extern uint8_t event_flag_bits[]; /* the event flag words */
 extern uint8_t party_route[]; /* +0x04: the route */
+extern int8_t script_byte_variables[]; /* +0x11: which entries the ship's panel has (ship_menu_reset_for_mode) */
 extern int32_t camera_kind_current(void);
 
 
 static int enabled;
 static int combo_was_held;
 static const char *last_refusal;
+static int ship_save_wanted; /* the second screen's button on the world map, for the ship's next update */
 
 void skies_save_anywhere_enable(int on) { enabled = on; }
 
@@ -117,6 +127,27 @@ const char *skies_save_anywhere_refusal(void) {
     return NULL;
 }
 
+/* The same for the second screen's button, which a finger can press at any moment of a frame's
+ * work: also not while the scene is on its way to a battle, nor where the panel has no Save. */
+static const char *button_refusal(void) {
+    const char *why = skies_save_anywhere_refusal();
+    if (why == NULL && main_mode_states[MODE_FIELD] != FIELD_RUNNING) {
+        why = "the scene is not running";
+    }
+    if (why == NULL && *(int32_t *)(party_route + 4) == WORLD_MAP_ROUTE &&
+        script_byte_variables[0x11] == PANEL_BRIDGE_ONLY) {
+        why = "the ship's panel has no Save now";
+    }
+    return why;
+}
+
+/* Whether a scene holds the player (the second screen's dimming, companion.c): control is
+ * locked, an event or a menu holds the scheduler, or the event forbids menus. Read only. */
+int skies_save_anywhere_scene(void) {
+    return player_control_locked == 1 || task_index_limit != NO_SCHEDULER_LIMIT ||
+           (*(uint32_t *)(event_flag_bits + 0x84) & 0x80000000u) != 0;
+}
+
 /* Whether the option is on and its three buttons are down in the pad record this frame reads. */
 int skies_save_anywhere_combo(void) {
     return enabled && pad_record_table[0] != NULL && (pad_record_table[0]->held_00 & COMBO) == COMBO;
@@ -126,6 +157,11 @@ void skies_save_anywhere_poll(unsigned int frame) {
     int held;
     const char *why;
 
+    if (ship_save_wanted) {
+        /* The button was pressed as the last frame ended, and this one passed without the ship. */
+        ship_save_wanted = 0;
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the Save button ignored: the ship has no free control", frame);
+    }
     if (!enabled || pad_record_table[0] == NULL) {
         return;
     }
@@ -155,4 +191,39 @@ void skies_save_anywhere_poll(unsigned int frame) {
     }
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: L+R+Z: opening the save menu on route %d", frame,
               *(int32_t *)(party_route + 4));
+}
+
+int skies_save_anywhere_enabled(void) { return enabled; }
+
+/* Whether a save could be asked for now (the second screen's Save button). */
+int skies_save_anywhere_ready(void) { return enabled && button_refusal() == NULL; }
+
+/* Whether the second screen's Save button waits for the ship; asking takes it. */
+int skies_save_anywhere_take_request(void) {
+    const int wanted = ship_save_wanted;
+    ship_save_wanted = 0;
+    return wanted;
+}
+
+/* The second screen's Save button: as L+R+Z, at the VI frame boundary. Returns 1 if the
+ * save menu was asked for. */
+int skies_save_anywhere_request(unsigned int frame) {
+    const char *why;
+    if (!enabled) {
+        return 0;
+    }
+    why = button_refusal();
+    if (why != NULL) {
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the Save button ignored: %s", frame, why);
+        return 0;
+    }
+    if (*(int32_t *)(party_route + 4) == WORLD_MAP_ROUTE) {
+        ship_save_wanted = 1;
+    } else {
+        save_at_world_map = 0;
+        save_requested = 1;
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the Save button: opening the save menu on route %d", frame,
+              *(int32_t *)(party_route + 4));
+    return 1;
 }

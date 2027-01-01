@@ -35,7 +35,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--load-where-saved] [--save-files] [--auto-save] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--battle-bar] [--battle-bar-theme <brass|chart|moonlit|plain>] [--battle-bar-place <auto|bottom|sides>] [--camera-control[=inverted]] [--mouse-camera[=inverted]] [--mouse-sensitivity <percent>] [--click-to-interact] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-save-states] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--auto-save] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--battle-bar] [--battle-bar-theme <brass|chart|moonlit|plain>] [--battle-bar-place <auto|bottom|sides>] [--camera-control[=inverted]] [--mouse-camera[=inverted]] [--mouse-sensitivity <percent>] [--click-to-interact] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-save-states] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -759,6 +759,9 @@ int main(int argc, char *argv[]) {
     } else if (argument(argc, argv, "--easy-until") != NULL) {
         skies_easy_until((unsigned int)strtoul(argument(argc, argv, "--easy-until"), NULL, 10));
     }
+    if (flag(argc, argv, "--companion")) {
+        skies_companion_configure();
+    }
     if (argument(argc, argv, "--scene") != NULL && !skies_scene_configure(argument(argc, argv, "--scene"), launcher)) {
         return 1;
     }
@@ -804,6 +807,7 @@ int main(int argc, char *argv[]) {
         skies_language_configure(argument(argc, argv, "--language"), NULL);
     }
     skies_language_primary_disc(disc);
+    skies_companion_disc(disc); /* the world map's regions, read beside the game's own reads */
     if (argument(argc, argv, "--voices") != NULL) {
         skies_voices_configure(argument(argc, argv, "--voices"));
     }

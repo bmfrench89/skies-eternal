@@ -561,6 +561,22 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         off_flag: if android { Some("--no-merge-draws") } else { None },
         ..OPT
     });
+    // A dual-screen handheld's second display (the AYN Thor's bottom screen): the chart, the
+    // party, the bag and the battle (src/features/companion). Nothing shows without one.
+    if android {
+        o.push(Opt {
+            id: "companion",
+            deck: Deck::Graphics,
+            kind: Kind::Toggle,
+            label: "Second screen",
+            help: "For a handheld with two screens. The bottom one shows the map or the world chart, the \
+                   party, your items and a journal, and in battle the foes' HP and weaknesses.",
+            flag: Some("--companion"),
+            initial: "off",
+            owners: &["--companion"],
+            ..OPT
+        });
+    }
     // Anti-aliasing and texture filtering (src/features/graphics/render_options.cpp, the
     // itsendymion/aurora fork's aurora_set_msaa and aurora_set_texture_filtering).
     o.push(Opt {
@@ -1736,7 +1752,7 @@ mod tests {
             let options = make(platform, android, android);
             let waiting = options.iter().filter(|option| option.deck.in_game() && !option.owners.iter().any(|flag| live(&flag)));
             for option in waiting {
-                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card"), "{}", option.id);
+                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card" | "companion"), "{}", option.id);
             }
         }
     }

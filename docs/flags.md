@@ -103,6 +103,7 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--card-dir <dir>` | Keeps memory card A as a GCI folder at `<dir>/USA/Card A` (Dolphin's layout) instead of the per-user folder. | [saves.md](saves.md) |
 | `--scene <id>` | Plays one of the story's cutscenes from a cleared game, then ends (or goes back to the launcher). No save is read or written. An unknown id lists them. | [cutscene-viewer.md](cutscene-viewer.md) |
 | `--save-anywhere` | L + R + Z on controller 1 opens the save menu wherever the field menu could open. | [saves.md](saves.md) |
+| `--companion` | On an Android handheld with two screens, the bottom one shows the map or the world chart, the party, the items, a journal, and in battle both sides. Nothing without a second display. | [companion.md](companion.md) |
 | `--start-scene <me###x>` | Starts a new game straight in that scene of the field, with Vyse in the party and no logos, demo, title or menus. For trying a map or a script out. | [start-scene.md](start-scene.md) |
 | `--load-where-saved` | A loaded save puts the player back where he saved (map, spot, facing, camera and the scene's colour) instead of where the scene puts him after a load, most often its save point. | [saves.md](saves.md#load-where-saved) |
 | `--save-files` | The save and Continue screens skip the memory card question; L and R turn pages of seven, 98 saves in the same folder. | [saves.md](saves.md) |

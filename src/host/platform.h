@@ -653,7 +653,24 @@ int skies_disc_error_configure(const char *text);
  * Z on controller 1 opens the game's save menu wherever the player has free control.
  * Enable before the game starts; the VI layer polls once per presented frame. */
 void skies_save_anywhere_enable(int on);
+/* The second screen's companion (--companion, src/features/companion/companion.c): a snapshot of
+ * the party and the battle for a dual-screen handheld's bottom screen, taken once per presented
+ * frame. Enable before the game starts. */
+int skies_companion_configure(void);
+/* The disc image's path, for the world map's region file (read on a thread of its own). */
+void skies_companion_disc(const char *path);
+int skies_companion_enabled(void);
+void skies_companion_frame(void);
+void skies_companion_drop_commands(void); /* photo mode closes: its buttons' presses meanwhile go unheard */
 void skies_save_anywhere_poll(unsigned int frame);
+/* The second screen's Save button: whether save anywhere is on, whether a save could be asked
+ * for now, and asking (1 if the save menu was asked for). */
+int skies_save_anywhere_enabled(void);
+int skies_save_anywhere_ready(void);
+int skies_save_anywhere_request(unsigned int frame);
+/* Whether a cutscene, a dialogue or a menu holds the player (the second screen dims). */
+int skies_save_anywhere_scene(void);
+int skies_save_anywhere_take_request(void); /* that button, on the world map: asking takes it */
 int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
@@ -906,6 +923,11 @@ int skies_battle_bar_camera(float *eye, float *look);
  * before each frame ends. */
 int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
+/* The second screen's fast-forward button: latched on or off; it runs at --fast-forward's
+ * speed, or 2 without it. */
+void skies_fast_forward_touch(int on);
+int skies_fast_forward_touch_on(void);
+unsigned int skies_fast_forward_touch_speed(void);
 /* The speed --fast-forward holds to (2 to 4), or 0 when it is off. */
 unsigned int skies_fast_forward_hold_speed(void);
 void skies_fast_forward_frame(void);
