@@ -79,6 +79,7 @@ void skies_live_restart(void);       /* src/features/graphics/live_step.c, for t
 void skies_spell_skip_restart(void); /* src/features/fastforward/spell_skip.cpp: no skip is under way */
 void skies_rocks_restart(void);      /* src/features/graphics/rocks.c: no model is known */
 void skies_weather_restart(void);    /* src/features/worldmap/weather.cpp: with it off, no storm is left */
+void skies_companion_restart(void);  /* src/features/companion/companion.c: the second screen reads all again */
 
 /* src/features/live_battle/live_battle.c: whether --live-battles is on, and one is being fought. */
 int skies_live_battle_enabled(void);

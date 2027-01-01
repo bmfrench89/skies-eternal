@@ -339,6 +339,7 @@ static void everything(SkiesState *state) {
         skies_spell_skip_restart();
         skies_rocks_restart();
         skies_weather_restart();
+        skies_companion_restart();
     }
 }
 

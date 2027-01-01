@@ -12,8 +12,11 @@ discoveries was filled in for them, so a new game shows less.*
 ## Turning it on
 
 It is off by default. In the launcher, open **Graphics**, scroll to **Second screen**, switch it on
-and set sail. It's there on Android only, and with no second display it does nothing. On the command
-line it's `--companion`.
+and set sail. On the command line it's `--companion`. It's there on Android only.
+
+It uses only a second screen that is built into the handheld. A television, a monitor or an add-on
+screen that you plug in shows the game, as it does without this option. With no built-in second
+screen it does nothing.
 
 ![The launcher's Graphics page with Second screen switched on](images/companion-launcher.jpg)
 
@@ -94,7 +97,9 @@ in 26 seconds stood for one refresh more.
 - `src/features/companion/companion.c`: once a presented frame, on the game thread (the retrace
   hook in `src/host/vi.c`), it copies what the screen shows into a snapshot of 1360 bytes guarded
   by a sequence lock. It applies queued button commands at the same point, where the pad's combos
-  act.
+  act. While no second screen shows it (`CompanionPresentation` tells it), it skips all of this: on
+  the Thor a frame's work in a room with a map took 152 µs with the screen and 0.5 µs without
+  (2027-01-01).
 - `companion_book.c`: what changes seldom, in a block of its own: the names of the regions, the
   places and the crew, and the inventory with its descriptions. It is written again when a hash of
   the inventory and the equipment changes. The texts are in the disc's language.
@@ -106,6 +111,11 @@ in 26 seconds stood for one refresh more.
   save point set that name, so after a flight it is still the place the party flew from. Until a room
   sets another, the heading names the region the ship landed in. While a battle's results show, the
   game is back in the skies without the ship, and the page keeps the place and the chart it had.
+- **Save states:** a load puts other things in the game's memory where the companion had read some.
+  `skies_companion_restart` then drops the map the minimap task last drew, the map on show and the
+  keys of the decoded pictures, and the next frame reads them again. A state saved without the second
+  screen could name a map that was freed since, and the game crashed on it. Where the party flew from
+  is part of the state.
 - **Nothing of the game is changed by looking.** Vyse's title is read from where the game last kept
   it: the function that works it out sets story flags.
 - **The faces and names:** a battle's name tag is a picture with a portrait and, in the US game, the
@@ -129,11 +139,13 @@ in 26 seconds stood for one refresh more.
   projection and turn (`minimap_point_from_world`, as `map_marker_draw_oriented` does). The decoded
   copy stays through a dialogue and a battle in the same room.
 - `platforms/android/.../`: `CompanionPresentation.java` is the window, an Android `Presentation` on
-  the presentation display ("Screen-2" first). `CompanionState.java` reads the blocks through JNI
-  (`SkiesActivity.nativeReadCompanion` and its fellows), `CompanionBoard.java` lays out and draws the
-  pages, `CompanionArt.java` holds the colours, frames and icons, all drawn in code. The headings use
-  the launcher's typeface. The game is asked 25 times a second while a map or the chart is open, else
-  about 12 times. A page is drawn again only when something on it changed.
+  the presentation display that Android calls internal (`Display.getType`; where an app can't ask,
+  the one named "Screen-2", the Thor's). It logs a display it passes over. `CompanionState.java`
+  reads the blocks through JNI (`SkiesActivity.nativeReadCompanion` and its fellows),
+  `CompanionBoard.java` lays out and draws the pages, `CompanionArt.java` holds the colours, frames
+  and icons, all drawn in code. The headings use the launcher's typeface. The game is asked 25 times
+  a second while a map or the chart is open, else about 12 times. A page is drawn again only when
+  something on it changed.
 - **The layout is written out on both sides.** A change to one is a change to both, and to the
   version number. `tools/android/test_companion_layout.py` (part of `tools/checks.sh`) works the
   offsets out from the C structures and compares them with the Java side's.

@@ -28,11 +28,13 @@ import java.nio.ByteBuffer;
  * <p>The game thread fills a snapshot once a frame (src/features/companion/companion.c, with
  * {@code --companion}); {@link CompanionState} reads it through {@link SkiesActivity}'s native
  * methods and {@link CompanionBoard} draws it. This is the window: it never takes focus, so the
- * controller stays with the game, and it follows the display: shown while a presentation display
- * is on, gone when it goes, hidden while the game is in the background.
+ * controller stays with the game, and it follows the display: shown while the device's own second
+ * screen is on, gone when it goes, hidden while the game is in the background. A television or a
+ * monitor that is plugged in is left to the system, which shows the game on it.
  */
 final class CompanionPresentation {
     private static final String TAG = "skies::companion";
+    private static final int TYPE_INTERNAL = 1; // Display.TYPE_INTERNAL, which the SDK leaves out
 
     private static CompanionPresentation instance;
 
@@ -42,6 +44,7 @@ final class CompanionPresentation {
     private Shown shown;
     private CompanionBoard board; // kept while the window goes and comes back: its open page, its course
     private int boardDisplay = Display.INVALID_DISPLAY;
+    private int passedOver = Display.INVALID_DISPLAY; // the last display the log said isn't built in
     private boolean resumed = true;
 
     private final DisplayManager.DisplayListener listener = new DisplayManager.DisplayListener() {
@@ -73,18 +76,33 @@ final class CompanionPresentation {
         }
     }
 
-    /** A presentation display that is on: an internal one first (the Thor's "Screen-2"). */
+    /** The device's own second screen (the Thor's "Screen-2") while it is on, or null. */
     private Display pick() {
-        Display found = null;
         for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
             if (d.getDisplayId() == Display.DEFAULT_DISPLAY || d.getState() != Display.STATE_ON) {
                 continue;
             }
-            if (found == null || "Screen-2".equals(d.getName())) {
-                found = d;
+            if (builtIn(d)) {
+                return d;
+            }
+            if (passedOver != d.getDisplayId()) {
+                passedOver = d.getDisplayId();
+                Log.i(TAG, "display " + passedOver + " (" + d.getName() + ") is not built in: not used");
             }
         }
-        return found;
+        return null;
+    }
+
+    /**
+     * Whether Android calls the display internal: not one that is plugged in, cast to or made by an app.
+     * Display.getType is not in the SDK, but apps may call it; where it is missing, the Thor's is known by name.
+     */
+    private static boolean builtIn(Display d) {
+        try {
+            return Integer.valueOf(TYPE_INTERNAL).equals(Display.class.getMethod("getType").invoke(d));
+        } catch (ReflectiveOperationException e) {
+            return "Screen-2".equals(d.getName());
+        }
     }
 
     private void sync() {
@@ -112,6 +130,7 @@ final class CompanionPresentation {
                 Log.w(TAG, "display " + target.getDisplayId() + ": " + e);
             }
         }
+        SkiesActivity.nativeCompanionShown(shown != null);
     }
 
     /** What the board reads and sends: the game's own native methods. */
