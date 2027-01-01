@@ -3,7 +3,8 @@
 Written 2027-01-01, at the end of a session on the PC with the Thor plugged in. For whoever takes over: the owner, or the next
 Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the second screen has been seen on the Thor and mended, and its pull request is ready and waits for the owner's word;
+**In one line:** the second screen has been seen on the Thor and mended. The owner said to open its pull request, and GitHub refused it:
+upstream lets only its collaborators open one, so Endymion has to let it in first;
 the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Start here
@@ -29,7 +30,7 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The second screen for upstream | branch **`pr/second-screen`**: one commit on upstream's v2.3.0 |
+| The second screen for upstream | branch **`pr/second-screen`**: two commits on upstream's v2.3.0. The text for it: [docs/pr-second-screen.md](docs/pr-second-screen.md) |
 | A rare stop as a battle begins, for upstream | branch **`pr/battle-start-race`**: one commit on upstream's v2.3.0 |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
@@ -49,7 +50,8 @@ Endymion would take the fork's work in several pull requests against upstream's 
 4. then the mods. Whether they ship with the game or are downloads of their own is not decided.
 
 He works in a private repository, brings a change in with its author named, and it goes out with the next release. None has been
-opened yet: the first is ready, and the owner wants it to go first.
+opened yet: the owner wants the second screen to go first, and said so on 2027-01-01. It could not be opened: the repository's
+setting is "collaborators only" (`gh api repos/itsendymion/skies-eternal --jq .pull_request_creation_policy`).
 
 ## What the last session did
 
@@ -62,7 +64,8 @@ opened yet: the first is ready, and the owner wants it to go first.
 4. **Measured it:** 59.6 and 59.7 pictures a second with it, 59.8 without ([docs/companion.md](docs/companion.md)).
 5. **Found a rare stop that is upstream's:** the battle-start capture uploads a texture while the FIFO's thread changes passes. Mended
    here (`src/sdk/gx_copy.cpp`) and on a branch of its own.
-6. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
+6. **Put screenshots in the second screen's page**, for the people who play ([docs/companion.md](docs/companion.md)), from the Thor.
+7. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
    merge. All its commits are on GitHub. If it is still there, close what has it open, then run
    `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
@@ -86,8 +89,9 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests**, on the owner's word: the second screen first, then the small one for the battle start, then the fixes for
-battles that stand still. What is the fork's alone stays out of the first (`skies_mod_place`, `skies_mod_notes` and the notes on the
+**The pull requests:** the second screen first. It has the owner's word, so open it once the setting above lets it: base `main`, head
+`bmfrench89:pr/second-screen`, the text of `docs/pr-second-screen.md`, and take that file out after. Then, each on the
+owner's word, the small one for the battle start and the fixes for battles that stand still. What is the fork's alone stays out of the first (`skies_mod_place`, `skies_mod_notes` and the notes on the
 page, and the `--game` part of the preview). A fault mended in one of the two trees has to be mended in the other.
 
 Then the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything new
@@ -115,7 +119,8 @@ what is next.
 ### Rules that stand
 
 - **No game data in any repository.** Nothing from the disc: no file, table, text, picture or sound,
-  whole or in part. The fork is public.
+  whole or in part. The fork is public. Screenshots in the docs are the exception: the owner asked for them, and upstream's
+  `CONTRIBUTING.md` allows them.
 - **Commits and pushes to the owner's two forks are fine** without asking, on this session's branch.
   Never to `main`, `fork/*`, `wip/*` or anyone else's repository.
 - **Nothing goes upstream:** no pull request, issue or comment on `itsendymion`'s repositories. Taking
