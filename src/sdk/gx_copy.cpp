@@ -394,6 +394,10 @@ extern "C" int skies_gx_copy_short(void *dest, GXBool clear) {
         return 0;
     }
     GXCopyTex(dest, clear); /* aurora's copy, for its clear and its texture */
+    /* Decoded before backdrop_view makes its texture: the upload joins the open pass, and the
+     * decoder's thread closes that pass for this copy. Caught in between, aurora stopped the
+     * game as a battle began ("texture upload to sealed render pass"). */
+    aurora::gx::fifo::drain();
 
     if (draw_type == aurora::gfx::InvalidDrawType) {
         draw_type = aurora::gfx::register_draw_type({.label = "skies copy pad", .draw = draw});
