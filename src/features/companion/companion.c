@@ -38,6 +38,7 @@
 #include "../../game/include/main_mode.h"
 #include "../../game/include/render_texture.h"
 #include "../../game/include/route_curve_key.h"
+#include "../../game/include/task.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../scripting/mod_places.h"
@@ -159,7 +160,8 @@ typedef struct SkiesCompanionSnapshot {
     uint32_t field_flags; /* 588: FIELD_* */
     float field_x;       /* 592: the player on the map, 0 to 1 across */
     float field_y;       /* 596: and 0 to 1 down */
-    float field_dx;      /* 600: the way the player faces on the map, a unit vector */
+    float field_dx;      /* 600: the way the player faces on the map, a unit vector; in the skies
+                          * the way the ship heads on the chart */
     float field_dy;      /* 604 */
     float field_tx;      /* 608: the destination dot, 0 to 1 */
     float field_ty;      /* 612 */
@@ -236,6 +238,10 @@ extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the part
 extern unsigned char shared_party_record[]; /* the crew's spirit: s16 at +0x08, maximum at +0x06 */
 extern CrewEntry ship_crew_entries[];       /* the HP each ship's screen shows, by ship id */
 extern int32_t ship_crew_entry_count;
+#define CREW_ENTRIES 8
+extern unsigned int skies_ship_scene_resets; /* the ship battles set up so far (party_members.c) */
+static unsigned int ship_resets_outside;     /* and how many when the party was last outside one */
+extern SkiesTaskRoot task_scheduler_root;    /* src/engine/task/task.c */
 extern int32_t party_ship_id;
 extern int32_t enemy_ship_id;
 extern int32_t main_mode;
@@ -860,22 +866,50 @@ static const TextureImage *tag_image(int slot) {
     return &cached->image_04;
 }
 
-/* The id of a crew entry's ship: its task's actor (slot 0, host +0x28) at +0x17A. */
-static int crew_id(const CrewEntry *entry) {
-    unsigned char *actor;
-    if (entry->task_00 == 0) {
+/* Whether crew entry i's task is there to be read. The game clears the entries only as the next
+ * ship battle is set up (ship_battle_scene_reset), and frees their tasks long before: until then
+ * an entry names memory that is something else's. So the battle must have been set up since the
+ * party was last outside one, and the task must be in the scheduler's list, as the one it was. */
+static int crew_entry_live(int i) {
+    static struct {
+        const void *task;
+        unsigned int resets;
+        unsigned long long serial;
+    } seen[CREW_ENTRIES];
+    const SkiesTask *task = (const SkiesTask *)(const void *)ship_crew_entries[i].task_00;
+    const SkiesTask *at;
+    if (task == NULL || skies_task_list_freed || skies_ship_scene_resets == ship_resets_outside) {
+        return 0;
+    }
+    for (at = task_scheduler_root.sentinel_10.next; at != NULL && at != task; at = at->next) {
+    }
+    if (at == NULL) {
+        return 0;
+    }
+    if (seen[i].task != task || seen[i].resets != skies_ship_scene_resets) {
+        seen[i].task = task;
+        seen[i].resets = skies_ship_scene_resets;
+        seen[i].serial = task->serial;
+    }
+    return task->serial == seen[i].serial;
+}
+
+/* The id of crew entry i's ship: its task's actor (slot 0) at +0x17A; -1 without one. */
+static int crew_id(int i) {
+    const CrewShipActor *actor;
+    if (!crew_entry_live(i)) {
         return -1;
     }
-    actor = *(unsigned char **)((unsigned char *)entry->task_00 + 0x28);
-    return actor != 0 ? *(uint16_t *)(actor + 0x17A) : -1;
+    actor = (const CrewShipActor *)TASK_SLOT0(ship_crew_entries[i].task_00);
+    return actor != NULL ? actor->id_17A : -1;
 }
 
 /* A ship battle: both ships' HP and the crew's spirit. */
 static void fill_ship_battle(SkiesCompanionSnapshot *s) {
     int i;
-    for (i = 0; i < ship_crew_entry_count && i < 8; i++) {
+    for (i = 0; i < ship_crew_entry_count && i < CREW_ENTRIES; i++) {
         const CrewEntry *entry = &ship_crew_entries[i];
-        const int id = crew_id(entry);
+        const int id = crew_id(i);
         if (id < 0) {
             continue;
         }
@@ -1012,6 +1046,53 @@ static void fill_progress(SkiesCompanionSnapshot *s) {
     }
 }
 
+/* The sky as the page last had it. After a battle the game is back on its map while the results
+ * show, and the ship comes only after them: until then nothing tells the region or the place on
+ * the chart, so the page keeps what it had. Another game (the title) starts from nothing. */
+static struct {
+    int there, route, letter, map;
+    float map_x, map_y, altitude, dx, dy;
+    uint32_t flags;
+    char place[sizeof(((SkiesCompanionSnapshot *)0)->place)];
+} sky_kept;
+
+/* The save location the party flew away with, or -1 once a room has set another. */
+static int location_flown_from = -1;
+
+static void keep_sky(SkiesCompanionSnapshot *s) {
+    if (s->kind == COMPANION_NONE || s->kind == COMPANION_TITLE) {
+        sky_kept.there = 0;
+        location_flown_from = -1;
+    }
+    if (s->kind != COMPANION_SKY) {
+        return;
+    }
+    if (player_actor != NULL) {
+        if (s->map >= 0) {
+            sky_kept.there = 1;
+            sky_kept.route = s->route;
+            sky_kept.letter = s->letter;
+            sky_kept.map = s->map;
+            sky_kept.map_x = s->map_x;
+            sky_kept.map_y = s->map_y;
+            sky_kept.altitude = s->altitude;
+            sky_kept.dx = s->field_dx;
+            sky_kept.dy = s->field_dy;
+            sky_kept.flags = s->field_flags & FIELD_FACING;
+            memcpy(sky_kept.place, s->place, sizeof(sky_kept.place));
+        }
+    } else if (sky_kept.there && sky_kept.route == s->route && sky_kept.letter == s->letter) {
+        s->map = sky_kept.map;
+        s->map_x = sky_kept.map_x;
+        s->map_y = sky_kept.map_y;
+        s->altitude = sky_kept.altitude;
+        s->field_dx = sky_kept.dx;
+        s->field_dy = sky_kept.dy;
+        s->field_flags |= sky_kept.flags;
+        memcpy(s->place, sky_kept.place, sizeof(s->place));
+    }
+}
+
 static void fill(SkiesCompanionSnapshot *s) {
     int route = 0;
     int i, playing;
@@ -1025,6 +1106,9 @@ static void fill(SkiesCompanionSnapshot *s) {
     s->route = route;
     s->letter = (signed char)party_route[8];
     s->gold = game_progress.gold;
+    if (route < 500) {
+        ship_resets_outside = skies_ship_scene_resets;
+    }
     switch (main_mode) {
     case MAIN_MODE_TITLE:
         s->kind = COMPANION_TITLE;
@@ -1049,20 +1133,30 @@ static void fill(SkiesCompanionSnapshot *s) {
         start_reading_disc();
         /* The name the save list would give a save made here (the scene's save location,
          * as save_anywhere.c passes it to card_menu_open_to_save; on the open sky the region
-         * the ship is over, place_location); scenes without one use the warp list's name. */
+         * the ship is over, place_location). Only rooms with a save point set that byte, so after a
+         * flight it still names the place the party flew from: until a room sets another, the
+         * heading names the region the ship landed in. */
         const char *added = skies_mod_place(route);
-        const int saved_as = route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : script_byte_variables[0x2C];
+        const int saved_location = script_byte_variables[0x2C];
+        const int saved_as = route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : saved_location;
         const int location = added != NULL ? -1 : place_location(saved_as);
+        if (route == WORLD_MAP_ROUTE) {
+            location_flown_from = saved_location;
+        } else if (saved_location != location_flown_from) {
+            location_flown_from = -1;
+        }
         s->place[0] = 0;
         if (added != NULL) {
             /* A route a mod adds keeps the name the mod gives it: the scene's save
              * location is still the room's the player came from. */
             skies_companion_text(s->place, sizeof(s->place), added, sizeof(s->place));
-        } else if (location >= 0 && location < COMPANION_SAVE_PLACES &&
-            save_place_names[location] != NULL) {
+        } else if (route != WORLD_MAP_ROUTE && location_flown_from >= 0 && sky_kept.there) {
+            memcpy(s->place, sky_kept.place, sizeof(s->place));
+        } else if (location >= 0 && location < COMPANION_SAVE_PLACES && save_place_names[location] != NULL) {
             skies_companion_text(s->place, sizeof(s->place), save_place_names[location], sizeof(s->place));
         }
-        if (s->place[0] == 0) {
+        if (s->place[0] == 0 && skies_language_japanese()) {
+            /* The warp list's names, the makers' own, are Japanese on every disc. */
             find_place(s->place, sizeof(s->place), route, s->letter);
         }
     }
@@ -1180,6 +1274,15 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->map = script_byte_variables[0x30]; /* on foot: the chart the party last sailed by */
     }
     fill_field_map(s);
+    if (s->kind == COMPANION_SKY && s->map >= 0 && player_actor != NULL) {
+        /* The way the ship heads on the chart, which runs against x and z (map_position); known
+         * before it has moved, as the compass on the game's own screen is. */
+        const float turn = (float)(player_actor->angle_u32 & 0xFFFF) * (6.2831853f / 65536.0f);
+        s->field_dx = -sinf(turn);
+        s->field_dy = -cosf(turn);
+        s->field_flags |= FIELD_FACING;
+    }
+    keep_sky(s);
 
     s->deck = 0;
     if (skies_fast_forward_touch_on()) {

@@ -68,18 +68,27 @@ a short line doesn't flicker it).
 
 The bottom screen never takes the controller: it doesn't take focus, and touches on it go only to
 its own pages. Until a quick button is pressed it only reads the game, so the game runs as it would
-without it. The first version of it measured no cost on the Thor: 58.4 fps in the intro's throne
-room at 60, against 58.3 without it. This one has not been measured there yet.
+without it. On the Thor (2027-01-01), flying over the world map at `--fps 60` with the chart open, it
+showed 59.6 and 59.7 pictures a second, against 59.8 without the second screen: two to five pictures
+in 26 seconds stood for one refresh more.
 
 ## How it works
 
 - `src/features/companion/companion.c`: once a presented frame, on the game thread (the retrace
   hook in `src/host/vi.c`), it copies what the screen shows into a snapshot of 1360 bytes guarded
-  by a sequence lock. Both ships' HP come from the crew entries the game's screen reads. It applies
-  queued button commands at the same point, where the pad's combos act.
+  by a sequence lock. It applies queued button commands at the same point, where the pad's combos
+  act.
 - `companion_book.c`: what changes seldom, in a block of its own: the names of the regions, the
   places and the crew, and the inventory with its descriptions. It is written again when a hash of
   the inventory and the equipment changes. The texts are in the disc's language.
+- **A ship battle:** both ships' HP come from the crew entries the game's screen reads. The game
+  clears those only as the next ship battle is set up, long after it has freed the tasks they name,
+  so an entry is read only once this battle's setup has run (`skies_ship_scene_resets`) and while
+  its task is still the one in the scheduler's list.
+- **The place in the heading** is what the save list would call a save made there. Only rooms with a
+  save point set that name, so after a flight it is still the place the party flew from. Until a room
+  sets another, the heading names the region the ship landed in. While a battle's results show, the
+  game is back in the skies without the ship, and the page keeps the place and the chart it had.
 - **Nothing of the game is changed by looking.** Vyse's title is read from where the game last kept
   it: the function that works it out sets story flags.
 - **The faces and names:** a battle's name tag is a picture with a portrait and, in the US game, the

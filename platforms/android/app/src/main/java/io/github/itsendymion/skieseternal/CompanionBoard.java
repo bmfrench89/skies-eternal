@@ -337,9 +337,8 @@ final class CompanionBoard extends View {
 
     private String place() {
         String place = s.text(PLACE, PLACE_LENGTH);
-        if (place.isEmpty() && (s.kind() == KIND_FIELD || s.kind() == KIND_SKY)) {
-            int letter = s.getInt(LETTER);
-            place = "Area " + s.getInt(ROUTE) + (letter > 32 && letter < 127 ? String.valueOf((char) letter) : "");
+        if (place.isEmpty()) { // before the disc's regions are read, or a name this screen can't write
+            return s.kind() == KIND_SKY ? "Under sail" : s.kind() == KIND_FIELD ? "Ashore" : "";
         }
         return place;
     }
@@ -740,8 +739,15 @@ final class CompanionBoard extends View {
                 a.diamond(c, cx + dx / d * (r + 8 * u), cy + dy / d * (r + 8 * u), 11 * u, 0xFFE5402E);
             }
         }
-        float d = (float) Math.hypot(headingX, headingY);
-        a.ship(c, cx, cy, d > 0.01f ? headingX / d : 0, d > 0.01f ? headingY / d : -1, 46 * u);
+        drawShip(c, cx, cy, 46 * u);
+    }
+
+    /** The ship, turned the way the game says it heads; without that, the way it has moved. */
+    private void drawShip(Canvas c, float x, float y, float size) {
+        boolean told = (s.getInt(FIELD_FLAGS) & FIELD_FACING) != 0;
+        float dx = told ? s.getFloat(FIELD_DX) : headingX, dy = told ? s.getFloat(FIELD_DY) : headingY;
+        float d = (float) Math.hypot(dx, dy);
+        a.ship(c, x, y, d > 0.01f ? dx / d : 0, d > 0.01f ? dy / d : -1, size);
     }
 
     /** How high the ship flies, as the save screen's ten steps. */
@@ -840,10 +846,9 @@ final class CompanionBoard extends View {
         }
         places(c, plane, sailing ? sx : Float.NaN, sy);
         if (sailing) {
-            float d = (float) Math.hypot(headingX, headingY);
             a.fill.setColor(0x40FFD766);
             c.drawCircle(sx, sy, 40 * u, a.fill);
-            a.ship(c, sx, sy, d > 0.01f ? headingX / d : 0, d > 0.01f ? headingY / d : -1, 34 * u);
+            drawShip(c, sx, sy, 34 * u);
             box.set(chartX, chartY, chartX + w, chartY + h);
             hit(box, HIT_CHART);
         }
@@ -1031,6 +1036,8 @@ final class CompanionBoard extends View {
 
     /** Each region's name on the part of it the player knows. */
     private void regionNames(Canvas c, int plane, float cell) {
+        final float[] writtenX = new float[REGIONS], writtenY = new float[REGIONS], writtenHalf = new float[REGIONS];
+        int written = 0;
         for (int region = 0; region < REGIONS; region++) {
             final String name = s.regionNames[region];
             float sumX = 0, sumY = 0;
@@ -1047,7 +1054,8 @@ final class CompanionBoard extends View {
             if (count < 8 || name == null || name.isEmpty()) {
                 continue;
             }
-            // Near the middle of what is known of it, but clear of the places and their names.
+            // Near the middle of what is known of it, but clear of the places and their names, and never over
+            // another region's name: with no room left the name waits until more is known.
             final float size = 34, half = Math.min(a.width(name, size, a.title), 9 * cell) / 2, tall = 0.6f * size * u;
             float best = Float.MAX_VALUE, bestX = 0, bestY = 0;
             for (int y = 0; y < MAP_H; y++) {
@@ -1067,13 +1075,24 @@ final class CompanionBoard extends View {
                             cost += over ? 5 : 0;
                         }
                     }
-                    if (cost < best) {
+                    boolean free = true;
+                    for (int i = 0; i < written && free; i++) {
+                        free = Math.abs(writtenX[i] - px) > writtenHalf[i] + half + 12 * u
+                                || Math.abs(writtenY[i] - py) > size * u;
+                    }
+                    if (free && cost < best) {
                         best = cost;
                         bestX = px;
                         bestY = py;
                     }
                 }
             }
+            if (best == Float.MAX_VALUE) {
+                continue;
+            }
+            writtenX[written] = bestX;
+            writtenY[written] = bestY;
+            writtenHalf[written++] = half;
             a.write(c, name, bestX, bestY, size, CompanionArt.alpha(a.p.night ? 0xFFF3E8CB : 0xFF4B2A10, 150), a.title,
                     CompanionArt.CENTER, 9 * cell);
         }
