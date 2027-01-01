@@ -414,6 +414,32 @@ const char *skies_language_string(const char *us) {
 }
 
 /*
+ * Game: a full-width digit or letter the US code has as a Shift-JIS pair ("\x82\x51", 2), where the
+ * text is read a byte at a time: the European font would draw the two bytes as two characters.
+ * In: a literal of one such pair. Out: its plain character, or `us` for other text or where
+ *     the text path reads pairs. Side effects: none.
+ * Confirmed: on the European disc in English the results screen had ",S LEVEL UP!!" and ",w 1" (2.3.0)
+ *     and has "4 LEVEL UP!!" and "X 1" with this; the US disc's pictures are the same (Mac, 2027-01-01).
+ */
+const char *skies_language_wide_character(const char *us) {
+    static char plain[0x5B][2];
+    const unsigned char *pair = (const unsigned char *)us;
+    int letter = 0;
+    if (skies_language_text_encoding() == 0 || pair[0] != 0x82 || pair[1] == 0 || pair[2] != 0) {
+        return us;
+    }
+    if (pair[1] >= 0x4F && pair[1] <= 0x58) {
+        letter = '0' + (pair[1] - 0x4F);
+    } else if (pair[1] >= 0x60 && pair[1] <= 0x79) {
+        letter = 'A' + (pair[1] - 0x60);
+    } else {
+        return us;
+    }
+    plain[letter][0] = (char)letter; /* the text queue keeps the pointer until the frame is drawn */
+    return plain[letter];
+}
+
+/*
  * Game: a string the port's code holds as a literal where the US executable had it in its
  * data (the game-over prompt, the battle's command names), in the language's version
  * (decision 0049).
@@ -425,7 +451,7 @@ const char *skies_language_string(const char *us) {
 const char *skies_language_text_at(unsigned int address, const char *us) {
     uint32_t moved;
     if (!skies_text_applied()) {
-        return us;
+        return skies_language_wide_character(us); /* the European disc in English */
     }
     moved = skies_text_moved(address);
     return (const char *)skies_host_address(moved != 0 ? moved : address);

@@ -486,6 +486,7 @@ void chunk_gpu_load_material_simple_light1(u32 flags, u32 unused0, u32 unused1, 
         alpha; /* Undefined retail alpha, separate from the initialized RGB channels. */
     float red, green, blue;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     /* Material mode is encoded in the low halfword of the command. */
@@ -1112,6 +1113,7 @@ void chunk_gpu_load_material_simple_light2(u32 flags,u32 unused,const GXColor *a
     GXColor color,material_color;
     float factor,alpha,red,green,blue;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     switch((unsigned short)flags & 15) {
@@ -1508,6 +1510,7 @@ void chunk_gpu_load_material_bank1(u32 flags, s32 unused1, const GXColor *ambien
     GXLightObj *light;
     s32 i;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     switch (flags & 0xF) {
@@ -1893,6 +1896,7 @@ void chunk_gpu_load_material_bank2(u32 flags, s32 unused1, const GXColor *ambien
     GXLightObj *light;
     s32 i;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     switch (flags & 15) {

@@ -74,8 +74,9 @@ game's folder.
   `settings` entry with the same id and values (`make` in src/launcher/src/options.rs).
 - **Saves** are `{data}/USA/Card A` and `{data}/launcher.ini`; **mods** open from an
   "Open Mods Folder" button (`{data}/scripts/mods`).
-- The port has no self-updater and never goes online, so there is nothing to turn off
-  under `RECOMPLAUNCHER=1`.
+- The port has no self-updater. Its own launcher's notice of a newer version
+  ([launcher.md](launcher.md#new-versions)) is off whenever `RECOMPLAUNCHER_DATA` is set, since the game
+  launcher brings the update, so under one the port never goes online.
 
 A player who had been playing from the plain download keeps their saves in the port's
 usual folder (docs/saves.md); a launcher install starts its own. To carry them over, copy

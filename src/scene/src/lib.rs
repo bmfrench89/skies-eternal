@@ -372,6 +372,11 @@ impl Scene {
         self.current.items.len() as u32 - self.drawn
     }
 
+    /// Items recorded in the open tick, drawn or not.
+    pub fn recorded(&self) -> u32 {
+        self.current.items.len() as u32
+    }
+
     /// The range of items to draw now, marked drawn.
     pub fn take_pending(&mut self) -> std::ops::Range<u32> {
         let range = self.drawn..self.current.items.len() as u32;

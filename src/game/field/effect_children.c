@@ -10,6 +10,7 @@
 #include "vec3f.h"
 #include "live_camera.h"
 #include "facing_hooks.h"
+#include "widescreen_pin.h" /* skies_widescreen_margin */
 #include "field_actor.h"
 #include "route_path.h"
 #include "effect_children_global.h"
@@ -5415,9 +5416,10 @@ void child_particle_task(ChildParticleTaskTask *task)
                 }
                 if ((direct ? 1 : 0) == 0) {
                     ChildParticleTaskVec2 projected;
+                    const f32 side = a->radius + skies_widescreen_margin(); /* skies: --widescreen's sides too */
 
                     render_matrix_project_to_screen(0, &o->position, &projected);
-                    if (!(projected.x > 640.0f + a->radius) && !(projected.x < -a->radius) &&
+                    if (!(projected.x > 640.0f + side) && !(projected.x < -side) &&
                         !(projected.y > 480.0f + a->radius) && !(projected.y < -a->radius)) {
                         attached_particle_place_draw(o, p);
                     } else {

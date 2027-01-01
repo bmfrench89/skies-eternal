@@ -2,6 +2,26 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.4.0 (2027-01-01)
+
+A second screen for the AYN Thor, dialogue that advances by itself, a fix for a crash after battles, separate volumes for the music and the rest, and faster Weather on handhelds.
+
+**Before you update:** save states made in 2.3 won't load in 2.4. If you're in the middle of something, load your state in 2.3 and save in the game itself first. Your real saves carry over as always. On Android, the first start prepares the graphics again, which takes one to three minutes. You can play meanwhile.
+
+- **A second screen for dual-screen handhelds.** On an AYN Thor, the bottom screen can show the map of the town or the world, your party, your items and a journal. In battle it shows the enemies' HP and weaknesses. It has touch buttons for fast-forward, saving anywhere and random battles too. Turn on Second screen under Graphics in the launcher. It's Android only and off by default. **Made by Arkantos ([bmfrench89](https://github.com/bmfrench89)). Thank you!** We don't have a Thor, so Arkantos is the only one who has tried it on one. If you have one, please tell us how it goes. With the Chinese translation, names in its own characters are left blank on the second screen for now.
+- **A crash after battles is fixed.** The game could close as the area came back after a fight, like the one with Bleigock. **Thank you to Sterkr**, whose log led us to it. We also fixed a possible crash in the swirl that starts a fight, and a save state taken while the game was still reading the disc could be spoiled; now it can't.
+- **Dialogue that advances by itself.** Turn on Auto-advance dialogue under Gameplay, and each page turns once you've had time to read it: Slow, Normal, Fast, or three seconds for every page. Choices always wait for you, and A still turns a page early. To pause, press F7, click the left stick, or tap Auto on a touch screen. It covers conversations, not separate screens like discoveries. Off by default. **Made by Sterkr. Thank you!**
+- **Volume for the music and for everything else.** Music volume and Sound and voice volume are two new settings under Sound, from 100% down to Off. If the music is too quiet for you, turn the other one down.
+- **The launcher tells you when a new version is out.** On Windows, Mac and Linux, the Steam Deck included, it asks GitHub for the newest version's number when it opens, and shows a link if yours is older. It never downloads or installs anything, and it sends nothing about you or your game, though GitHub sees your internet address, as any website does. It starts asking once you've set sail for the first time. To turn it off, switch off Look out for new versions under What's new. This is new: until now the launcher never went online. The Android app still doesn't. If you use the Flatpak, it now lists network access, for this only.
+- **Android: the picture no longer freezes when you come back.** After leaving the app or turning the screen off, the picture could stay frozen until you pressed a button.
+- **Android: share a crash log.** If the game crashes, start it again, open What's new in the launcher and press Share the log. It makes one text file you can send us on Discord. The game leaves your folders out of its own lines, but a message from Android or a library could still name one. Nothing is sent until you pick an app.
+- **Weather: choose how often storms come.** Often, Sometimes or Rarely, right under Weather. Showers now differ too: nearly half are light rain, and one in five is a downpour. Battles keep the game's own sky, as in 2.3.
+- **Weather and Real clouds are faster on handhelds.** The biggest gains are on the world map with storms drifting: near Sailors' Island, the last of several speedups alone took 13% off an Odin 2's graphics work. The Steam Deck gains there too.
+- **Weather and Real clouds: places that looked wrong.** The burning ship after the pillar of light keeps its fire and smoke, which was 2.3's known issue. It no longer rains in the sewers and the station of Lower Valua. Upper Valua and Pirate Isle have no more holes in the sky, and Lower Valua's rock walls stay dark. The Great Silver Shrine and Deep Sky keep their own skies. The railings and the far hillside in Upper Valua no longer come and go. Flying through a wall of cloud shows mist again. **Thank you to Jaycee60** for reporting several of these, and the widescreen blur below.
+- **Widescreen: effects fill the whole picture.** A bright light's glare, the blur in moves like Drachma's victory pose and Enrique's Royal Blade, and Ramirez's entrance stopped at the old 4:3 edges. Smoke, sparks and flames no longer vanish near the sides.
+- **Cel shading:** fewer thin black lines across the sky in battles on foot, and none across the picture during most big spells.
+- **European disc in English:** the results screen says "2 LEVEL UP!!" again, not ".Q LEVEL UP!!".
+
 ## 2.3.0 (2026-12-31)
 
 A touch layout for battles that fits a phone, the game in Chinese, and fixes for battles, Weather and Real clouds.

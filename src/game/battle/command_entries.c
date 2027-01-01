@@ -832,6 +832,7 @@ extern void render_matrix_multiply(void *destination, void *source);
 extern void render_matrix_rotate_zyx(void *,s32,s32,s32);
 extern void render_matrix_rotate_yxz(void *,s32,s32,s32);
 extern void render_matrix_scale(s32 matrix, f32 x, f32 y, f32 z);
+extern float skies_widescreen_factor(void); /* src/features/graphics/widescreen.c */
 extern void render_matrix_translate(void *,float,float,float);
 extern void render_matrix_set_identity(s32 matrix);
 extern void render_matrix_pop(void);
@@ -1160,9 +1161,14 @@ void battle_draw_screen_quad_at_depth(BattleDrawScreenQuadAtDepthQuad *quad, int
         }
         primitive_coloured_strip_2d(plain, 4, blend);
     } else {
+        /* skies: --widescreen: the quad shows a copy of the whole frame and is drawn in the 3D view, so it is
+         * widened with the view (docs/widescreen.md, "A light's glare covers the wide frame"). 1 with the option off. */
+        const f32 k = skies_widescreen_factor();
+
         tex = textured;
         for (i = 0; i < 4; i++) {
-            viewport_unproject_point(point, quad->xy[i][0], quad->xy[i][1], z);
+            viewport_unproject_point(point, k == 1.0f ? quad->xy[i][0] : 320.0f + (quad->xy[i][0] - 320.0f) * k,
+                                     quad->xy[i][1], z);
             tex->x = point[0];
             tex->y = point[1];
             tex->z = point[2];
@@ -1934,6 +1940,7 @@ void battle_draw_fullscreen_fade(BattleDrawFullscreenFadeObject *object)
  * Side effects: sets the render context (battle_effect_render_context_init, draw_context_init_default); with a model, writes 1
  *   into any zero scale component and draws the model with two, one or no motions; without
  *   one, draws the 640x480 quad (battle_draw_textured_packet_at_depth) grown by the block's x and y.
+ *   With --widescreen the model is widened by the width factor (port only, off by default).
  * Confirmed: read from code; found by the caller sweep from the quad emitters in the third
  *   round of the colour hunt (the quad drew opaque yellow);
  *   the development notes.
@@ -1952,6 +1959,9 @@ void battle_command_screen_effect(Input *object)
             light_bank1_to_view_space();
             light_bank2_to_view_space();
             render_matrix_set_identity(0);
+            /* skies: --widescreen: the model carries a copy of the whole frame and is as wide as the 4:3 view, so it
+             * is widened with the view (docs/widescreen.md, "A move's blur covers the wide frame"). 1 with the option off. */
+            render_matrix_scale(0, skies_widescreen_factor(), 1.0f, 1.0f);
             ((void (*)(int, float, float, float))render_matrix_translate)(0, 0.0f, 0.0f, -camera_projection[6]);
             ((void (*)(int, int, int, int))render_matrix_rotate_zyx)(0, ((Model *)HOST(object->model))->rx, ((Model *)HOST(object->model))->ry, ((Model *)HOST(object->model))->rz);
             if (!object->x) {

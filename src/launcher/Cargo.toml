@@ -16,10 +16,12 @@ path = "src/lib.rs"
 screen = []
 # The rest of the launcher, as the game runs it: c/host_layer.cpp and the game linked too.
 host = ["screen"]
+# The notice of a newer version (docs/launcher.md, "New versions"), which goes online. Never on Android.
+new-version = []
 
 # Linked by tools/launcher/preview.py.
 [[example]]
 name = "preview"
-required-features = ["screen"]
+required-features = ["screen", "new-version"]
 
 [dependencies]

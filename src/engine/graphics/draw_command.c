@@ -676,6 +676,27 @@ int skies_staged_last_draw(unsigned int render_flags)
     return 0;
 }
 
+/* The branches of scene_render_layered_pass again, for its depth writes. 0x1000 and the high bits but 0x01000000 and
+ * 0x02000000 file the see-through part. */
+int skies_staged_depth(unsigned int render_flags, unsigned int word, unsigned int extra)
+{
+    u32 flags = render_flags;
+
+    if (word != 0x80000) {
+        flags = word | (render_flags & 0x7F);
+    }
+    if (extra != 0 && (render_flags & 0xFFFFFF00) == 0) {
+        flags |= extra | (render_flags & 0x7F);
+    }
+    if ((flags & 0xFE008000) != 0) {
+        return SKIES_STAGED_DEPTH;
+    }
+    if ((flags & 0x1000000) != 0) {
+        return (flags & 0x4000) != 0 ? SKIES_STAGED_NO_DEPTH : SKIES_STAGED_AS_SET;
+    }
+    return (flags & 0x1000) != 0 ? SKIES_STAGED_DEPTH : SKIES_STAGED_AS_SET;
+}
+
 void scene_render_layered_pass(void)
 {
     u32 flags;

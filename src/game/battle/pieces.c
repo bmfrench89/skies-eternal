@@ -10,6 +10,7 @@
 #include "enemy_move.h"
 #include "battle_slot.h"
 #include "battle_stage.h"
+#include "look_hooks.h"
 #include "task.h"
 #include "magic_record.h"
 #include "item_record.h"
@@ -928,6 +929,7 @@ void battle_stage_backdrop_motion(BattleStageBackdropMotionState *state) {
         }
     }
 
+    skies_battle_stage |= work->motion.field_00 > -1.0f ? SKIES_STAGE_RAN | SKIES_STAGE_SHOWS : SKIES_STAGE_RAN; /* port: --weather */
     if (battle_character_push_draw_context(&work->motion) != 0) {
         render_texture_select_list(HOST(inner->resource));
         if (work->motion.field_00 > -1.0f) {
@@ -993,6 +995,7 @@ void battle_stage_foreground_motion(BattleStageBackdropMotionState *state) {
         work->field_40 = 0;
     }
 
+    skies_battle_stage |= work->motion.field_00 > -1.0f ? SKIES_STAGE_RAN | SKIES_STAGE_SHOWS : SKIES_STAGE_RAN; /* port: --weather */
     if (battle_character_push_draw_context(&work->motion) != 0) {
         render_texture_select_list(HOST(inner->resource));
         if (work->motion.field_00 > -1.0f) {

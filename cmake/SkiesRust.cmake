@@ -83,6 +83,11 @@ set(SKIES_RUST_LIBRARY
     "${_skies_cargo_target_dir}/${_skies_rust_target}/${_skies_rust_profile_dir}/${_skies_rust_lib_name}")
 
 string(JOIN "," _skies_rust_feature_list ${_skies_rust_features})
+# The launcher's notice of a newer version asks GitHub (docs/launcher.md, "New versions"), so only
+# the systems named here have it: on any other, Android's app among them, nothing goes online.
+if (CMAKE_SYSTEM_NAME MATCHES "^(Windows|Darwin|Linux)$")
+  string(APPEND _skies_rust_feature_list ",new-version")
+endif ()
 # The oldest macOS the program is for (the app's preset sets it). Without it the prelinked object
 # is marked as built for the macOS it was built on, and the final link warns.
 set(_skies_rust_macos_env "")

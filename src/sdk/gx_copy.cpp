@@ -370,7 +370,9 @@ extern "C" void fn_8024EA04(int width, int height, GXTexFmt format, int mipmap) 
  * (aurora_replay_skip_tick). So is the tick that makes aurora's texture for the copy: after a
  * tick's replays aurora goes back to the state its hidden frame ended in, whose new texture
  * only that frame, never drawn, copied into. The swirl copies once and draws the copy for
- * the ticks after, and all of them were black. */
+ * the ticks after, and all of them were black.
+ * It records from the game's thread, so aurora's decoder must be at rest whenever it does
+ * (the development notes, "waits for aurora's decoder"). */
 extern "C" int skies_gx_copy_short(void *dest, GXBool clear) {
     const auto [fb_width, fb_height] = aurora::vi::configured_fb_size();
     uint32_t width, height;
@@ -394,6 +396,10 @@ extern "C" int skies_gx_copy_short(void *dest, GXBool clear) {
         return 0;
     }
     GXCopyTex(dest, clear); /* aurora's copy, for its clear and its texture */
+    /* Aurora's decoder thread records that copy, which ends the pass being recorded, while what follows
+     * records from here: the backdrop's upload could land in the pass just ended, which aurora stops the
+     * game for. A mark waits for the decoder too, but only while a tick is kept for --fps. */
+    aurora::gx::fifo::drain();
 
     if (draw_type == aurora::gfx::InvalidDrawType) {
         draw_type = aurora::gfx::register_draw_type({.label = "skies copy pad", .draw = draw});

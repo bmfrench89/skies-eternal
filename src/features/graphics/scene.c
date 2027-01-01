@@ -328,6 +328,9 @@ void skies_scene_note_blend(int mode, int source, int destination, int op) {
     gx_blend.op = op;
 }
 
+/* Whether what is drawn now is added to the picture by its alpha (source alpha, one), as light is. */
+int skies_scene_added_light(void) { return gx_blend.mode == 1 && gx_blend.source == 4 && gx_blend.destination == 1; }
+
 #if defined(SKIES_SCENE_RUST)
 
 enum { FLUSH_ITEM, FLUSH_GX, FLUSH_TASK, FLUSH_TICK };
@@ -898,6 +901,13 @@ static void redo_edits(uint32_t items) {
     }
 }
 
+/* Takes back the writes that are in place, last first, so that items are drawn from the first one's models on again. */
+static void undo_edits(void) {
+    while (edits_done > 0) {
+        swap_edit(&edits[--edits_done]);
+    }
+}
+
 void skies_scene_edit(void *at, unsigned int size) {
     if (drawing || !tick_recording || size == 0 || skies_scene_pending() == 0) {
         return;
@@ -1209,12 +1219,17 @@ int skies_scene_hold_passes(void) {
     return 1;
 }
 
+/* EFFECTS_KEPT in the flush before the sorted lists, while what is to be drawn after the real clouds is kept back; EFFECTS_WAIT from then
+ * until those lists are played and it is drawn (skies_scene_draw_late). The passes over the finished scene wait as long. */
+enum { EFFECTS_KEPT = 1, EFFECTS_WAIT };
+static int effects_wait;
+
 /* Runs the held passes whose place has come: the items up to number `next` are drawn. */
 static void run_held(uint32_t next) {
     unsigned done = 0;
     const int was_drawing = drawing, was_live = skies_scene_live;
     const unsigned int overlay = skies_scene_overlay;
-    if (held_count == 0 || held[0].before > next) {
+    if (held_count == 0 || held[0].before > next || effects_wait) {
         return;
     }
     drawing = 1; /* the passes' own graphics calls are not the game's */
@@ -1246,10 +1261,40 @@ static int pin_quietly(int side) {
  * wide frame's left edge with the panel and left its words behind (2026-12-28). */
 static void close_run(void);
 
+/* The items that are drawn after the real clouds (draws_over_clouds): the scene's, and what is drawn on the screen. */
+enum { LATE_MOST = 2048 };
+static uint32_t late_things[LATE_MOST], late_screen[LATE_MOST];
+static uint32_t late_thing_count, late_screen_count;
+static int scene_began;   /* a flush that keeps them back has drawn something of the scene */
+static int lists_follow;  /* the flush is the one before the sorted lists, which skies_scene_draw_late comes after */
+
+enum { ALONG_LEAST = 800 }; /* strips of the same flush a tick before, for aurora to read along with this one */
+enum { ALONG_PLACES = 8 };    /* the last one for all from there on */
+static uint32_t strips_before[ALONG_PLACES]; /* as many as each was: a tick has several that lists follow */
+static uint32_t lists_flushes;               /* this tick's so far */
+
 static void flush(void) {
     close_run();
     if (skies_scene_pending() == 0) {
         return;
+    }
+    if (effects_wait) { /* the lists were not played after all */
+        skies_scene_draw_late();
+    }
+    /* The tasks are done, and the looks would have aurora read all this before they draw: it may as well read along. Not in
+     * a fight, where nearly every strip is one of those written to, nor with little to draw: that is no faster, and a
+     * processor with less to do runs slower. */
+    const uint32_t strips_began = skies_gx_primitives();
+    const uint32_t place = lists_flushes < ALONG_PLACES ? lists_flushes : ALONG_PLACES - 1;
+    lists_flushes += lists_follow != 0;
+    int along = lists_follow && flush_mode == FLUSH_TICK && skies_frame_rate_pictures() != 0 && main_mode != 7 &&
+                *(int32_t *)(party_route + 4) == 0x63 && (skies_real_clouds_enabled() || skies_fine_rocks_enabled()) &&
+                strips_before[place] >= ALONG_LEAST;
+    if (along) {
+        for (uint32_t i = 0; i < edit_count; i++) {
+            skies_gx_read_along_but(edits[i].at, edits[i].size);
+        }
+        along = skies_gx_read_along(1);
     }
     const int pin = pin_quietly(SKIES_PIN_NONE);
     for (uint32_t i = edit_count; i > 0; i--) {
@@ -1258,17 +1303,80 @@ static void flush(void) {
     edits_done = 0;
     /* An item's matrix goes in the stack's top place. That is the base when the tasks have popped
      * theirs, and the base must stay the view: --god-rays tells the light's copies apart by it. */
-    if (matrix_stack_top == matrix_stack_base) {
+    const int at_the_base = matrix_stack_top == matrix_stack_base;
+    if (at_the_base) {
         render_matrix_push();
-        skies_scene_draw_pending(draw_item, NULL);
+    }
+    effects_wait = lists_follow && flush_mode == FLUSH_TICK && skies_effects_wait() ? EFFECTS_KEPT : 0;
+    scene_began = 0;
+    skies_scene_draw_pending(draw_item, NULL);
+    if (along) {
+        skies_gx_read_along(0);
+    }
+    if (lists_follow) {
+        strips_before[place] = skies_gx_primitives() - strips_began;
+    }
+    if (effects_wait) {
+        effects_wait = late_thing_count != 0 || late_screen_count != 0 || held_count != 0 ? EFFECTS_WAIT : 0;
+    }
+    if (effects_wait && late_thing_count == 0 && main_mode != 7) { /* in a battle the lists may still hold some */
+        effects_wait = 0;
+        run_held(UINT32_MAX);
+        undo_edits();
+        skies_scene_draw_items(late_screen, late_screen_count, draw_item, NULL);
+        late_screen_count = 0;
+    }
+    if (at_the_base) {
         render_matrix_pop();
-    } else {
-        skies_scene_draw_pending(draw_item, NULL);
     }
     run_held(UINT32_MAX);
     redo_edits(UINT32_MAX);
+    if (!effects_wait) { /* or what waits is still to be drawn from the models as they were */
+        edit_count = edits_done = 0;
+        edit_bytes_used = 0;
+    }
+    pin_quietly(pin);
+}
+
+/*
+ * skies_scene_draw_late (port; the scene path, from deferred_replay_sorted once the lists are played).
+ * Game: none. In a battle under an open sky (and on map 247) the game draws glows and trails, which write no depth, before the sorted lists: hair,
+ *   blades and gratings, which do. The real clouds shade and dim the latter, and paint over the former.
+ * In: none. Out: none.
+ * Side effects: when something waits, draws the clouds now, and after them the items kept back, the lists that write no depth, the passes
+ *   over the finished scene, and last what is drawn on the screen.
+ * Confirmed: in a storm, two fights on foot and map 247 (Mac, 2026-12-31, 8becb674 and 2ebe3593; Windows, c25f5049 and 0906b41d): flames, a
+ *   potion's light, turn rings and the burning ship's fire are whole. With the looks off the 29 replays are those of ced0d2c5 (2ebe3593).
+ */
+void skies_scene_draw_late(void) {
+    if (!effects_wait) {
+        return;
+    }
+    const int was_live = skies_scene_live, pin = pin_quietly(SKIES_PIN_NONE);
+    const int at_the_base = matrix_stack_top == matrix_stack_base;
+    drawing = 1; /* the clouds' own graphics calls are not the game's */
+    skies_scene_live = 0;
+    skies_clouds_now();
+    drawing = 0;
+    skies_scene_live = was_live;
+    if (at_the_base) {
+        render_matrix_push();
+    }
+    undo_edits();
+    skies_scene_draw_items(late_things, late_thing_count, draw_item, NULL);
+    redo_edits(UINT32_MAX);
+    skies_late_lists_draw();
+    effects_wait = 0;
+    run_held(UINT32_MAX);
+    undo_edits();
+    skies_scene_draw_items(late_screen, late_screen_count, draw_item, NULL);
+    if (at_the_base) {
+        render_matrix_pop();
+    }
+    redo_edits(UINT32_MAX);
     edit_count = edits_done = 0;
     edit_bytes_used = 0;
+    late_thing_count = late_screen_count = 0;
     pin_quietly(pin);
 }
 
@@ -2797,17 +2905,135 @@ void skies_scene_pose_list(void *file) {
     forget_loaded();
 }
 
+/*
+ * draws_over_clouds (port; the scene path, in a flush whose effects wait for the real clouds).
+ * Game: a battle's fires, glows and trails are blended and write no depth; its stage and backdrop write it. Drawn in their turn they
+ *   come before the clouds, which find open sky where they are and paint over them: a flame swing or a potion's light showed only
+ *   before something solid (Windows and Mac, 2026-12-31, d08f1503).
+ * In: an item of the scene and its arguments.
+ * Out: 1 when it is to be drawn after the clouds: the game writes no depth for it, by its flags (0x4000, of a strip or a staged
+ *   command that is drawn at once) or by the depth mode it is drawn under. Not one so large that it is a sky's own, nor one whose
+ *   draw files it in the sorted lists, where deferred_register_list tells, nor a field's mist round the camera.
+ * Side effects: none.
+ * Confirmed: as skies_scene_draw_late. Map 247's fire is quads drawn at once and its mist the same quads round the camera; Bluheim's glow there,
+ *   2,284 units off or more, is kept (Mac, 2026-12-31, 2ebe3593).
+ */
+static int draws_over_clouds(const SkiesSceneItem *item, const void *arguments) {
+    const float largest = 1200.0f; /* MinBackdropRadius, real_clouds.cpp */
+    const SkiesSceneItemDesc *desc = item->desc;
+    const uint8_t *mine[PIECES];
+    const GxZMode *depth = NULL;
+    unsigned int word = 0x80000, extra = 0, flags = 0;
+    float across = 0.0f;
+    int as_set, mist;
+
+    item_pieces(item, NULL, mine);
+    for (int i = 0; i < PIECES; i++) {
+        if (mine[i] == NULL) {
+            continue;
+        }
+        if (pieces[i].where == at_gx_zmode) {
+            depth = (const GxZMode *)mine[i];
+        } else if (pieces[i].where == at_render_flags) {
+            memcpy(&word, mine[i], sizeof(word));
+        } else if (pieces[i].where == at_render_flags_extra) {
+            memcpy(&extra, mine[i], sizeof(extra));
+        }
+    }
+    as_set = depth != NULL && !depth->update;
+    mist = main_mode != 7 && desc->placed && skies_mist_round_camera(desc->at);
+    switch (desc->kind) {
+    case KIND_STRIP: {
+        const StripArgs *a = (const StripArgs *)arguments;
+        return a->mode != 0 && (a->flags & 0x1000) == 0 && ((a->flags & 0xC000) == 0x4000 || as_set) && !mist;
+    }
+    case KIND_COLOURED:
+    case KIND_TEXTURED:
+        return as_set && !mist;
+    case KIND_MODEL:
+        flags = (unsigned int)((const ModelArgs *)arguments)->kind;
+        break;
+    case KIND_MOTIONS:
+        flags = (unsigned int)((const MotionArgs *)arguments)->kind;
+        break;
+    case KIND_BLENDED:
+        flags = (unsigned int)((const BlendedArgs *)arguments)->kind;
+        break;
+    case KIND_STAGED:
+        flags = ((const StagedArgs *)arguments)->staged.render_flags;
+        break;
+    case KIND_TREE:
+    case KIND_NODES:
+    case KIND_CHUNKS:
+        word = 0x80000; /* drawn without a staged command */
+        extra = 0;
+        break;
+    default:
+        return 0;
+    }
+    if (desc->placed) { /* its middle, and a point its radius off */
+        for (int i = 0; i < 3; i++) {
+            const float d = desc->at[1][i] - desc->at[0][i];
+            across += d * d;
+        }
+        if (across >= largest * largest) {
+            return 0;
+        }
+    }
+    switch (skies_staged_depth(flags, word, extra)) {
+    case SKIES_STAGED_NO_DEPTH:
+        return 1;
+    case SKIES_STAGED_AS_SET:
+        return as_set;
+    default:
+        return 0;
+    }
+}
+
+/* Whether a strip is of the set of 20 pictures that map 247's mist round the camera is drawn from. The puffs round Bluheim, of a set of 16,
+ * cross skies_mist_round_camera's limit for a tick or two as they grow, and blinked. */
+static int of_near_mist(const SkiesSceneItem *item, const void *arguments) {
+    const StripArgs *a = (const StripArgs *)arguments;
+    uint32_t pictures = 0;
+    if (item->desc->kind == KIND_STRIP && a->has_texture_set) {
+        memcpy(&pictures, a->texture_set + 4, sizeof(pictures));
+    }
+    return pictures == 20;
+}
+
+static int item_drawing; /* an item is being drawn */
+void skies_gx_end(void); /* src/sdk/gx_draw.c */
+
 static void draw_item(const SkiesSceneItem *item, void *user) {
     const SkiesSceneSection *args = section_of(item, SECTION_ARGS);
     (void)user;
     if (args == NULL) {
         return;
     }
+    if ((item->desc->kind == KIND_STRIP || item->desc->kind == KIND_TEXTURED || item->desc->kind == KIND_COLOURED) &&
+        item->desc->view != SKIES_SCENE_NO_VIEW && item->desc->placed && skies_mist_left_out() && skies_clouds_laid() &&
+        of_near_mist(item, args->bytes) && skies_mist_round_camera(item->desc->at)) {
+        return;
+    }
+    if (effects_wait == EFFECTS_KEPT) {
+        const int screen = item->desc->view == SKIES_SCENE_NO_VIEW;
+        if (screen && scene_began && late_screen_count < LATE_MOST) {
+            late_screen[late_screen_count++] = item->index; /* it lies over the scene, and over what waits of it */
+            return;
+        }
+        if (!screen && late_thing_count < LATE_MOST && !skies_effects_in_turn() && draws_over_clouds(item, args->bytes)) {
+            late_things[late_thing_count++] = item->index;
+            scene_began = 1; /* a sheet over the picture may write depth, and must not come before it */
+            return;
+        }
+        scene_began |= !screen;
+    }
     if (skies_scene_pending() != 0 || flush_mode != FLUSH_ITEM) {
         items_late++;
     }
     run_held(item->index);
     redo_edits(item->index);
+    item_drawing = 1;
     if (true_poses && skies_frame_rate_pictures() > 1) {
         draw_pose(item, args);
         draw_item_as(item, args->bytes, NULL);
@@ -2816,10 +3042,15 @@ static void draw_item(const SkiesSceneItem *item, void *user) {
     } else {
         draw_item_as(item, args->bytes, NULL);
     }
+    skies_gx_end(); /* a run of strips ends with its item */
+    item_drawing = 0;
     items_drawn++;
 }
 
 /* ---- the hooks the port calls ---- */
+
+/* Whether a strip may be joined to the one before it (src/sdk/gx_draw.c). */
+int skies_scene_drawing_item(void) { return item_drawing && skies_frame_rate_pictures() > 1; }
 
 /* skies_gx_end (src/sdk/gx_draw.c): every graphics call the game makes passes here first. */
 void skies_scene_gx(void) {
@@ -2928,6 +3159,13 @@ void skies_scene_barrier(void) {
     if (tick_recording && !drawing) {
         flush();
     }
+}
+
+/* The same before the sorted lists are played: what waits for the real clouds is left for skies_scene_draw_late, after them. */
+void skies_scene_barrier_before_lists(void) {
+    lists_follow = 1;
+    skies_scene_barrier();
+    lists_follow = 0;
 }
 
 /*
@@ -3128,6 +3366,7 @@ void skies_scene_frame_begin(unsigned int frame) {
     current_view = SKIES_SCENE_NO_VIEW;
     tick_items = 0;
     tasks_done = 0;
+    lists_flushes = 0;
     frame_now = frame;
     tick_frame = frame;
     if (tick_recording) {
@@ -3232,6 +3471,8 @@ void skies_state_scene(SkiesState *state) {
         edit_count = edits_done = 0;
         edit_bytes_used = 0;
         held_count = 0;
+        late_thing_count = late_screen_count = 0;
+        effects_wait = 0;
         current_task = NULL;
     }
 }
@@ -3257,11 +3498,14 @@ static void configure(void) {
 }
 
 void skies_scene_gx(void) {}
+int skies_scene_drawing_item(void) { return 0; }
 int skies_scene_hold_passes(void) { return 0; }
 int skies_scene_draws_now(void) { return 0; }
 void skies_scene_task(void *task) { (void)task; }
 void skies_scene_view_mark(const float *view) { (void)view; }
 void skies_scene_barrier(void) {}
+void skies_scene_barrier_before_lists(void) {}
+void skies_scene_draw_late(void) {}
 void skies_scene_texture_released(void) {}
 void skies_scene_tasks_done(void) {}
 void skies_scene_at_once(int on) { (void)on; }

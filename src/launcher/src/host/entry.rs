@@ -3,8 +3,12 @@
 use super::game::GameHost;
 use super::system::{self, log, show, DiscId, KeptLook, Picture};
 use super::touch::TouchFeed;
+#[cfg(feature = "new-version")]
+use super::new_version;
 use super::{dreamcast, finding, in_game};
 use crate::imgui::{self, Font, Ui};
+#[cfg(feature = "new-version")]
+use crate::options::NEW_VERSIONS;
 use crate::options::{Deck, Platform, SEEN_VERSION, SHOW_EVERY_TIME};
 use crate::paths::{from_path, to_path};
 use crate::rules::{locked, Config, Launcher};
@@ -233,6 +237,11 @@ struct Run {
     /// The port's own scripts folder, where the bundled mods go.
     own_scripts: Vec<u8>,
     driver: Option<Driver>,
+    /// How this run finds out whether a newer version is out, and the answer on its way.
+    #[cfg(feature = "new-version")]
+    look: Option<new_version::Look>,
+    #[cfg(feature = "new-version")]
+    looking: Option<new_version::Looking>,
 }
 
 impl Run {
@@ -312,6 +321,24 @@ impl Run {
         self.screen.scripts_folder = folder;
     }
 
+    /// Once the player has it on, asks once whether a newer version is out, and takes the answer when it is
+    /// there. Turned off on the way, the answer is left where it is.
+    #[cfg(feature = "new-version")]
+    fn look_for_new_version(&mut self) {
+        let Some(look) = self.look.filter(|_| self.setting(NEW_VERSIONS) == b"on") else {
+            return;
+        };
+        match self.looking.get_or_insert_with(|| look.start()).take() {
+            Some(Ok(newest)) => {
+                log!(Info, "the newest version is {newest}");
+                let newer = notes::parse_version(&self.screen.version).is_some_and(|this| newest > this);
+                self.screen.newer = newer.then_some(newest);
+            }
+            Some(Err(why)) => log!(Info, "whether a newer version is out isn't known: {why}"),
+            None => {} // not yet, or it has been taken
+        }
+    }
+
     /// Lets the script do its part of the next frame. How it ends, when it does.
     fn follow_script(&mut self, capture: &mut Option<PathBuf>) -> Option<Result<(), String>> {
         let driver = self.driver.as_mut()?;
@@ -367,6 +394,8 @@ impl Run {
             self.host.take_picks(&self.launcher, &mut self.screen.settings);
             touch.feed(self.screen.touch_editor.is_some());
             self.read_mods();
+            #[cfg(feature = "new-version")]
+            self.look_for_new_version();
             self.screen.time = start.elapsed().as_secs_f64();
             if let Some(end) = self.follow_script(&mut capture) {
                 return end.map(|()| Leave::Quit);
@@ -441,6 +470,10 @@ fn run(args: impl IntoIterator<Item = Vec<u8>>) -> End {
 
     let version = system::version();
     log!(Info, "Skies Eternal {version}");
+    #[cfg(feature = "new-version")]
+    let look = new_version::Look::for_run(&version, driver.is_some(), first_run);
+    #[cfg(feature = "new-version")]
+    let looks_out = look.is_some() || driver.is_some() || !new_version::under_game_launcher();
     let mut run = Run {
         launcher: Launcher::new(config()),
         host: GameHost::new(),
@@ -448,6 +481,8 @@ fn run(args: impl IntoIterator<Item = Vec<u8>>) -> End {
             settings,
             base,
             version,
+            #[cfg(feature = "new-version")]
+            looks_out,
             whats_new: system::changelog(),
             // The game's touch controls read it (touch_controls.cpp).
             touch_layout_path: [&user_folder[..], b"touch_layout.txt"].concat(),
@@ -455,6 +490,10 @@ fn run(args: impl IntoIterator<Item = Vec<u8>>) -> End {
         },
         own_scripts: [&user_folder[..], b"scripts"].concat(),
         driver,
+        #[cfg(feature = "new-version")]
+        look,
+        #[cfg(feature = "new-version")]
+        looking: None,
     };
     // The first time a player who has sailed before opens a new release, the launcher opens on its notes
     // (docs/launcher.md, "What's new").

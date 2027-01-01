@@ -469,6 +469,10 @@ impl Host for GameHost {
         system::open_url(url);
     }
 
+    fn share_log(&mut self) {
+        activity::share_log();
+    }
+
     fn system_dark(&mut self) -> bool {
         system::dark()
     }

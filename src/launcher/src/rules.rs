@@ -399,6 +399,28 @@ mod tests {
     }
 
     #[test]
+    fn auto_dialogue_is_opt_in_and_respects_the_command_line() {
+        let (launcher, base) = (launcher(), BaseArgs::default());
+        let mut settings = Settings::default();
+        let flag = b"--auto-dialogue";
+        let without = launcher.settings_args(&settings, &base);
+        assert!(!without.iter().any(|arg| arg == flag));
+        for speed in ["slow", "normal", "fast", "fixed"] {
+            settings.set("auto_dialogue", speed);
+            let args = launcher.settings_args(&settings, &base);
+            assert!(args.windows(2).any(|pair| pair[0] == flag && pair[1] == speed.as_bytes()));
+        }
+        let forced = BaseArgs { args: vec![flag.to_vec(), b"normal".to_vec()] };
+        assert_eq!(launcher.settings_args(&settings, &forced), without);
+        assert_eq!(locked_value(launcher.find("auto_dialogue").unwrap(), &forced), b"normal");
+        let forced_off = BaseArgs { args: vec![flag.to_vec(), b"off".to_vec()] };
+        assert_eq!(launcher.settings_args(&settings, &forced_off), without);
+        assert_eq!(locked_value(launcher.find("auto_dialogue").unwrap(), &forced_off), b"off");
+        settings.set("auto_dialogue", "off");
+        assert_eq!(launcher.settings_args(&settings, &base), without);
+    }
+
+    #[test]
     fn a_language_mod_is_a_text_language() {
         let mut launcher = launcher();
         let language = |code: &str, name: &str| Language { code: code.into(), name: name.into() };

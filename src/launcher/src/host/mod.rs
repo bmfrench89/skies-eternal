@@ -14,6 +14,8 @@ mod finding;
 mod game;
 mod in_game;
 mod job;
+#[cfg(feature = "new-version")]
+mod new_version;
 mod second_disc;
 mod system;
 mod touch;

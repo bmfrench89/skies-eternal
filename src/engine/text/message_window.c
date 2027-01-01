@@ -19,6 +19,7 @@
 #include "text.h"
 #include "pad_record.h"
 #include "coloured_vertex.h"
+#include "../../features/dialogue/auto_advance.h"
 
 typedef signed short s16;
 typedef signed int s32;
@@ -174,6 +175,7 @@ extern void skies_lip_sync_note(const char *speaker, int talking, unsigned int c
 
 /* --dialogue-log (src/features/dialogue/dialogue_log.cpp, docs/dialogue-log.md): a port addition. */
 extern int skies_dialogue_log_enabled(void);
+extern int skies_pad_replaying(void);
 
 /*
  * skies: language (decision 0046). The European executable puts the dialogue box 24 pixels
@@ -1670,6 +1672,36 @@ s32 message_window_state_move_selection(MessageWindow *window) {
     return result;
 }
 
+/*
+ * auto_dialogue_confirm (port; --auto-dialogue, docs/auto-dialogue.md).
+ * Game: none; message_window_state_wait asks it after the confirm button.
+ * In: the window, waiting on a finished page.
+ * Out: 1 when the page turns by itself now.
+ * Side effects: those of skies_auto_dialogue_wait (src/features/dialogue/auto_advance.c).
+ * Counts only the text on this page: the cursor also steps over speaker and control nodes, and the
+ * queue may already hold the following pages. A Japanese or Chinese character holds about what two
+ * letters do, and the game types those at half the speed (MESSAGE_WINDOW_DELAY), so it counts twice.
+ * Confirmed: me103a, 30 ticks and one a character (two in Japanese), 2027-01-01.
+ */
+static int auto_dialogue_confirm(const MessageWindow *window)
+{
+    int remaining = window->cursor_38;
+    unsigned int characters = 0;
+    if (!skies_auto_dialogue_enabled() && !skies_pad_replaying()) {
+        return 0;
+    }
+    for (const MessageNode *node = window->head_40; node && remaining > 0; node = node->next_00) {
+        if (node->flags_14 == 0) {
+            int shown = node->span_18 < remaining ? node->span_18 : remaining;
+            characters += shown;
+            remaining -= shown;
+        } else {
+            --remaining;
+        }
+    }
+    return skies_auto_dialogue_wait(window->flags_00, skies_language_japanese() ? 2 * characters : characters);
+}
+
 /* --- 0x8010D12C: state 4: wait for a timer or the confirm button --- */
 
 /*
@@ -1701,7 +1733,8 @@ s32 message_window_state_wait(MessageWindow *object)
         if ((object->flags_00 & 0x40) == 0) {
             /* Confirm button (0x100, medium) or runtime flag 0x40000000. */
             if ((pad_record_table[active_pad_index]->pressed & 0x100) == 0 &&
-                (event_flag_bits.flags_84 & 0x40000000) == 0) {
+                (event_flag_bits.flags_84 & 0x40000000) == 0 &&
+                !auto_dialogue_confirm(object)) {
                 goto done;
             }
 
@@ -1726,6 +1759,9 @@ s32 message_window_state_wait(MessageWindow *object)
     }
 
 done:
+    if (result != 4) {
+        skies_auto_dialogue_reset();
+    }
     message_window_to_draw = object;
     return result;
 }
@@ -1829,6 +1865,7 @@ done:
  */
 
 int message_window_reset_state(MessageWindow *state) {
+    skies_auto_dialogue_reset();
     state->count_3E = 0;
     state->total_36 = 0;
     state->cursor_38 = 0;

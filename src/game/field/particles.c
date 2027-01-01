@@ -5,6 +5,7 @@
 #include "guest.h"
 #include "main_mode.h"
 #include "facing_hooks.h"
+#include "widescreen_pin.h" /* skies_widescreen_margin */
 #include "vec3f.h"
 #include "field_actor.h"
 
@@ -2550,8 +2551,8 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
         /* The sprite's draw state is this function's own, so photo mode's tick (facing_hooks.h) can
          * draw it past the screen's edge as it is. */
         if (skies_photo_show_everything ||
-            (screen.x < 640.0f + threshold &&
-             screen.x > -threshold &&
+            (screen.x < 640.0f + (threshold + skies_widescreen_margin()) && /* skies: --widescreen's sides too */
+             screen.x > -(threshold + skies_widescreen_margin()) &&
              screen.y < 480.0f + threshold &&
              screen.y > -threshold)) {
             effect_sprite_draw_facing(render_ptr, record, record->vector_0C_z.i,
@@ -2603,8 +2604,8 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
         object_draw_cull_off = 1;
         threshold = object->threshold_258;
         render_matrix_project_to_screen(0, &object->vector_038, &screen);
-        past_edge = !(screen.x < 640.0f + threshold &&
-                      screen.x > -threshold &&
+        past_edge = !(screen.x < 640.0f + (threshold + skies_widescreen_margin()) && /* skies: as above */
+                      screen.x > -(threshold + skies_widescreen_margin()) &&
                       screen.y < 480.0f + threshold &&
                       screen.y > -threshold);
         if (!past_edge || skies_photo_show_everything) { /* photo mode's tick: facing_hooks.h */
@@ -4637,8 +4638,9 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
             render_matrix_project_to_screen(0, &object->position_038, &screen);
             render_matrix_transform_point(0, &object->position_038, &transformed);
             task->depth_20 = -200.0f + transformed.z;
-            /* Draw only when inside the 640x480 screen plus the radius margin. */
-            past_edge = !(screen.x < 640.0f + radius && screen.x > -radius &&
+            /* Draw only when inside the 640x480 screen plus the radius margin (skies: and --widescreen's sides). */
+            past_edge = !(screen.x < 640.0f + (radius + skies_widescreen_margin()) &&
+                          screen.x > -(radius + skies_widescreen_margin()) &&
                           screen.y < 480.0f + radius && screen.y > -radius);
             if (!past_edge || skies_photo_show_everything) { /* photo mode's tick: facing_hooks.h */
                 unsigned char kept[SKIES_ACTOR_BYTES];

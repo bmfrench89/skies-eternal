@@ -83,6 +83,7 @@ extern void fn_80251B38(u32 value);
  */
 void tev_setup_lit_textured_five_stage(int alpha_test) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {
@@ -154,6 +155,7 @@ void tev_setup_lit_textured_five_stage(int alpha_test) {
  */
 void tev_setup_dual_sample_lit(void) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     fn_8024DA9C(0, 1, 4, 60, 0, 125);
@@ -194,6 +196,7 @@ void tev_setup_dual_sample_lit(void) {
  */
 void tev_setup_untextured_doubled(int use_vertex_alpha) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     fn_802515A0(0, 0xff, 0xff, 4);
@@ -224,6 +227,7 @@ void tev_setup_untextured_doubled(int use_vertex_alpha) {
  */
 void tev_setup_dual_sample(void) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     fn_8024DA9C(0, 1, 4, 60, 0, 125);
@@ -259,6 +263,7 @@ void tev_setup_dual_sample(void) {
  */
 void tev_setup_untextured(int use_vertex_alpha) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     fn_802515A0(0, 0xff, 0xff, 4);
@@ -291,6 +296,7 @@ void tev_setup_untextured(int use_vertex_alpha) {
  */
 void tev_setup_textured_plus_second_colour(int alpha_test) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {
@@ -340,6 +346,7 @@ void tev_setup_textured_plus_second_colour(int alpha_test) {
  */
 void tev_setup_dual_sample_lit_textured(int alpha_test, int coordinate_layout) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {
@@ -412,6 +419,7 @@ void tev_setup_dual_sample_lit_textured(int alpha_test, int coordinate_layout) {
  */
 void tev_setup_textured_doubled(int alpha_test) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {
@@ -454,6 +462,7 @@ void tev_setup_textured_doubled(int alpha_test) {
  */
 void tev_setup_dual_sample_textured(int alpha_test, int coordinate_layout) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {
@@ -519,6 +528,7 @@ void tev_setup_dual_sample_textured(int alpha_test, int coordinate_layout) {
  */
 void tev_setup_textured(int alpha_test) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     if (render_state_current.mode2A == 1) {

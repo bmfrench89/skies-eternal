@@ -33,6 +33,8 @@ lessons learned, the development notes and
 | `fn_802849D4` | Audio | MusyX aramGetZeroBuffer | [src/musyx/fn_802849D4.c](../../src/musyx/fn_802849D4.c) |
 | `fn_802841E4` | Audio | MusyX hwGetStreamPlayBuffer | [src/musyx/fn_802841E4.c](../../src/musyx/fn_802841E4.c) |
 | `fn_8027A820` | Audio | MusyX adsrSetup | [src/musyx/fn_8027A820.c](../../src/musyx/fn_8027A820.c) |
+| `fn_80267B04` | Audio | MusyX seqContinue; does nothing for a sequence that has ended | [src/musyx/fn_80267B04.c](../../src/musyx/fn_80267B04.c) |
+| `fn_80267A20` | Audio | MusyX seqSpeed; does nothing for a sequence that has ended | [src/musyx/fn_80267A20.c](../../src/musyx/fn_80267A20.c) |
 | `fn_8026C684` | Audio | MusyX synthKeyStateUpdate | [src/musyx/fn_8026C684.c](../../src/musyx/fn_8026C684.c) |
 | `fn_8011510C` | Field | ship push-out scan, blocked-floor test first | [src/game/field/collision_push.c](../../src/game/field/collision_push.c) |
 | `fn_801150DC` | Field | ship push-out scan, open-floor test first | [src/game/field/collision_push.c](../../src/game/field/collision_push.c) |
@@ -1236,6 +1238,7 @@ lessons learned, the development notes and
 | `fn_8011BD5C` | Field scripts and camera | draw a light trail | [src/game/field/fade_wipe.c](../../src/game/field/fade_wipe.c) |
 | `fn_8011D548` | Field scripts and camera | sort and draw the queued field quads | [src/game/field/fade_wipe.c](../../src/game/field/fade_wipe.c) |
 | `fn_8011D7BC` | Field effects | queue a streak quad | [src/game/field/lens_fx.c](../../src/game/field/lens_fx.c) |
+| `fn_8011E72C` | Field effects | place a light's streaks and glare on the screen and queue them; with --widescreen the glare covers the wide frame | [src/game/field/lens_fx.c](../../src/game/field/lens_fx.c) |
 | `fn_8011E048` | Field effects | how strongly a streak's light reaches a point | [src/game/field/lens_fx.c](../../src/game/field/lens_fx.c) |
 | `fn_8011F000` | World map | discovery particle effect task | [src/game/field/owner_particles.c](../../src/game/field/owner_particles.c) |
 | `fn_8011FC10` | World map | seed the discovery effect's particles | [src/game/field/owner_particles.c](../../src/game/field/owner_particles.c) |
@@ -2408,6 +2411,8 @@ lessons learned, the development notes and
 | `skies_cel_shade_leave_model` | Graphics | --cel-shade: names one of the two models of the world map's swirl, which the ink leaves alone | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_cel_shade_model` | Graphics | --cel-shade: a lit model draws; whether it is one of those two | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_cel_shade_outlines` | Graphics | --cel-shade: whether the outlines are on, so backdrops are tracked | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
+| `skies_effects_wait` | Graphics | whether a battle's glows and trails, which write no depth, wait until the real clouds are drawn | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `skies_scene_draw_late` | Graphics | draws the clouds, then the items and sorted lists that waited for them | [src/features/graphics/scene.c](../../src/features/graphics/scene.c) |
 | `skies_real_clouds_backdrop` | Graphics | whether the draw is inside a backdrop model (sky and cloud layers round the camera) | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `skies_real_clouds_frame_begin` | Graphics | turns the clouds on from the first frame their shaders are built for | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `skies_look_pipelines_prepare` | Graphics | asks for the shaders of the looks that are on, ahead of their first draw, on a thread of their own | [src/features/graphics/look_pipelines.cpp](../../src/features/graphics/look_pipelines.cpp) |

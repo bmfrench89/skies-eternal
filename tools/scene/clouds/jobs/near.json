@@ -1,0 +1,68 @@
+[
+ {
+  "name": "a0",
+  "w": 480,
+  "h": 270,
+  "weather": {
+   "on": 1,
+   "here": 0.34,
+   "storms": [
+    [
+     300,
+     -900,
+     900,
+     1
+    ]
+   ],
+   "rain": 0.1
+  },
+  "sunon": 1,
+  "handheld": 1
+ },
+ {
+  "name": "a1",
+  "w": 480,
+  "h": 270,
+  "weather": {
+   "on": 1,
+   "here": 0.34,
+   "storms": [
+    [
+     300,
+     -900,
+     900,
+     1
+    ]
+   ],
+   "rain": 0.1
+  },
+  "sunon": 1,
+  "handheld": 1,
+  "near": 300
+ },
+ {
+  "name": "b0",
+  "w": 480,
+  "h": 270,
+  "weather": {
+   "on": 1,
+   "here": 1,
+   "every": 1,
+   "rain": 1
+  },
+  "handheld": 1
+ },
+ {
+  "name": "b1",
+  "w": 480,
+  "h": 270,
+  "weather": {
+   "on": 1,
+   "here": 1,
+   "every": 1,
+   "rain": 1
+  },
+  "handheld": 1,
+  "near": 300
+ }
+]

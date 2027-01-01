@@ -255,6 +255,45 @@ them again would save most of it. The probe predicted 9% (barrier) and 42% (idea
 next frame first writes a handed page about 31% of the way in, and 4% of frames never do.
 It is pessimistic because aurora usually finishes before that first write.
 
+### Reading along with the scene
+
+With high frame rate pictures there is no deferred end: a tick is closed, and replayed, before the next begins, so the
+decoder's work stood alone at the tick's first drain. On the world map that is the first group of stones, or the clouds: at
+Sailors' Island in busy traffic the Steam Deck's game thread waited about 5 ms of a tick of 31 there (2026-12-31, 4b2959e3).
+
+The scene path records a tick's draws and makes them together once the tasks are done, so what the game rewrites after a
+draw has been rewritten by then. `skies_gx_read_along` (src/sdk/gx_draw.c) lets go of the held commands for that stretch:
+aurora decodes them as the game thread writes them, and the end waits for what is left. Only on the world map, and with the
+real clouds or the fine stones on, whose own drains would read everything there anyway; `SKIES_READ_ALONG=0` holds them as
+before. A tick at Sailors' Island takes 27.9 ms for 29.8 on the Deck, and 18.1 for 21.4 on open water (2027-01-01).
+
+Only in a flush that drew 800 strips or more a tick before: on the Deck 5,240 by Sailors' Island, 958 on open water, 454 by a cloud
+wall. There the game thread took fewer cycles for a tick (18.4 million for 19.3), but the Deck's processor then ran at 2.3 GHz
+for 3.1, and the tick took 1.9 ms longer. A tick has several flushes, so each is told by its place in it.
+
+One thing is still written meanwhile: a tick's writes to its models (scrolling texture coordinates, mostly), which the scene
+takes back and does again one by one between the draws. So it names them beforehand, and the first draw that has aurora
+read one of them holds the commands again until the next drain, where they are all done. `SKIES_SHADOW=rewrites` ends its
+line with "while aurora was reading along" for a range that changed without that.
+
+### Joining a model's strips
+
+The game sends a model a strip at a time, about five vertices each, and points the texture coordinate array at the strip's own
+before each. By Sailors' Island a tick had 6,572 strips, and each cost the Steam Deck about 3 us in all: read by the decoder,
+paired with the tick before's, and read again for every picture between ticks. So a strip that follows another of the same
+model with nothing but that array set between them goes on the end of it (`join_*`, src/sdk/gx_draw.c): two corners repeated, three
+after an odd strip, and the later strips' indices counted from the first one's coordinates. A tick there took 23.2 ms for
+30.8 (Steam Deck, 2027-01-01). Only on the world map, and with pictures between ticks; `SKIES_JOIN=0` leaves every strip alone.
+
+- A pose (true poses) has to end its runs where the draw does, or its shapes do not match the draw's and it goes unused: what
+  a pose leaves out of the state calls `skies_gx_pose_end`.
+- A strip whose coordinates change from tick to tick (running water) is left alone: aurora blends those between two ticks by the
+  array's own stride, and a run's is a halfword. Joined, the waterfalls stood still between ticks.
+- A strip that none follows goes the same way, as a run of one. The array's stride is written into the shader, so a run (a halfword)
+  and a strip with the game's own stride need two pipelines, and aurora can't merge the one with the other.
+- Pictures differ by 1 or 2 levels in a few dozen pixels, as they do with `--merge-draws`: the pixels on the edges between two
+  strips.
+
 Debugging under the barrier: a debugger stops at every barrier fault. In lldb, before `run`:
 
 ```
@@ -264,6 +303,31 @@ process handle SIGBUS SIGSEGV -n false -p true -s false
 
 Attaching to a game already running still stalls at the first fault; start that game with
 `SKIES_DECODE_OVERLAP=0`.
+
+### What a draw costs a phone's graphics chip
+
+By Sailors' Island in traffic the Odin 2 spent 5.9 of a picture's 16.1 ms on what is solid, for 29,000 vertices: about 4.9 us a draw, whatever its size
+(the same vertices in 2,535 more draws, `--no-merge-draws`, took 12.5 ms more; 2026-12-31, 4fef67e1). The state between two draws cost only 0.5 ms with nothing drawn. An
+Odin 3 takes 0.8 us a draw. Two things an Adreno driver does ahead of every draw made up much of it, and aurora (f085a87) now spares it both:
+
+- **It copies the uniform block into the chip's constants when a shader picks a matrix in it by an index**, all 30 of them. A draw
+  without matrix indices in its vertices now has only the three or four it reads (`AURORA_SMALL_UNIFORMS=0` gives all 30).
+- **Immediates set between two draws cost both stages' constants again.** They are a row of the frame's storage buffer now, which the
+  vertex shader finds by the draw's first instance (`AURORA_DRAW_TABLE=0` sets them as before). The buffer holds 8 MiB a picture; its ranges
+  stand 16 bytes apart since a7f2a25, where Metal's 256 had filled it at 16,200 draws.
+
+Graphics time in ms a picture, storm, two runs each (2027-01-01):
+
+| | Odin 2 before | now | Odin 3 before | now |
+| --- | ---: | ---: | ---: | ---: |
+| Sailors' Island | 16.12 | 14.69 | 6.42 | 4.80 |
+| Open water | 13.22 | 12.71 | 4.87 | 4.37 |
+
+The Steam Deck is the same with both. Tried and left out: all matrices in the storage buffer (15.69 for 15.45), and merging draws whose finished
+state is the same though the game set it again (60 draws fewer of 1,170, 0.2 ms).
+
+Aurora's shaders changed their text, so the first start after such an update compiles them all: about three minutes on either Odin for 15 s,
+with the notice in the corner; the game runs at its speed meanwhile.
 
 ## Dawn (item 8)
 

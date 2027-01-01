@@ -69,13 +69,18 @@ typedef struct FileSlot {
     s32 state;
     OSTime due; /* when the drive finishes the read in flight */
     BOOL booked;              /* a read is in flight: issued and not yet delivered */
-    SDL_AtomicInt posted;     /* aurora's worker has queued its completion */
+    int serial;               /* the read in flight's number, from read_serial */
+    SDL_AtomicInt posted;     /* the last read whose completion aurora's worker has queued */
     u32 trace_offset;         /* --trace-dvd: the read in flight */
     u32 trace_length;
     void *read_address;       /* where the read in flight writes, for texture identity */
 } FileSlot;
 
 static FileSlot slots[MAX_FILES];
+static int read_serial; /* counts the reads, so that a slot's are told apart */
+
+/* Whether aurora's worker has queued the completion of the slot's read in flight. */
+static BOOL read_posted(FileSlot *slot) { return SDL_GetAtomicInt(&slot->posted) == slot->serial; }
 
 /* The drive (decision 0015). These are the figures Dolphin's DVDMath and
  * DVDInterface use, from hardware measurements. A GameCube disc holds 1459978240
@@ -395,12 +400,15 @@ static void deliver_read(void *context) {
     }
 }
 
-/* Runs on aurora's DVD worker (or inline for a read that completes at once). */
+/* Runs on aurora's DVD worker (or inline for a read that completes at once). Once the completion is
+ * queued the game thread may deliver it and start the slot's next read before this is done with the
+ * slot, so what it marks as queued is its own read, by number, and never over a later one's. */
 static void read_done(s32 result, DVDFileInfo *info) {
     FileSlot *slot = (FileSlot *)((char *)info - offsetof(FileSlot, info));
+    const int serial = slot->serial;
     slot->result = result;
     skies_interrupt_post_at(deliver_read, slot, slot->due);
-    SDL_SetAtomicInt(&slot->posted, 1);
+    SDL_CompareAndSwapAtomicInt(&slot->posted, serial - 1, serial);
 }
 
 /* --fast: waits until aurora's worker has queued every read due by `now`, so its
@@ -409,7 +417,7 @@ static void read_done(s32 result, DVDFileInfo *info) {
 void skies_dvd_settle(long long now) {
     int i;
     for (i = 0; i < MAX_FILES; i++) {
-        while (slots[i].booked && slots[i].due <= now && !SDL_GetAtomicInt(&slots[i].posted)) {
+        while (slots[i].booked && slots[i].due <= now && !read_posted(&slots[i])) {
             SDL_DelayNS(10000);
         }
     }
@@ -541,7 +549,8 @@ BOOL fn_8023AB88(void *game, void *address, s32 length, s32 offset, GameCallback
     skies_trace_dvd("req", slot->trace_offset, slot->trace_length);
     reads_in_flight++;
     slot->booked = TRUE;
-    SDL_SetAtomicInt(&slot->posted, 0);
+    slot->serial = ++read_serial;
+    SDL_SetAtomicInt(&slot->posted, slot->serial - 1);
     if (!DVDReadAsyncPrio(&slot->info, address, length, offset, read_done, priority)) {
         skies_barrier_write_done(address);
         reads_in_flight--;
@@ -645,7 +654,7 @@ s32 fn_8023D088(void *block) {
 void skies_state_settle_dvd(void) {
     int i;
     for (i = 0; i < MAX_FILES; i++) {
-        while (slots[i].booked && !SDL_GetAtomicInt(&slots[i].posted)) {
+        while (slots[i].booked && !read_posted(&slots[i])) {
             SDL_DelayNS(10000);
         }
     }

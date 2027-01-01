@@ -75,10 +75,12 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: The crash report and the log, if you're on Windows
+      label: The crash report and the log, if you're on Windows or Android
       description: |
         If the game crashed, drag in `skies-eternal-crash.txt`. It has nothing about you in it. Versions up to 2.0.3 don't make one.
 
         Then drag in `skies-eternal.log`, with the game closed. Both are in the `Skies Eternal` folder from above (`userdata` for the portable version, `recompdata` for a game launcher). If you've started the game again since it happened, add `skies-eternal.previous.log` too.
 
         The log has your Windows user name in it, so look it over before you post it.
+
+        **Android (versions after 2.3):** start the game again, open What's new in the launcher, press Share the log and save the file somewhere, then drag it in here.

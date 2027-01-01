@@ -160,6 +160,12 @@ The first step changes no pixel. The second moves 24,000 to 37,000 pixels in fli
 5; by a bright attack in battle 2.5% of them by more than 2 and 22 at most, at the attack's edges, with the same mean brightness and no more
 change from picture to picture than before (Odin 3, ticks 15805 to 15807). A computer keeps the half-size level.
 
+The quarter-size level still took 0.55 ms of an Odin 2's picture, 0.33 of an Odin 3's and 0.29 of a Deck's (6d55ea95), with sixteen looks at the picture for each of its
+pixels, nearly all of which come to nothing. The first map of the surroundings' brightness looks at the same 2x2 blocks, so it now
+keeps, for each of its 8x8 cells, the most any of them has over what paleness adds to the threshold, and a pixel whose four cells stay below the knee is black
+without a look (`cells=0` in `SKIES_BLOOM` looks everywhere). Made-up pictures, dark and bright, under both presets came out the same to the bit in
+SwiftShader; only where the picture's size is a multiple of 8, and not at its rim, where the outer looks are of the last pixels alone. In the game (f5aa1bfa, every look, a storm) the level went from 0.55 ms of an Odin 2's picture to 0.12 to 0.17.
+
 ## Next
 
 - **Emissive-only glow.** Mark the game's additive draws (the survey's blend switches) in

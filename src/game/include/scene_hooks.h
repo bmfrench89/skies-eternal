@@ -92,6 +92,10 @@ void skies_scene_draw_staged(const SkiesSceneStaged *staged);
 /* Whether the pass's last draw of a command with these flags is under the enlarged matrix
  * (1), under the current one (0), or there is no draw at all (-1) (draw_command.c). */
 int skies_staged_last_draw(unsigned int render_flags);
+/* What the pass makes of the depth of a command with these flags, under these two render flag words: written, or filed in the
+ * sorted lists; drawn at once and not written; or left as the game has set it (draw_command.c). */
+enum { SKIES_STAGED_DEPTH, SKIES_STAGED_NO_DEPTH, SKIES_STAGED_AS_SET };
+int skies_staged_depth(unsigned int render_flags, unsigned int word, unsigned int extra);
 
 /* Whether the game wants the matrix some node of the tree is drawn under: a battle hangs
  * weapons and effects on a character's hands with it (battle_motion_matrix_push,
@@ -109,6 +113,9 @@ void skies_scene_tasks_done(void);
  * the frame is about to be copied into a texture (capture.c, screen_filter.c): every item still
  * waiting is drawn first, since its draw may record into those lists, and the copy shows it. */
 void skies_scene_barrier(void);
+/* The same before the sorted lists are played, which may leave what is drawn after the real clouds for the second, called after them. */
+void skies_scene_barrier_before_lists(void);
+void skies_scene_draw_late(void);
 
 /* An item is being drawn posed half way between two ticks, for --fps (poses=1): its draws are
  * kept, not made, and a deferred list it recorded is called here instead of filed
@@ -116,6 +123,7 @@ void skies_scene_barrier(void);
  * how a strip looks (texture, blend, TEV, lights: material.c, state.c, chunk_gpu.c) does nothing
  * meanwhile, and the engine's notes of what it last sent the GPU stay as they were. */
 extern int skies_scene_posing;
+void skies_gx_pose_end(void); /* src/sdk/gx_draw.c: what sets the GPU's state is left out of a pose, and ends a run of strips */
 /* ... and how many frames of its motion lie between the two ticks: 0 not known. */
 extern float skies_scene_posing_step;
 

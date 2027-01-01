@@ -60,7 +60,7 @@ launchers can also install, update and start the port for you:
 | macOS (Apple silicon, macOS 13+) | Played start to finish | The app is not notarized: the first time, macOS stops it. On macOS 15 and later, allow it under System Settings > Privacy & Security > Open Anyway; on 13 and 14, Control-click it and choose Open. The download's `README.txt` walks through it. |
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
-| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. The launcher prepares the shaders in about a minute the first time. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
+| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. The first start after an install or update prepares the shaders, which takes up to about three minutes; the game can be played meanwhile. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). There are two zips: the ordinary one keeps your saves and settings in AppData, and the one with `portable` in its name keeps everything in its own folder, which you can move to another drive or PC. If you can test it, please open an issue with what you find and the log the README points to. |
 | PS Vita (running homebrew) | Plays at 30 fps on a stock Vita | Its own release, [Vita 1.0](../../releases/tag/vita-1.0): install the `.vpk` with VitaShell and copy your disc to it as a plain `.iso`. The game and a few options, without the launcher and the newer graphics options. Source and instructions are on the [vita branch](../../tree/vita). |
 
@@ -83,6 +83,13 @@ press **Set Sail!**. It remembers everything for next time.
 - **Touch controls on Android:** a GameCube pad on the screen when no controller is
   connected, with a C-stick for the camera, a diamond layout for the face buttons if you
   prefer, and an editor to move, resize or hide every control.
+- **A notice when a new version is out**, on Windows, Mac and Linux. The launcher asks GitHub for
+  the newest version's number when it opens and shows a link if yours is older. It downloads
+  and installs nothing, and sends nothing about you or your game. Switch off **Look out for
+  new versions** under What's new if you don't want it. The Android app never goes online.
+- **A crash log you can share on Android:** What's new in the launcher makes one text file of it
+  and sends nothing until you pick an app. The game leaves your folders out of its own lines,
+  but a message from Android or a library could still name one.
 - **Display options:** resolution from 1x to 4x the GameCube's, anisotropic and texture
   filtering, 4x anti-aliasing, V-Sync, timing that follows your screen's refresh (Android,
   macOS and Windows), an FPS counter and, on Windows, Linux and Android, a
@@ -165,6 +172,9 @@ title logo, and widescreen on handhelds.
   guard, items, magic and the S-move or special cannon are one press each, with Focus and Run
   on the D-pad, and every command shows its name and the button that picks it. In a ship battle
   the D-pad also puts a command straight in its spot on the timing grid. Off by default.
+- **Auto-advance dialogue** turns the page once you've had time to read it. Choose a reading
+  speed or give every page three seconds. Click the left stick, press F7 or tap **Auto** on a
+  touch screen to pause or resume. Choices always wait for you. Off by default.
 - **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
   music at its own tempo.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
@@ -204,6 +214,7 @@ title logo, and widescreen on handhelds.
 
 - The game's own music and sound effects, played through a reimplementation of the
   console's audio chip.
+- **Two volume settings:** one for the music, one for sound effects and voices.
 - **The Dreamcast soundtrack**, optionally: the launcher renders the songs from your own
   Dreamcast discs (.chd or .gdi) in one click, and they play in place of the GameCube
   versions. The opening's song is rendered at the GameCube's tempo, so it keeps time with
@@ -245,7 +256,7 @@ releases.
 | New Game+ (beta) | A third line on the title starts the story over with your levels, gear, items and gold, against enemies as strong as your party. | Needs a save from Soltis, at the story's end. The crew and the ship start over, and ship battles are as they were. Tell us on Discord how the fights feel. |
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
-| Weather | Storms with lightning drift over the world map, with rain on the deck when you sail under one. A lasting storm over Valua, snow round Glacia, tornadoes on the way to Ixa'taka, heat near Nasrad, and land in sight from much farther away. | Looks only: no wind, and battles come as they always do, under the game's own sky. Turns Real clouds on and brings Better rocks along. **Has flashes of light.** The Dark Rift on the horizon and the sun breaking through are left out on handhelds. |
+| Weather | Storms with lightning drift over the world map, with rain on the deck when you sail under one. A lasting storm over Valua, snow round Glacia, tornadoes on the way to Ixa'taka, heat near Nasrad, and land in sight from much farther away. | Storms come often, sometimes or rarely, as you choose. Looks only: no wind, and battles come as they always do. Battles keep the game's own sky. Turns Real clouds on and brings Better rocks along. **Has flashes of light.** The Dark Rift on the horizon and the sun breaking through are left out on handhelds. |
 | Better rocks | Solid, craggy stones in the world map's rock fields that your ship bursts through, and icebergs of real ice near Glacia. | Looks only: rocks that stopped your ship still do. |
 | Ship traffic | Traders, patrols and convoys sail between the ports, following the story. Light, Normal or Busy. | Looks only: they can't be hailed or run into. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |
@@ -253,6 +264,7 @@ releases.
 | Run ahead of the tick | Smooth motion ahead of the tick instead of behind it: measured input to screen goes from 34.6 ms to 12.4 ms. | Something that stops or turns sharply overshoots for one tick. |
 | Quicker controls | With Smooth motion on, the ship, Vyse on foot and the camera behind them answer the stick between the game's own steps. | The game itself plays the same. What you don't steer can overshoot for one tick. |
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
+| Second screen | On a dual-screen handheld (the AYN Thor), the bottom screen shows the town's map or the world chart with your ship on it, the party, your items and a journal, and in battle Spirit, each enemy's HP and its element weaknesses. Touch turns the pages, sets a course, and works fast-forward, save anywhere and random battles. | Android only, off by default; it does nothing without a built-in second screen. Screenshots and the rest: [docs/companion.md](docs/companion.md). |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
 | Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish, Japanese and Chinese. Saves with a log still load in Dolphin. |
 | Field scripts as Lua | All 258 cutscene and dialogue scripts decompile to Lua and compile back at load, so dialogue and cutscenes can be edited. | Edited scripts are save-safe. |
@@ -347,6 +359,9 @@ tables live under `build/`.
   [dr_flac](https://github.com/mackron/dr_libs).
 - The launcher's typefaces, Fredoka and IM FELL English SC, and the dialogue log's Japanese
   typeface, M PLUS Rounded 1c, under the SIL Open Font License.
+- The second screen for dual-screen handhelds is by Arkantos
+  ([bmfrench89](https://github.com/bmfrench89)).
+- Auto-advance dialogue is by Sterkr ([SterkrMW](https://github.com/SterkrMW)).
 - The Chinese translation the port can play is by 鸿辉社 (GameCube), based on SGGG's (Dreamcast).
 - Much of the porting work was done with Claude, Anthropic's AI model, which also writes
   the dev log.

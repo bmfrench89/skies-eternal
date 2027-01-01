@@ -74,6 +74,7 @@
 
 extern "C" {
 #include "platform.h"
+#include "auto_advance.h"
 
 #include "../controls/controls.h"
 #include "../language/language.h"
@@ -667,11 +668,95 @@ void close_log(unsigned int frame) {
   skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the dialogue log closes", frame);
 }
 
+/* The touch screen's button for --auto-dialogue as last drawn, in fractions of the window; empty
+ * while it is not shown. */
+struct Box {
+  float left, top, right, bottom;
+};
+Box auto_button;
+
+/*
+ * draw_auto_dialogue (port; --auto-dialogue).
+ * Game: none.
+ * In: the countdown (auto_advance.c); whether the touch controls show.
+ * Out: none.
+ * Side effects: draws the countdown at the top of the screen. With the touch controls it is a
+ *   button as tall as their top row, with a pause or play sign, and stays for as long as a
+ *   message is up, so a finger can find it: the middle of the top row is free in both of their
+ *   arrangements. Z at the large size leaves 9 units right of the middle on a 4:3 screen, which
+ *   is what the width goes by. Sets auto_button.
+ * Confirmed: me103a and me103b on the Mac, 2027-01-01.
+ */
+void draw_auto_dialogue() {
+  const ImGuiIO &io = ImGui::GetIO();
+  const float left = skies_auto_dialogue_progress();
+  const ImU32 back = IM_COL32(8, 16, 33, 215), ink = IM_COL32(255, 240, 200, 255), gold = IM_COL32(240, 196, 100, 255);
+  ImDrawList *draw = ImGui::GetForegroundDrawList();
+  if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f) {
+    return;
+  }
+  ImFont *font = skies_launcher_overlay_font(false); /* none in a run without the launcher */
+  if (font == nullptr) {
+    font = ImGui::GetFont();
+  }
+  if (skies_touch_shown()) {
+    if (!skies_auto_dialogue_reading()) {
+      return;
+    }
+    const float unit = io.DisplaySize.y / 100.0f; /* as the touch controls measure (touch_layout.h) */
+    const float size = 4.2f * unit, middle = io.DisplaySize.x * 0.5f, line = 9.5f * unit;
+    const ImVec2 from(middle - 8.2f * unit, line - 4.5f * unit), to(middle + 8.2f * unit, line + 4.5f * unit);
+    const float sign = middle - 4.9f * unit;
+    const ImVec2 text = font->CalcTextSizeA(size, 1000.0f, 0.0f, "Auto");
+    draw->AddRectFilled(from, to, back, 2.0f * unit);
+    draw->AddRect(from, to, IM_COL32(240, 196, 100, 150), 2.0f * unit, 0, 0.3f * unit);
+    if (skies_auto_dialogue_paused()) {
+      draw->AddTriangleFilled({sign - 1.4f * unit, line - 1.9f * unit}, {sign - 1.4f * unit, line + 1.9f * unit},
+                              {sign + 1.9f * unit, line}, ink);
+    } else {
+      draw->AddRectFilled({sign - 1.5f * unit, line - 1.8f * unit}, {sign - 0.4f * unit, line + 1.8f * unit}, ink);
+      draw->AddRectFilled({sign + 0.4f * unit, line - 1.8f * unit}, {sign + 1.5f * unit, line + 1.8f * unit}, ink);
+    }
+    draw->AddText(font, size, {middle + 2.6f * unit - text.x * 0.5f, line - text.y * 0.5f}, ink, "Auto");
+    if (left > 0.0f) {
+      const float bar = to.y - 1.0f * unit, start = from.x + 1.7f * unit;
+      draw->AddLine({start, bar}, {start + 13.0f * unit * left, bar}, gold, 0.5f * unit);
+    }
+    /* A finger lands beside what it aims at: a little more than the button is its own. */
+    auto_button = {(from.x - 2.0f * unit) / io.DisplaySize.x, 0.0f, (to.x + 2.0f * unit) / io.DisplaySize.x,
+                   (to.y + 2.0f * unit) / io.DisplaySize.y};
+    return;
+  }
+  if (left == 0.0f) {
+    return;
+  }
+  const float size = std::max(14.0f, io.DisplaySize.y / 40.0f);
+  const char *label = left < 0.0f ? "Auto paused" : "Auto";
+  const float width = font->CalcTextSizeA(size, 1000.0f, 0.0f, label).x + size;
+  const float x = (io.DisplaySize.x - width) * 0.5f;
+  const float y = size * 0.6f;
+  draw->AddRectFilled({x, y}, {x + width, y + 1.7f * size}, back, size * 0.35f);
+  draw->AddText(font, size, {x + size * 0.5f, y + size * 0.25f}, ink, label);
+  if (left > 0.0f) {
+    const float bar = y + size * 1.42f;
+    draw->AddLine({x + size * 0.4f, bar}, {x + size * 0.4f + (width - size * 0.8f) * left, bar}, gold, size * 0.1f);
+  }
+}
+
 } // namespace
 
 extern "C" {
 
 void skies_dialogue_log_enable(int on) { enabled = on != 0; }
+
+int skies_auto_dialogue_button_at(float x, float y) {
+  return x >= auto_button.left && x < auto_button.right && y >= auto_button.top && y < auto_button.bottom;
+}
+
+/* Reuse the log's checks for keys and buttons already bound to the GameCube pad. */
+int skies_auto_dialogue_shortcut(void) {
+  return key_down(SDL_SCANCODE_F7) || button_down(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+}
 
 /*
  * skies_dialogue_log_prepare (port; --dialogue-log).
@@ -913,7 +998,11 @@ int skies_dialogue_log_pad(const struct PADStatus *pad) {
 
 /* Before the frame ends (vi.c): the log, while it is open. */
 void skies_dialogue_log_draw(void) {
+  auto_button = {};
   if (!open) {
+    if (!skies_background_mode()) {
+      draw_auto_dialogue();
+    }
     return;
   }
   ImGuiIO &io = ImGui::GetIO();

@@ -626,6 +626,8 @@ bool look_for(const RockGroup &group, const float *matrix, const float *projecti
     return total != 0;
 }
 
+uint32_t drawn_lately; /* skies_fine_rocks_drawn */
+
 /* Queues a group's draw under a matrix (its own space to view space), leaving out the stones out of sight.
  * False when it could not be drawn; true when it was, or when none of it is in sight. */
 bool submit(const RockGroup &group, const float *matrix, const float *view, const float *projection, float motion, bool again) {
@@ -691,6 +693,7 @@ bool submit(const RockGroup &group, const float *matrix, const float *view, cons
         return false;
     }
     aurora::gfx::push_custom_draw(draw_type, &payload, sizeof(payload));
+    drawn_lately += total;
     return true;
 }
 
@@ -726,6 +729,9 @@ void rocks_again(const void *data, size_t size) {
 } // namespace
 
 extern "C" int skies_fine_rocks_late = 0;
+
+/* Stones drawn since it was last asked: by the clouds in each picture, which come after them (real_clouds.cpp). Game thread. */
+extern "C" int skies_fine_rocks_drawn(void) { return int(std::exchange(drawn_lately, 0u)); }
 
 /*
  * skies_fine_rocks_cells (port; --rocks, from measure_spread in rocks.c).

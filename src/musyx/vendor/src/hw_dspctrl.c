@@ -330,6 +330,12 @@ static void AddDpop(s32* sum, int delta_wide) { s16 delta = (s16)delta_wide; /* 
   *sum = (*sum > 0x7fffff) ? 0x7fffff : (*sum < -0x7fffff ? -0x7fffff : *sum);
 }
 
+/* skies: with a volume turned down (a port option, src/features/music/volume.c) what is left under 160 goes too, and dsp_setup
+ * (src/host/dsp.c) ramps it to nothing over this frame. Retail keeps it as a constant offset, which the reverb builds up and the
+ * start of each effect (fn_8028566C) drops: a tick where the effect itself is silent. At 100% this is retail's. fn_8027C814.c is
+ * the same function by its address, which nothing calls: the two sources that include this file have their own. */
+extern int skies_volume_turned_down(void);
+
 static void DoDepopFade(int* dspStart, s16* dspDelta, int* hostSum) {
   if (*hostSum <= -160) {
     *dspDelta = (*hostSum <= -3200) ? 0x14 : (s16)(-*hostSum / 160);
@@ -341,6 +347,9 @@ static void DoDepopFade(int* dspStart, s16* dspDelta, int* hostSum) {
 
   *dspStart = *hostSum;
   *hostSum += *dspDelta * 160;
+  if (*dspDelta == 0 && skies_volume_turned_down()) {
+    *hostSum = 0;
+  }
 }
 
 static void HandleDepopVoice(DSPstudioinfo* stp, DSPvoice* dsp_vptr) {

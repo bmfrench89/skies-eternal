@@ -62,3 +62,4 @@
 | [0062](0062-portable-download.md) | A second Windows zip, the same program with `portable.txt` beside it, keeps everything it writes in its own `userdata/`; it stops rather than fall back to AppData |
 | [0063](0063-automatic-saves.md) | Automatic saves: every few minutes, when nobody is steering, a save state and an ordinary save together, three of each in places of their own; Continue opens on the newest, on in the launcher |
 | [0064](0064-chinese-disc.md) | The fan translation of the Japanese disc into Chinese plays as a language of its own, `zh`, from the player's image; the port knows the disc by its font and holds none of the translation |
+| [0066](0066-new-version-notice.md) | The launcher asks GitHub for the newest release's version and says when this one is older: a notice and a link, never a download; the system's curl asks, nothing of the player is sent, and Android has none of it |

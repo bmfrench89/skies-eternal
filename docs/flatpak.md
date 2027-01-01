@@ -61,6 +61,7 @@ and Linux download and its Flatpak" is ticked, and uploads
 | --- | --- |
 | `--socket=x11`, `--socket=wayland`, `--share=ipc` | the window; both, so SDL chooses as it does outside the sandbox, and Game Mode's gamescope (X11) works |
 | `--socket=pulseaudio` | sound, through PipeWire on the Deck |
+| `--share=network` | the launcher's notice of a newer version, which asks GitHub for its number ([launcher.md](launcher.md#new-versions)); a Flatpak installed from a file hears of it no other way (Endymion, 2027-01-01). Nothing else goes online |
 | `--device=all` | the GPU, and controllers: SDL's own drivers (DualSense, Switch, Steam controllers) read `/dev/hidraw`, which `--device=input` doesn't give |
 | `--filesystem=xdg-data/Skies Eternal:create` | the game's own folder, the same one the tarball uses (below) |
 | `--filesystem=~/Emulation:ro`, `~/emulation:ro`, `/run/media:ro` | EmuDeck's GameCube and Dreamcast folders, on the Deck or a microSD card, where the launcher finds a disc by itself (both spellings: the OLED Deck's EmuDeck, on its card, is `emulation`, with `~/emulation` linking to it) |

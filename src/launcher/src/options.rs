@@ -149,6 +149,9 @@ pub const DEMANDING: &str = "The game is from 2002, but this effect isn't: it ne
 pub const SHOW_EVERY_TIME: &str = "launcher.every_time";
 /// The last version whose notes opened.
 pub const SEEN_VERSION: &str = "launcher.seen_version";
+/// "on": the launcher looks for a newer version as it opens (docs/launcher.md, "New versions").
+#[cfg(feature = "new-version")]
+pub const NEW_VERSIONS: &str = "launcher.new_versions";
 /// "day" or "night" once the player has chosen the sky; until then it follows the system's.
 #[cfg(feature = "screen")]
 pub const SKY: &str = "launcher.sky";
@@ -561,6 +564,22 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         off_flag: if android { Some("--no-merge-draws") } else { None },
         ..OPT
     });
+    // A dual-screen handheld's second display (the AYN Thor's bottom screen): the chart, the
+    // party, the bag and the battle (src/features/companion). Nothing shows without one.
+    if android {
+        o.push(Opt {
+            id: "companion",
+            deck: Deck::Graphics,
+            kind: Kind::Toggle,
+            label: "Second screen",
+            help: "For a handheld with two screens. The bottom one shows the map or the world chart, the \
+                   party, your items and a journal, and in battle the foes' HP and weaknesses.",
+            flag: Some("--companion"),
+            initial: "off",
+            owners: &["--companion"],
+            ..OPT
+        });
+    }
     // Anti-aliasing and texture filtering (src/features/graphics/render_options.cpp, the
     // itsendymion/aurora fork's aurora_set_msaa and aurora_set_texture_filtering).
     o.push(Opt {
@@ -1135,6 +1154,25 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         owners: &["--quick-moonfish"],
         ..OPT
     });
+    o.push(Opt {
+        id: "auto_dialogue",
+        deck: Deck::Gameplay,
+        kind: Kind::Choice,
+        label: "Auto-advance dialogue",
+        help: "Turns the page after the text finishes. Longer pages get more time, or pick a fixed \
+               three seconds. A still advances immediately. Choices always wait for you. Click the \
+               left stick, press F7 or tap Auto on a touch screen to pause and resume.",
+        choices: vec![
+            choice("off", "Off", ""),
+            choice("slow", "Slow", "--auto-dialogue slow"),
+            choice("normal", "Normal", "--auto-dialogue normal"),
+            choice("fast", "Fast", "--auto-dialogue fast"),
+            choice("fixed", "3 seconds", "--auto-dialogue fixed"),
+        ],
+        initial: "off",
+        owners: &["--auto-dialogue"],
+        ..OPT
+    });
     // Fast-forward (src/features/fastforward, docs/fast-forward.md): the ticks faster, the sound
     // at real time. Off by default.
     o.push(Opt {
@@ -1420,6 +1458,54 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         needs: Some("jp_disc"),
         ..OPT
     });
+    // src/features/music/volume.c, docs/audio.md "Volume".
+    o.push(Opt {
+        id: "music_volume",
+        deck: Deck::Sound,
+        kind: Kind::Choice,
+        label: "Music volume",
+        help: "How loud the music is, the GameCube's or the Dreamcast soundtrack.",
+        choices: vec![
+            choice("100", "100%", ""),
+            choice("90", "90%", "--music-volume 90"),
+            choice("80", "80%", "--music-volume 80"),
+            choice("70", "70%", "--music-volume 70"),
+            choice("60", "60%", "--music-volume 60"),
+            choice("50", "50%", "--music-volume 50"),
+            choice("40", "40%", "--music-volume 40"),
+            choice("30", "30%", "--music-volume 30"),
+            choice("20", "20%", "--music-volume 20"),
+            choice("10", "10%", "--music-volume 10"),
+            choice("0", "Off", "--music-volume 0"),
+        ],
+        initial: "100",
+        owners: &["--music-volume"],
+        ..OPT
+    });
+    o.push(Opt {
+        id: "effects_volume",
+        deck: Deck::Sound,
+        kind: Kind::Choice,
+        label: "Sound and voice volume",
+        help: "How loud everything but the music is: sound effects and voices. If the music is too quiet for \
+               you, turn this down and your speakers up.",
+        choices: vec![
+            choice("100", "100%", ""),
+            choice("90", "90%", "--effects-volume 90"),
+            choice("80", "80%", "--effects-volume 80"),
+            choice("70", "70%", "--effects-volume 70"),
+            choice("60", "60%", "--effects-volume 60"),
+            choice("50", "50%", "--effects-volume 50"),
+            choice("40", "40%", "--effects-volume 40"),
+            choice("30", "30%", "--effects-volume 30"),
+            choice("20", "20%", "--effects-volume 20"),
+            choice("10", "10%", "--effects-volume 10"),
+            choice("0", "Off", "--effects-volume 0"),
+        ],
+        initial: "100",
+        owners: &["--effects-volume"],
+        ..OPT
+    });
     o.push(Opt {
         id: "mute",
         deck: Deck::Sound,
@@ -1518,6 +1604,25 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         owners: &["--weather"],
         prototype: true,
         demanding: true,
+        ..OPT
+    });
+    // src/features/worldmap/storm_schedule.h, docs/weather.md "How often, and how hard".
+    o.push(Opt {
+        id: "storms",
+        deck: Deck::Prototypes,
+        kind: Kind::Choice,
+        label: "How often storms come",
+        help: "For Weather's passing storms, on foot and on the world map. Some bring light rain and a few are \
+               downpours. Sometimes has half as much rain as Often, and Rarely a quarter.",
+        choices: vec![
+            choice("often", "Often", ""),
+            choice("sometimes", "Sometimes", "--storms sometimes"),
+            choice("rarely", "Rarely", "--storms rarely"),
+        ],
+        initial: "often",
+        owners: &["--storms"],
+        prototype: true,
+        needs: Some("weather"),
         ..OPT
     });
     // Weather brings them unless this row says otherwise (`rocks`, src/features/options/options.c).
@@ -1717,6 +1822,22 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
             ..OPT
         });
     }
+
+    // What's new.
+    #[cfg(feature = "new-version")]
+    if !android {
+        o.push(Opt {
+            id: NEW_VERSIONS,
+            deck: Deck::News,
+            kind: Kind::Toggle,
+            label: "Look out for new versions",
+            help: "As the launcher opens, it asks GitHub for the newest version's number and tells you here \
+                   when yours is older. Nothing about you or your game is sent, though GitHub sees your \
+                   internet address, as any website does. Off: the launcher never goes online.",
+            initial: "on",
+            ..OPT
+        });
+    }
     o
 }
 
@@ -1736,7 +1857,7 @@ mod tests {
             let options = make(platform, android, android);
             let waiting = options.iter().filter(|option| option.deck.in_game() && !option.owners.iter().any(|flag| live(&flag)));
             for option in waiting {
-                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card"), "{}", option.id);
+                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card" | "companion"), "{}", option.id);
             }
         }
     }

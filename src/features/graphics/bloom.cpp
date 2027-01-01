@@ -81,6 +81,7 @@ struct Tunables {
     float adapt;     /* how much higher the threshold is per unit of the surroundings' brightness */
     float pivot;     /*   above this (luma, 0 to 1): open sky and lit walls, not a spell over a dark deck */
     float first;     /* the largest level's share of the picture's size: 2 for half, 4 for a quarter */
+    float cells;     /* 0: a quarter-size level looks at every pixel, also where nothing blooms (to compare) */
 };
 Tunables t;
 
@@ -88,11 +89,11 @@ Tunables t;
  * threshold and a wider, stronger glow, for a soft-focus look. */
 constexpr Tunables SubtlePreset = {
     .threshold = 0.62f, .knee = 0.18f, .white = 0.25f, .intensity = 3.5f, .scatter = 0.65f, .levels = 5.0f,
-    .near = 0.003f, .far = 0.009f, .sky = 0.25f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f,
+    .near = 0.003f, .far = 0.009f, .sky = 0.25f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f, .cells = 1.0f,
 };
 constexpr Tunables DreamyPreset = {
     .threshold = 0.45f, .knee = 0.3f, .white = 0.2f, .intensity = 4.0f, .scatter = 0.8f, .levels = 5.0f,
-    .near = 0.003f, .far = 0.009f, .sky = 0.4f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f,
+    .near = 0.003f, .far = 0.009f, .sky = 0.4f, .adapt = 1.2f, .pivot = 0.4f, .first = 2.0f, .cells = 1.0f,
 };
 
 struct Tunable {
@@ -104,7 +105,7 @@ const Tunable tunables[] = {
     {"intensity", &Tunables::intensity}, {"scatter", &Tunables::scatter}, {"levels", &Tunables::levels},
     {"near", &Tunables::near},           {"far", &Tunables::far},         {"sky", &Tunables::sky},
     {"adapt", &Tunables::adapt},         {"pivot", &Tunables::pivot},
-    {"first", &Tunables::first},
+    {"first", &Tunables::first},         {"cells", &Tunables::cells},
 };
 float debug_view; /* SKIES_BLOOM_DEBUG */
 
@@ -179,7 +180,8 @@ constexpr wgpu::TextureFormat ChainFormat = wgpu::TextureFormat::RGBA16Float;
  * weighted by 1 / (1 + brightness), against fireflies.
  * fs_prefilter_quarter: in its place where the chain starts at a quarter of the size.
  * Sixteen taps, each the mean of a 2x2 block, under a tent two target texels wide: every
- * pixel of the picture counts, and one that moves fades from texel to texel.
+ * pixel of the picture counts, and one that moves fades from texel to texel. Where the
+ * brightness map says that none of them blooms it takes none (docs/bloom.md "Cost").
  * fs_down: the same filter as fs_prefilter without threshold or weights.
  * fs_up: a 3x3 tent over the smaller level; the pipeline mixes it into the larger
  * level with the blend constant (scatter).
@@ -190,7 +192,7 @@ const char *const Shader = R"(
 struct Params {
     texel: vec4f, // the source's texel size, the target's width and height
     curve: vec4f, // threshold, knee, white, adapt
-    look: vec4f,  // intensity, debug view (SKIES_BLOOM_DEBUG), pivot, unused
+    look: vec4f,  // intensity, debug view (SKIES_BLOOM_DEBUG), pivot, 1: cell_tex tells where nothing blooms
     proj: vec4f,  // m22, m23, reversed (0 or 1), unused
     fade: vec4f,  // near, far (fractions of the far plane), the far scene's share, the far plane
 };
@@ -199,6 +201,7 @@ struct Params {
 @group(0) @binding(2) var<uniform> p: Params;
 @group(0) @binding(3) var depth_tex: texture_2d<f32>;
 @group(0) @binding(4) var local_tex: texture_2d<f32>;
+@group(0) @binding(5) var cell_tex: texture_2d<f32>; // fs_luma's map of the scene
 
 fn luma(c: vec3f) -> f32 {
     return dot(c, vec3f(0.299, 0.587, 0.114));
@@ -245,6 +248,13 @@ fn by_distance(uv: vec2f) -> f32 {
     return mix(1.0, p.fade.z, smoothstep(p.fade.x, p.fade.y, distance_at(uv)));
 }
 
+// A colour's largest channel, less what the threshold rises by for its paleness.
+fn over_pale(c: vec3f) -> f32 {
+    let hi = max(c.r, max(c.g, c.b));
+    let lo = min(c.r, min(c.g, c.b));
+    return hi - p.curve.z * (1.0 - (hi - lo) / max(hi, 1e-4));
+}
+
 // A prefilter tap: its light above the threshold, scaled by its distance. Most of a
 // picture is below the threshold, and its distance is never looked up.
 fn lit(uv: vec2f, dx: f32, dy: f32, local: f32) -> vec3f {
@@ -257,16 +267,20 @@ fn lit(uv: vec2f, dx: f32, dy: f32, local: f32) -> vec3f {
 }
 
 // The luma map: the mean luma of the 8x8 source texels under a target texel (16
-// bilinear taps, each the mean of a 2x2 block).
+// bilinear taps, each the mean of a 2x2 block). Its alpha is the most any of the sixteen has
+// over what a pale colour adds to the threshold, for fs_prefilter_quarter.
 @fragment
 fn fs_luma(in: Out) -> @location(0) vec4f {
     var sum = 0.0;
+    var most = -1.0;
     for (var y = -3; y <= 3; y += 2) {
         for (var x = -3; x <= 3; x += 2) {
-            sum += luma(tap(in.uv, f32(x), f32(y)));
+            let c = tap(in.uv, f32(x), f32(y));
+            sum += luma(c);
+            most = max(most, over_pale(c));
         }
     }
-    return vec4f(vec3f(sum / 16.0), 1.0);
+    return vec4f(vec3f(sum / 16.0), most);
 }
 
 // The surroundings' brightness: the 1/64-size luma map, tent filtered.
@@ -330,7 +344,19 @@ fn fs_prefilter(in: Out) -> @location(0) vec4f {
 
 @fragment
 fn fs_prefilter_quarter(in: Out) -> @location(0) vec4f {
+    // The sixteen blocks lie in these four cells of 8x8, and fs_luma looked at the same blocks. Where none of them
+    // reaches the knee every tap below is 0: most of a picture, and nearly all of a stormy one. (At the picture's rim the
+    // outer taps are of its last pixels alone, which the map doesn't know.)
+    let cells = textureGather(3, cell_tex, smp, in.uv);
+    let inside = all(in.pos.xy > vec2f(1.0)) && all(in.pos.xy < p.texel.zw - vec2f(1.0));
+    let most = select(1e9, max(max(cells.x, cells.y), max(cells.z, cells.w)) + 0.002, p.look.w > 0.5 && inside);
+    if (most < p.curve.x - p.curve.y) {
+        return vec4f(0.0, 0.0, 0.0, 1.0);
+    }
     let n = local_luma(in.uv);
+    if (most < p.curve.x - p.curve.y + p.curve.w * max(n - p.look.z, 0.0)) {
+        return vec4f(0.0, 0.0, 0.0, 1.0);
+    }
     var sum = vec3f(0.0);
     for (var y = -3; y <= 3; y += 2) {
         for (var x = -3; x <= 3; x += 2) {
@@ -438,8 +464,10 @@ void make_shaders(const wgpu::Device &device) {
                      .viewDimension = wgpu::TextureViewDimension::e2D}},
         {.binding = 4, .visibility = wgpu::ShaderStage::Fragment,
          .texture = {.sampleType = wgpu::TextureSampleType::Float, .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 5, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::Float, .viewDimension = wgpu::TextureViewDimension::e2D}},
     };
-    const wgpu::BindGroupLayoutDescriptor layout_descriptor{.label = "skies bloom", .entryCount = 5, .entries = entries};
+    const wgpu::BindGroupLayoutDescriptor layout_descriptor{.label = "skies bloom", .entryCount = 6, .entries = entries};
     bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies bloom", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
@@ -571,8 +599,8 @@ void size_levels(const wgpu::Device &device, uint32_t width, uint32_t height, ui
 
 void run_pass(const wgpu::Device &device, const wgpu::CommandEncoder &cmd, const char *name,
               const wgpu::RenderPipeline &pipeline, const wgpu::TextureView &source, const wgpu::TextureView &depth,
-              const wgpu::TextureView &local, const Level &target, const wgpu::Buffer &uniforms, uint32_t offset, bool load,
-              float blend_constant) {
+              const wgpu::TextureView &local, const wgpu::TextureView &cells, const Level &target, const wgpu::Buffer &uniforms,
+              uint32_t offset, bool load, float blend_constant) {
     const wgpu::RenderPassColorAttachment attachment{
         .view = target.view,
         .loadOp = load ? wgpu::LoadOp::Load : wgpu::LoadOp::Clear,
@@ -592,9 +620,10 @@ void run_pass(const wgpu::Device &device, const wgpu::CommandEncoder &cmd, const
         {.binding = 2, .buffer = uniforms, .offset = offset, .size = UniformSize},
         {.binding = 3, .textureView = depth},
         {.binding = 4, .textureView = local},
+        {.binding = 5, .textureView = cells},
     };
     const wgpu::BindGroupDescriptor group_descriptor{
-        .label = "skies bloom", .layout = bind_layout, .entryCount = 5, .entries = entries};
+        .label = "skies bloom", .layout = bind_layout, .entryCount = 6, .entries = entries};
     const wgpu::BindGroup group = device.CreateBindGroup(&group_descriptor);
     pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, group);
@@ -623,28 +652,29 @@ void blur(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEncoder
     }
     make_stand_ins(ctx.device);
     size_levels(ctx.device, chain.width, chain.height, chain.quarter ? 4 : 2, chain.levels);
-    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, scene.color, no_depth, no_luma, luma_maps[0],
+    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, scene.color, no_depth, no_luma, no_luma, luma_maps[0],
              ctx.uniformBuffer, chain.luma[0], false, 0.0f);
-    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, luma_maps[0].view, no_depth, no_luma, luma_maps[1],
+    run_pass(ctx.device, cmd, "Bloom luma", luma_pipeline, luma_maps[0].view, no_depth, no_luma, no_luma, luma_maps[1],
              ctx.uniformBuffer, chain.luma[1], false, 0.0f);
     /* Debug view 3 (the distance) is fs_prefilter's. */
     const bool quarter_filter = chain.quarter && debug_view != 3.0f;
     run_pass(ctx.device, cmd, "Bloom prefilter", quarter_filter ? prefilter_quarter_pipeline : prefilter_pipeline,
-             scene.color, scene.depth ? scene.depth : no_depth, luma_maps[1].view, levels[0], ctx.uniformBuffer, chain.down[0], false, 0.0f);
+             scene.color, scene.depth ? scene.depth : no_depth, luma_maps[1].view, luma_maps[0].view, levels[0],
+             ctx.uniformBuffer, chain.down[0], false, 0.0f);
     /* Debug views 2 and 3 show the first level as the prefilter left it. */
     if (chain.raw) {
         result = levels[0].view;
         return;
     }
     for (uint32_t i = 1; i < chain.levels; i++) {
-        run_pass(ctx.device, cmd, "Bloom down", down_pipeline, levels[i - 1].view, no_depth, no_luma, levels[i],
+        run_pass(ctx.device, cmd, "Bloom down", down_pipeline, levels[i - 1].view, no_depth, no_luma, no_luma, levels[i],
                  ctx.uniformBuffer, chain.down[i], false, 0.0f);
     }
     for (uint32_t i = chain.levels - 1; i-- > 0;) {
         /* Without a half-size level the quarter-size one takes its share too, so that every
          * wider level keeps the share it has with one. */
         const float scatter = i == 0 && chain.quarter ? chain.scatter * chain.scatter : chain.scatter;
-        run_pass(ctx.device, cmd, "Bloom up", up_pipeline, levels[i + 1].view, no_depth, no_luma, levels[i],
+        run_pass(ctx.device, cmd, "Bloom up", up_pipeline, levels[i + 1].view, no_depth, no_luma, no_luma, levels[i],
                  ctx.uniformBuffer, chain.up[i], true, scatter);
     }
     result = levels[0].view;
@@ -668,9 +698,10 @@ void composite(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncode
         {.binding = 2, .buffer = ctx.uniformBuffer, .offset = c.uniforms.offset, .size = UniformSize},
         {.binding = 3, .textureView = no_depth},
         {.binding = 4, .textureView = no_luma},
+        {.binding = 5, .textureView = no_luma},
     };
     const wgpu::BindGroupDescriptor descriptor{
-        .label = "skies bloom", .layout = bind_layout, .entryCount = 5, .entries = entries};
+        .label = "skies bloom", .layout = bind_layout, .entryCount = 6, .entries = entries};
     const wgpu::BindGroup group = ctx.device.CreateBindGroup(&descriptor);
     pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, group);
@@ -683,12 +714,12 @@ void composite(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncode
  * uniforms. */
 float proj_m22, proj_m23;
 
-aurora::gfx::Range push_params(float texel_x, float texel_y, float width, float height) {
+aurora::gfx::Range push_params(float texel_x, float texel_y, float width, float height, bool cells = false) {
     const float far = proj_m22 != 0.0f ? proj_m23 / proj_m22 : 10000.0f;
     const float params[20] = {
         texel_x, texel_y, width, height,
         t.threshold, t.knee, t.white, t.adapt,
-        t.intensity, debug_view, t.pivot, 0.0f,
+        t.intensity, debug_view, t.pivot, cells ? 1.0f : 0.0f,
         proj_m22, proj_m23, aurora::gfx::uses_reversed_z() ? 1.0f : 0.0f, 0.0f,
         t.near, t.far, t.sky, far,
     };
@@ -802,9 +833,12 @@ extern "C" void skies_bloom_scene(float m22, float m23) {
         sizes[i][0] = std::max(1u, (sizes[i - 1][0] + step - 1) / step);
         sizes[i][1] = std::max(1u, (sizes[i - 1][1] + step - 1) / step);
     }
+    /* The brightness map speaks for the same 2x2 blocks as the quarter-size level's taps where the picture's size is a multiple of
+     * its cells'. */
+    const bool cells = t.cells > 0.5f && snapshot.width % 8 == 0 && snapshot.height % 8 == 0 && t.white >= 0.0f && t.adapt >= 0.0f;
     for (uint32_t i = 0; i < count; i++) {
         chain.down[i] = push_params(1.0f / float(sizes[i][0]), 1.0f / float(sizes[i][1]), float(sizes[i + 1][0]),
-                                    float(sizes[i + 1][1]))
+                                    float(sizes[i + 1][1]), i == 0 && cells)
                             .offset;
         /* The upsample into level i reads level i + 1 (sizes[i + 2]). */
         if (i + 1 < count) {

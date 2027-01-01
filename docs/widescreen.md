@@ -239,6 +239,52 @@ stretched.
   frames 29,580 to 29,640, the boss on the world map): at 16:9 the pieces fill the frame
   from the first one (29,590) and line up with 29,588, no seam or squeeze; without
   `--widescreen` every capture, the RNG trace and the cards match main exactly.
+- **A move's blur covers the wide frame** (2027-01-01). The battle commands "SCREEN BULLER" and
+  "SCREENSHOT" copy the frame and draw the copy on a flat model before the camera, as wide as the
+  4:3 view at the projection's distance (`battle_command_screen_effect`, fn_8003484C). The copy
+  holds the whole wide frame, so it was squeezed into the 4:3 middle for as long as the effect
+  ran: twice in Drachma's victory pose, whose picture jumped between 4:3 and 16:9 (a player's
+  report, itsendymion/skies-eternal#7). On the Mac with 2.3.0 that was ticks 4,087 to 4,095 and 4,107 to
+  4,120 of a won battle, 0.76 of the width. The drawer scales view-space x by the width
+  factor first, as the battle transition does. Confirmed on the Mac (86f3b074): the pose is wide on every
+  tick at 16:9, 21:9 and 60 fps, with the middle at the 4:3 run's scale; Enrique's Royal Blade
+  ("SCREENSHOT") had the same squeeze and lost it.
+- **A light's glare covers the wide frame** (2027-01-01). The lens effect "Eff_ShamLensFx" washes the
+  whole screen with a light's glare: a 640x480 quad that `streak_quad_update` (fn_8011E72C) queues
+  and `field_quads_sort_and_draw` (fn_8011D548) puts back into the 3D view. Drawn in 3D, it is never seen by the
+  spans-the-screen rule, and it covered only the 4:3 middle (a player's report: the ladder outside
+  Alfonso's ship). The wash is now widened by the width factor as it is queued (`queue_glare_wash`), and
+  the effect's test for its light leaving the screen takes the wide frame's sides. Confirmed on the
+  Mac (7b07200a against 9c88ce2e, `opening-antonio-battle.txt`, frames 24,942 to 25,108): at 24,950 the step in
+  brightness at the 4:3 borders went from 19.8 and 25.4 levels to 0.2 or less, 21:9 is covered to
+  both sides, the 4:3 middle is the same in 67 frames, and without `--widescreen` every pixel of
+  15 frames is. The wider test for the light has not been seen to matter in a run yet.
+- **Effects at the sides** (2027-01-01, a read of every drawer that fills the 640 width or tests
+  a point against it, after the ladder's glare):
+  - the battle command "SCREEN EFF" (`battle_draw_fullscreen_fade`, fn_80034690) draws a swaying copy of the
+    frame over the screen, put back into the 3D view as the glare was: the quad is widened by the width factor
+    (`battle_draw_screen_quad_at_depth`, fn_800331CC);
+  - particles, smoke and flames (`effect_particle_draw`, `smoke2_child_particle_task`, `child_particle_task`,
+    `child_particle_task_culled`) and the pieces of lightning and ribbons (`route_ribbon_draw`) were left out once
+    their point was past the 640 width plus their size: the tests take the wide picture's sides
+    (`skies_widescreen_margin`);
+  - a light's trail (`light_locus_draw_trail`, fn_8011BD5C) is drawn in 2D and was cut at the 4:3 sides: a piece
+    past them is drawn under `SKIES_PIN_STAY`, where it is, uncut;
+  - a screen wipe that slides away (`fade_wipe_draw`) no longer spans the screen as it moves, so the frame it
+    shows would have gone back to 4:3: it is stretched all the way (`skies_widescreen_backdrop`).
+
+  Confirmed on the Mac (33acf9e against 8d16fb0, 16:9): Ramirez's entrance (event battle 53, the one battle file
+  on the disc with "SCREEN EFF"), squeezed to 4:3 between white bars until about frame 2,737, fills the picture, at 21:9
+  too; fire at the right of the Rains cutscene (frame 7000), sparkles, debris, a fireball and steam in the opening (2506,
+  2907, 4426, 4462, 27902) and sparks round a rift in s35 (2212, 16018) are no longer missing. A particle that is drawn
+  also steps its animation, so the random chain could have moved: the RNG traces, cards and battles match in all four
+  replays. Without `--widescreen` the four replays draw the same; the shop, field menu, journal, save and crew menus do
+  at 16:9. Not seen in a run: the sliding wipe (no wipe found in the map files slides) and the light's trail (set up in
+  the Rains cutscene and ship battles 523 and 577, never drawn there; me115c has it too and was not run).
+
+  A full-screen fade, flash, tint or frame copy drawn in 2D spans the screen and was wide already: the script
+  fades, the rain zone's dark and thunder, the screen overlays, the haze filters, the battle swirl, the wave
+  transitions and "Eff_ScreenFX1". `screen_transition_grid_draw`'s small tiles would stay 4:3, but nothing starts it.
 - **The title's sky reaches the sides of any frame** (2026-12-20). The title's day cycle
   (`title_draw_cycle_scene`, fn_802297C4) draws one of four flat sky panels (ts900115,
   117, 119 and 121 in title/title0.mld) under a fixed camera, cross-fading to the next.
@@ -372,7 +418,7 @@ stretched.
   Black side areas in other scenes are 2D, not 3D: the red battle backdrop (fixed,
   below), the world map screen (s35 frame 38100: its map art is 4:3 with black around
   it), and a whitish veil over the opening at frame 25000, drawn only over the
-  4:3 area. The Noxus arena (s35-sail 15600 to 17600) has a black background in the
+  4:3 area (the ladder's glare, fixed since: see "A light's glare covers the wide frame"). The Noxus arena (s35-sail 15600 to 17600) has a black background in the
   set itself and looks right.
 
   Finding more: a capture is a candidate when a long vertical edge (one that spans at

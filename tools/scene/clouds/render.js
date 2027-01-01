@@ -18,6 +18,7 @@
  * length, near and far radius, colour, as light_beams.cpp hands them to its shader); render() in
  * page.js has them all. jobs/same.json holds the two pictures that a change to the storms or the walls
  * must leave as they are, pixel for pixel: render them before and after with --png and compare.
+ * near draws what stands nearer than that many units with the shader that has no fog in it (Near), and the rest apart (jobs/near.json: compare each with its twin).
  * onemarch has a handheld's tornadoes from one march with all of their code (Tunables::cards at 0), not drawn first and laid among the clouds.
  * repeat marches one picture that many times and tells which samples ever differ, for a real GPU (--gpu).
  * seq and share make a job the last picture of a flight whose pictures take turns at the march's samples (jobs/turns.json: compare

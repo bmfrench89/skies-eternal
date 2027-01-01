@@ -596,6 +596,36 @@ def cheat_menu(entries, no_encounters: bool, quit_line: bool = False, options_li
     return seen, toggles
 
 
+def dialogue_presses(entries, turns):
+    """Adds a press of A for each page the port turned by itself ("# dialogue FRAME",
+    --auto-dialogue): the console has only the button. Each lasts one tick (two frames) from
+    its frame. An A the player held just then is let go for the tick before, since the game
+    takes a press, not a hold."""
+    def at(frame):  # what the recording holds at that frame
+        held = [0] * 9
+        for entry in entries:
+            if entry[0] > frame:
+                break
+            held = list(entry[1:])
+        return held
+
+    forced = {}
+    for turn in turns:
+        for frame in (turn - 2, turn - 1):
+            if at(frame)[0] & A_BUTTON:
+                forced.setdefault(frame, False)
+        forced[turn] = forced[turn + 1] = True
+    frames = {entry[0] for entry in entries} | set(forced) | {frame + 1 for frame in forced}
+    seen = []
+    for frame in sorted(frame for frame in frames if frame >= 0):
+        held = at(frame)
+        if frame in forced:
+            held[0] = held[0] | A_BUTTON if forced[frame] else held[0] & ~A_BUTTON
+        if not seen or seen[-1][1:] != held:
+            seen.append([frame] + held)
+    return seen
+
+
 SYNC_WATCH = re.compile(r"frame (\d+): watch 32-bit 0x([0-9A-Fa-f]{8}) = 0x([0-9A-Fa-f]{8})")
 SYNC_WINDOW = 90  # frames before an expected change that Dolphin is read every frame
 SYNC_HOLD_LIMIT = 240  # frames a change may be late before the replay stops waiting for it
@@ -875,12 +905,14 @@ def cmd_replay(args) -> int:
     """Hands Dolphin the whole recording up front, so each change lands on its own
     frame however long the captures and --or writes take."""
     dolphin = Dolphin(args.socket)
-    entries = []
+    entries, page_turns = [], []
     quit_line = options_line = False
     for line in args.recording.read_text().splitlines():
         fields = line.split()
         quit_line = quit_line or line.startswith("# cheats-menu quit")
         options_line = options_line or line.startswith("# cheats-menu options")
+        if line.startswith("# dialogue ") and len(fields) == 3:
+            page_turns.append(int(fields[2]))
         if len(fields) == 10 and not line.startswith("#"):
             entries.append([int(fields[0]), int(fields[1], 16)] + [int(value) for value in fields[2:]])
     toggles = []
@@ -892,6 +924,8 @@ def cmd_replay(args) -> int:
         for frame, on_foot, world_map in toggles:
             print(f"frame {frame}: random battles on foot {'on' if on_foot else 'off'}, "
                   f"on the world map {'on' if world_map else 'off'}", flush=True)
+    if page_turns:
+        entries = dialogue_presses(entries, page_turns)
     first = dolphin.call("get_status")["frame_count"]
     if entries and first > entries[0][0]:
         print(f"warning: Dolphin is at frame {first}, past the recording's first change", file=sys.stderr)

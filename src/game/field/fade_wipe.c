@@ -11,6 +11,7 @@
 #include "field_actor.h"
 #include "field_puzzle_message_block.h"
 #include "coloured_vertex.h"
+#include "widescreen_pin.h" /* skies_widescreen_margin */
 
 typedef signed int s32;
 
@@ -1080,7 +1081,11 @@ void fade_wipe_draw(void) {
         }
 
         render_texture_bind_by_key((void *)0x1869E);
+        /* skies: --widescreen: sliding away, the quad no longer spans the screen, and the frame it
+         * shows went back to the 4:3 middle: it keeps the wide frame's width (docs/widescreen.md). */
+        skies_widescreen_backdrop(1);
         primitive_textured_strip_2d((u8 *)data + 0x38, 4, 1);
+        skies_widescreen_backdrop(0);
 
         if ((data->flags_00 & 0x100) != 0) {
             draw_context_pop(0);
@@ -1225,6 +1230,22 @@ static inline void set_vertex(ColouredVertex *vertex, const QuadStrip *strip, s3
     vertex->position.y = strip->points[index].y;
     vertex->position.z = z;
     vertex->color = fn_8025A1A4((f32)strip->colors[index]);
+}
+
+/* skies: whether a quad on the screen reaches past the 4:3 area's sides (--widescreen only). */
+static inline int past_sides(const BsplinePoint2dVec2f *quad)
+{
+    s32 i;
+
+    if (skies_widescreen_margin() <= 0.0f) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        if (quad[i].x < 0.0f || quad[i].x > 640.0f) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static inline f32 view_depth(f32 z)
@@ -1441,7 +1462,15 @@ s32 light_locus_draw_trail(FieldActor *owner, s32 unused)
                 set_vertex(&vertices[1], &strip, order[1], depth);
                 set_vertex(&vertices[2], &strip, order[2], depth);
                 set_vertex(&vertices[3], &strip, order[3], depth);
-                primitive_coloured_strip_2d(vertices, 4, 1);
+                /* skies: --widescreen: a piece of the trail past the 4:3 area is not cut there */
+                if (past_sides(quad)) {
+                    const int pin = skies_widescreen_pin(SKIES_PIN_STAY);
+
+                    primitive_coloured_strip_2d(vertices, 4, 1);
+                    skies_widescreen_pin(pin);
+                } else {
+                    primitive_coloured_strip_2d(vertices, 4, 1);
+                }
             }
         }
     }

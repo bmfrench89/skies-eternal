@@ -7,7 +7,7 @@
 //!             [--mods a,b,_c] [--scenes 1,0,...] [--ui S] [--import STATE] [--texture-import STATE]
 //!             [--disc-import STATE] [--version V] [--whats-new FILE] [--handheld 0|1]
 //!             [--android 0|1] [--controls pad|none|listen|own] [--sky day|night]
-//!             [--preparing DONE] [--touch-edit gamecube|diamond] [--touch-select N] [--script FILE --frames N] [--launcher-script FILE --frames N]
+//!             [--preparing DONE] [--newer V] [--touch-edit gamecube|diamond] [--touch-select N] [--script FILE --frames N] [--launcher-script FILE --frames N]
 //!
 //! `--import` shows the Dreamcast music import as it stands: none (no discs found), found,
 //! DONE/TOTAL (running), done, failed, or missing (no importer); `--texture-import` the Dreamcast
@@ -101,6 +101,10 @@ impl Host for PreviewHost {
 
     fn open_url(&mut self, url: &[u8]) {
         self.asked += &format!(" url:{}", text(url));
+    }
+
+    fn share_log(&mut self) {
+        self.asked += " share-log";
     }
 
     fn status(&mut self, option: &Opt, settings: &Settings) -> Option<Status> {
@@ -427,6 +431,7 @@ fn main() {
                     .map(|(code, name)| Language { code: code.into(), name: name.into() })
                     .collect();
             }
+            "--newer" => screen.newer = skies_launcher::notes::parse_version(value),
             "--version" => screen.version = value.into(),
             "--whats-new" => screen.whats_new = std::fs::read_to_string(value).unwrap(),
             flag => panic!("no such flag: {flag}"),

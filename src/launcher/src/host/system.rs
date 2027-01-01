@@ -827,6 +827,10 @@ pub mod activity {
     pub fn ask_all_files_access() {
         unsafe { skies_host_activity_do(c"askAllFilesAccess".as_ptr()) }
     }
+    /// Opens the system's share sheet with the log and the last crash's report.
+    pub fn share_log() {
+        unsafe { skies_host_activity_do(c"shareLog".as_ptr()) }
+    }
     /// Opens the system's folder picker. False when it won't.
     pub fn pick_folder() -> bool {
         unsafe { skies_host_activity_asks(c"pickFolder".as_ptr()) }

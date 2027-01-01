@@ -15,6 +15,7 @@
 
 #include "../../game/include/scene_hooks.h"
 #include "../../host/platform.h"
+#include "../dialogue/auto_advance.h"
 #include "../savestate/save_state.h"
 
 #include <aurora/aurora.h>
@@ -232,6 +233,12 @@ static int touch(const Line *line) {
            skies_touch_style_set(style != NULL ? style : "gamecube");
 }
 
+/* How often its passing storms come. */
+static int storms(const Line *line) {
+    const char *name = value(line, "--storms");
+    return skies_weather_storms_set(name != NULL ? name : "often");
+}
+
 static int battle_bar_theme(const Line *line) {
     const char *name = value(line, "--battle-bar-theme");
     return skies_battle_bar_theme_set(name != NULL ? name : "brass");
@@ -267,6 +274,15 @@ static int click_to_interact(const Line *line) {
 static int field_of_view(const Line *line) {
     const char *percent = value(line, "--field-of-view");
     return skies_field_of_view_set(percent != NULL ? atoi(percent) : 100);
+}
+
+static int auto_dialogue(const Line *line) {
+    const char *speed = value(line, "--auto-dialogue");
+    if ((speed == NULL && has(line, "--auto-dialogue")) || !skies_auto_dialogue_set(speed)) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "--auto-dialogue needs slow, normal, fast, fixed or off");
+        return 0;
+    }
+    return 1;
 }
 
 static int lip_sync(const Line *line) {
@@ -354,6 +370,11 @@ static int mute(const Line *line) {
     return 1;
 }
 
+static int volume(const Line *line) {
+    const char *music = value(line, "--music-volume"), *effects = value(line, "--effects-volume");
+    return skies_volume_set(music != NULL ? atoi(music) : 100, effects != NULL ? atoi(effects) : 100);
+}
+
 static int dreamcast_music(const Line *line) {
     skies_dc_music_gamecube_intro(has(line, "--gamecube-intro-music"));
     return skies_dc_music_configure(value(line, "--dreamcast-music"));
@@ -435,6 +456,7 @@ static const Option options[] = {
     {{"--fast-forward"}, fast_forward, ANY_TIME, 0},
     {{"--battle-speed"}, battle_speed, ANY_TIME, 0},
     {{"--skip-spells"}, skip_spells, ANY_TIME, 0},
+    {{"--auto-dialogue"}, auto_dialogue, ANY_TIME, 0},
     {{"--dialogue-log"}, dialogue_log, ANY_TIME, 0},
     {{"--touch-controls", "--touch-size", "--touch-opacity", "--touch-style"}, touch, ANY_TIME, 0},
     {{"--battle-buttons"}, battle_buttons, ANY_TIME, 0},
@@ -461,6 +483,7 @@ static const Option options[] = {
     {{"--psx"}, psx, ANY_TIME, 0},
     {{"--valkyria"}, valkyria, ANY_TIME, 0},
     {{"--weather"}, weather, ANY_TIME, 0},
+    {{"--storms"}, storms, ANY_TIME, 0},
     {{"--real-clouds", "--weather"}, real_clouds, ANY_TIME, 0},
     {{"--rocks", "--no-rocks", "--weather"}, rocks, ANY_TIME, 0},
     {{"--god-rays"}, god_rays, ANY_TIME, 0},
@@ -477,6 +500,7 @@ static const Option options[] = {
     {{"--fps", "--fps-lead", "--quick-controls"}, frame_rate, ANY_TIME, 0},
     {{"--widescreen", "--hud-aspect", "--cutscene-bars", "--no-letterbox"}, widescreen, ANY_TIME, 0},
     {{"--mute"}, mute, ANY_TIME, 1},
+    {{"--music-volume", "--effects-volume"}, volume, ANY_TIME, 1},
     {{"--dreamcast-music", "--gamecube-intro-music"}, dreamcast_music, ANY_TIME, 0},
     {{"--textures"}, texture_pack, DRAWING, 0},
     {{"--dreamcast-textures", "--dreamcast-textures-use", "--no-dreamcast-faces", "--no-dreamcast-clouds"},

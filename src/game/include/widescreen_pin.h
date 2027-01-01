@@ -27,6 +27,11 @@ void skies_widescreen_pin_scale(float scale, float anchor_x, float anchor_y);
 void skies_widescreen_pin_remember(const void *owner);
 /* The width factor k: the frame's aspect over 4:3, 1 with the feature off. */
 float skies_widescreen_factor(void);
+/* How far the wide picture reaches past each side of the 640-wide screen space a 3D point is projected
+ * into: 0 with the feature off. For the tests that leave an effect out once it is past the screen's edge. */
+static inline float skies_widescreen_margin(void) { return 320.0f * (skies_widescreen_factor() - 1.0f); }
+/* Under 1 every 2D quad is stretched with the picture, also one that no longer spans it; 0 ends it. */
+void skies_widescreen_backdrop(int mode);
 int skies_widescreen_pin_recall(const void *owner);
 
 #endif

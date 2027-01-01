@@ -40,10 +40,12 @@ void skies_console_crashed(void);
 
 /* Windows: when the game has no console and its output isn't redirected (a double-click
  * starts the GUI program, docs/windows.md), sends stdout and stderr to skies-eternal.log
- * in the port's own folder (log.c). Called first thing in main. */
+ * in the port's own folder (log.c). Android, which has nowhere else for them: always.
+ * Called first thing in main. */
 void skies_log_to_file_without_console(void);
 
-/* Windows crash and stall reports (crash_report.c; nothing elsewhere): an unhandled
+/* Windows crash and stall reports (crash_report.c), and Android's crash reports
+ * (crash_report_android.c: no minidump, no watchdog); nothing elsewhere. An unhandled
  * exception or abort() logs its stack, writes it to skies-eternal-crash.txt (which holds
  * no paths or names, to be posted) and leaves a minidump beside it;
  * skies_crash_log_handles points the process's standard handles at the log file;
@@ -160,6 +162,14 @@ void skies_dsp_run(const void *command_list);
  * ends the run. */
 void skies_audio_output(const short *samples, unsigned int frames);
 void skies_audio_mute(int mute);
+/* --music-volume and --effects-volume (src/features/music/volume.c, docs/audio.md "Volume"), in percent of the game's own;
+ * 0, having logged why, outside 0 to 100. The music's is the Dreamcast soundtrack's too. */
+int skies_volume_set(int music, int effects);
+/* For the mixers: once a sound frame, then a voice's gain by its parameter block, and the music's, in 32768ths. */
+void skies_volume_frame(void);
+int skies_volume_voice(const void *parameter_block);
+int skies_volume_music(void);
+int skies_volume_turned_down(void); /* whether either is below 100% now */
 int skies_audio_dump_configure(const char *path, const char *seconds);
 void skies_audio_dump_hold(void);
 void skies_audio_dump_start(void);
@@ -653,7 +663,24 @@ int skies_disc_error_configure(const char *text);
  * Z on controller 1 opens the game's save menu wherever the player has free control.
  * Enable before the game starts; the VI layer polls once per presented frame. */
 void skies_save_anywhere_enable(int on);
+/* The second screen's companion (--companion, src/features/companion/companion.c): a snapshot of
+ * the party and the battle for a dual-screen handheld's bottom screen, taken once per presented
+ * frame. Enable before the game starts. */
+int skies_companion_configure(void);
+/* The disc image's path, for the world map's region file (read on a thread of its own). */
+void skies_companion_disc(const char *path);
+int skies_companion_enabled(void);
+void skies_companion_frame(void);
+void skies_companion_drop_commands(void); /* photo mode closes: its buttons' presses meanwhile go unheard */
 void skies_save_anywhere_poll(unsigned int frame);
+/* The second screen's Save button: whether save anywhere is on, whether a save could be asked
+ * for now, and asking (1 if the save menu was asked for). */
+int skies_save_anywhere_enabled(void);
+int skies_save_anywhere_ready(void);
+int skies_save_anywhere_request(unsigned int frame);
+/* Whether a cutscene, a dialogue or a menu holds the player (the second screen dims). */
+int skies_save_anywhere_scene(void);
+int skies_save_anywhere_take_request(void); /* that button, on the world map: asking takes it */
 int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
@@ -906,6 +933,11 @@ int skies_battle_bar_camera(float *eye, float *look);
  * before each frame ends. */
 int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
+/* The second screen's fast-forward button: latched on or off; it runs at --fast-forward's
+ * speed, or 2 without it. */
+void skies_fast_forward_touch(int on);
+int skies_fast_forward_touch_on(void);
+unsigned int skies_fast_forward_touch_speed(void);
 /* The speed --fast-forward holds to (2 to 4), or 0 when it is off. */
 unsigned int skies_fast_forward_hold_speed(void);
 void skies_fast_forward_frame(void);
@@ -1113,6 +1145,7 @@ void skies_fine_rocks_cells(SkiesFineRock *rocks, int count, SkiesFineSheet *she
 int skies_fine_rocks_enabled(void);
 int skies_fine_rocks_ready(void); /* its shaders and meshes are made */
 /* `sheet` is NULL for a stone alone. 0: not taken. */
+int skies_fine_rocks_drawn(void); /* stones drawn since it was last asked */
 extern int skies_fine_rocks_late; /* not 0 while what is drawn comes after the clouds' pass */
 int skies_fine_rocks_draw(const void *key, const SkiesFineRock *rocks, int count, const SkiesFineSheet *sheet, const float *matrix);
 void skies_fine_rocks_frame_end(void);
@@ -1151,6 +1184,7 @@ void skies_real_clouds_blend_mode(int mode); /* GXSetBlendMode's adapter (src/sd
  * (mode NULL or drift, storm, rain, snow) before aurora starts; returns 0, having logged why, for an
  * unknown mode. */
 int skies_weather_configure(const char *mode);
+int skies_weather_storms_set(const char *name); /* --storms often, sometimes or rarely; 0, having logged why, for another */
 void skies_weather_off(void);
 int skies_weather_enabled(void);
 int skies_weather_here(void); /* whether it is on and has a part in what is drawn now: none in a battle */
@@ -1380,6 +1414,11 @@ void skies_gx_arrays_freeing(const void *block, size_t size);
  * (src/sdk/gx_objects.c). */
 void skies_gx_check_rewrites(void);
 void skies_gx_rewrites_freeing(const void *block, size_t size);
+/* Aurora decodes what is drawn between (1) and (0) as it is written, instead of after it (src/sdk/gx_draw.c). */
+int skies_gx_read_along(int on);
+void skies_gx_read_along_but(const void *data, size_t size);
+int skies_gx_reading_along(void);
+unsigned int skies_gx_primitives(void);
 int skies_frame_rate_replayable(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
@@ -1440,6 +1479,7 @@ void skies_scene_view_mark(const float *view);
 extern int skies_scene_live;
 /* An item is being drawn posed half way between two ticks (src/game/include/scene_hooks.h): only its vertices count. */
 extern int skies_scene_posing;
+void skies_gx_pose_end(void); /* src/sdk/gx_draw.c */
 /* What the GPU holds of the fog, the depth mode and the blend, as their adapters last sent
  * it (real_clouds.cpp, gx_objects.c): an item carries it, and the scene sends it again when
  * the GPU holds something else by the time the item is drawn. */

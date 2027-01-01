@@ -1,4 +1,5 @@
 #include "platform.h"
+#include "log_private.h"
 
 #include <aurora/aurora.h>
 #include <aurora/dvd.h>
@@ -174,7 +175,13 @@ static int console_start(void) {
 }
 
 void skies_console_write(int to_stderr, const char *line) {
-    size_t length = strlen(line);
+    size_t length;
+#ifdef __ANDROID__
+    char shared[2300]; /* the file is made to be sent to someone (docs/android.md) */
+    skies_log_private(shared, sizeof(shared), line);
+    line = shared;
+#endif
+    length = strlen(line);
 
     if (!console_start()) {
         FILE *out = to_stderr ? stderr : stdout;
@@ -259,7 +266,12 @@ void skies_log(SkiesLogLevel level, const char *module, const char *format, ...)
  * port's own folder), which a tester attaches to a report. Each start keeps the last
  * session's log as skies-eternal.previous.log; a soft reset starts the program again
  * (skies_restart), and SKIES_LOG_CONTINUES makes the new process append to the same
- * session's log instead. Elsewhere this does nothing.
+ * session's log instead.
+ *
+ * On Android (docs/android.md, "The log and crash reports") both streams always go there, in
+ * the app's folder on shared storage: the system drops them otherwise. Every start is a new
+ * session. What the port and aurora log keeps going to the system's log too (skies_vlog).
+ * Elsewhere this does nothing.
  */
 void skies_log_to_file_without_console(void) {
 #ifdef _WIN32
@@ -303,6 +315,27 @@ void skies_log_to_file_without_console(void) {
         /* What writes to the process's standard handles instead (crash_report.c). */
         skies_crash_log_handles(path);
     }
+#elif defined(__ANDROID__)
+    extern const char skies_version[]; /* generated/skies_version.c */
+    const char *folder = skies_user_folder();
+    char path[1024];
+    char previous[1024];
+
+    if (folder == NULL) {
+        return;
+    }
+    snprintf(path, sizeof(path), "%sskies-eternal.log", folder);
+    snprintf(previous, sizeof(previous), "%sskies-eternal.previous.log", folder);
+    rename(path, previous); /* over the one before */
+    /* Both appending, so the two streams' lines interleave instead of overwriting. */
+    if (freopen(path, "a", stderr) == NULL || freopen(path, "a", stdout) == NULL) {
+        skies_log(SKIES_LOG_WARNING, "skies::log", "no log file in %s", folder);
+        return;
+    }
+    /* A library's last words before it aborts go to stderr without a flush. */
+    setvbuf(stderr, NULL, _IONBF, 0);
+    skies_crash_log_handles(path);
+    skies_log(SKIES_LOG_INFO, "skies::log", "Skies Eternal %s", skies_version);
 #endif
 }
 

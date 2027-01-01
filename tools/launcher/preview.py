@@ -14,7 +14,7 @@ import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-
 before 1.4.2, so its row shows the hint to import again), scenes (1 or 0 for each cutscene, reached or not), controls (the Controls deck:
 pad, none, listen or own), touch-edit (Arrange the touch controls, open: gamecube or
 diamond), touch-select (the control chosen in it, by number), languages (language mods, ca=Català/pl=Polski), sky (day or night), preparing (the first Set Sail's
-screen instead, with that much done, 0 to 1), in-game (1: open over the game, on black) and version (this
+screen instead, with that much done, 0 to 1), newer (the newest version, as the notice of it has it), in-game (1: open over the game, on black) and version (this
 build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
 or any imgui 1.91 checkout. Needs a C++20 compiler and Pillow.
 """
@@ -102,7 +102,7 @@ def build(imgui, work, shared):
     target = os.path.join(ROOT, "build", "cargo-launcher")
     link = [flag for path in objects + ["-lc++" if sys.platform == "darwin" else "-lstdc++"]
             for flag in ("-C", "link-arg=" + path)]
-    subprocess.run([os.environ.get("CARGO", "cargo"), "rustc", "--quiet", "--locked", "--release", "--features", "screen",
+    subprocess.run([os.environ.get("CARGO", "cargo"), "rustc", "--quiet", "--locked", "--release", "--features", "screen,new-version",
                     "--example", "preview", "--manifest-path", os.path.join(LAUNCHER, "Cargo.toml"), "--"] + link,
                    check=True, env={**os.environ, "CARGO_TARGET_DIR": target})
     binary = os.path.join(work, "launcher-preview")

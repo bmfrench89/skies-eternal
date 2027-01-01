@@ -159,8 +159,11 @@ int skies_list_after_clouds;
 static struct {
     void *list;
     f32 key;
-} late_lists[256];
+    int rank; /* a battle's go by the order of the lists first */
+} late_lists[1024];
 static int late_count;
+/* port: by sort node, whether none of its list's draws writes depth (skies_list_writes_no_depth). */
+static u8 list_no_depth[0x400];
 
 /*
  * Departure from the decomp: the sort nodes keep their retail 0x10-byte layout,
@@ -218,7 +221,7 @@ void deferred_register_list(s32 slot, f32 key)
     u32 remainder;
     s32 unaligned;
     int total;
-    const int waits = skies_list_after_clouds; /* port */
+    int waits = skies_list_after_clouds, rank = 0; /* port */
 
     skies_list_after_clouds = 0;
     unaligned = 0;
@@ -242,9 +245,15 @@ void deferred_register_list(s32 slot, f32 key)
     }
     head = &deferred_node_pool[slot * 3 + 1];
     after = find_slot(head, key);
+    if (waits == 0 && slot != 9 && main_mode == 7 && skies_effects_wait() && skies_list_over_clouds()) {
+        static const u8 order[10] = {1, 0, 5, 2, 3, 4, 6, 7, 8, 9}; /* deferred_replay_sorted's, by list */
+        waits = 1;
+        rank = order[slot];
+    }
     if (waits != 0 && !unaligned && late_count < (int)(sizeof(late_lists) / sizeof(late_lists[0]))) {
         /* port: it keeps its place in the arena, but waits (skies_late_lists_draw) */
         late_lists[late_count].list = deferred_cursor;
+        late_lists[late_count].rank = rank;
         late_lists[late_count++].key = key;
         after = 0;
     }
@@ -256,6 +265,7 @@ void deferred_register_list(s32 slot, f32 key)
         node->next_00 = GUEST(next);
         node->prev_04 = GUEST(after);
         node->key_0C = key;
+        list_no_depth[deferred_nodes_used] = (u8)skies_list_writes_no_depth(); /* port */
         if (unaligned) {
             node->address_08 = 0;
         } else {
@@ -413,7 +423,9 @@ void deferred_open_recording(void *header, s32 size, s32 mode) {
 #define RELEASE_LIST(slot)                        \
     node = HOST(deferred_list_heads[(slot)]);            \
     while (node != 0) {                           \
-        if (node->address_08 != 0) {             \
+        if (node->address_08 != 0 && wait && list_no_depth[node - deferred_node_pool]) { \
+            held = 1; /* port: after the clouds */ \
+        } else if (node->address_08 != 0) {      \
             fn_8024DE18();                        \
             display_list_play_block(HOST(node->address_08)); \
             node->address_08 = 0;                \
@@ -428,14 +440,18 @@ void deferred_open_recording(void *header, s32 size, s32 mode) {
  * 4, 5, 2, 6, 7, 8, then 9 with a screen-quad setup before each list.
  *
  * Port: under the 2.0 scene path (SKIES_SCENE, decision 0054) every draw the scene still holds
- * is drawn first (skies_scene_barrier), since it may record into these lists.
- * In a room the real clouds are laid after the scene lists (skies_real_clouds_before_sorted).
+ * is drawn first (skies_scene_barrier_before_lists), since it may record into these lists.
+ * In a battle under the real clouds, and on map 247, what writes no depth is left until after them (skies_scene_draw_late): behind
+ * list 8, as the quad before a list of 9 writes depth all over the picture.
+ * In a room the real clouds are laid after the scene lists (skies_real_clouds_before_sorted). Under the open sky, in a tick without a shadow
+ * volume, the clouds are still to come here, and the lists that write no depth are played after them (skies_lists_wait_for_clouds).
  */
 void deferred_replay_sorted(void) {
     SortNode *node;
+    int wait = 0, held = 0; /* port */
 
     if (skies_scene_live != 0) {
-        skies_scene_barrier(); /* port: the scene's waiting draws may record into these lists (decision 0054) */
+        skies_scene_barrier_before_lists(); /* port: the scene's waiting draws may record into these lists (decision 0054) */
     }
 
     /* arena allocated and not aborting */
@@ -459,6 +475,7 @@ void deferred_replay_sorted(void) {
             fade_layer_apply_fog();
         }
 
+        wait = skies_lists_wait_for_clouds(); /* port */
         RELEASE_LIST(0);
         RELEASE_LIST(3);
         RELEASE_LIST(4);
@@ -467,6 +484,23 @@ void deferred_replay_sorted(void) {
         RELEASE_LIST(6);
         RELEASE_LIST(7);
         RELEASE_LIST(8);
+        if (held) { /* port: the clouds, and then what they would have painted over, in the same order */
+            wait = 0;
+            skies_clouds_now();
+            RELEASE_LIST(0);
+            RELEASE_LIST(3);
+            RELEASE_LIST(4);
+            RELEASE_LIST(5);
+            RELEASE_LIST(2);
+            RELEASE_LIST(6);
+            RELEASE_LIST(7);
+            RELEASE_LIST(8);
+        }
+
+        skies_scene_draw_late(); /* port: a battle's glows and trails, after the clouds, by the depth of the scene still */
+        if (skies_effects_wait()) {
+            skies_late_lists_draw(); /* port: and those among the lists, when nothing else waited */
+        }
 
         /* category 9: boot_set_depth_state_and_quad GX setup before every list */
         node = HOST(deferred_list_heads[9]);
@@ -484,6 +518,7 @@ void deferred_replay_sorted(void) {
             fog_turn_off_twin();
         }
     }
+    skies_scene_draw_late(); /* port: when no list was played */
 }
 
 /*
@@ -512,7 +547,8 @@ void skies_late_lists_draw(void) {
     for (i = 0; i < late_count; i++) {
         int next = -1;
         for (j = 0; j < late_count; j++) {
-            if (late_lists[j].list != 0 && (next < 0 || late_lists[j].key > late_lists[next].key)) {
+            if (late_lists[j].list != 0 && (next < 0 || late_lists[j].rank < late_lists[next].rank ||
+                                            (late_lists[j].rank == late_lists[next].rank && late_lists[j].key > late_lists[next].key))) {
                 next = j;
             }
         }

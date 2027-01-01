@@ -1012,6 +1012,10 @@ void ship_route_entries_register(void) {
 
 /* ship_route_segment_end's layout: 32 entries, retail 12 bytes each, host 16. */
 
+/* skies: counts the ship battles set up, for who must know that the crew entries are this one's
+ * (src/features/companion/companion.c). */
+unsigned int skies_ship_scene_resets;
+
 static inline s32 ship_battle_scene_reset_route_active(s32 route_id)
 {
     return route_id >= 500;
@@ -1072,6 +1076,7 @@ void ship_battle_scene_reset(void)
     for (i = 0; i < 8; i++) {
         ship_crew_entries[i].task_00 = 0;
     }
+    skies_ship_scene_resets++; /* skies */
     ship_pending_route = -1;
     ship_route_entry_count = 0;
     for (i = 0; i < 32; i++) {

@@ -258,6 +258,7 @@ typedef struct {
     size_t size;
     u64 hash;
     const void *caller;
+    bool along; /* handed while aurora reads along */
 } HandedRange;
 static int rewrites_shadow = -1;
 static HandedRange *handed_ranges;
@@ -277,7 +278,8 @@ static void note_handed_range(const void *data, size_t size, const void *caller)
         handed_range_capacity = capacity;
     }
     handed_ranges[handed_range_count++] =
-        (HandedRange){.data = data, .size = size, .hash = content_hash(data, size), .caller = caller};
+        (HandedRange){.data = data, .size = size, .hash = content_hash(data, size), .caller = caller,
+                      .along = skies_gx_reading_along() != 0};
 }
 
 /* At every drain (gx_draw.c's drain hook), under SKIES_SHADOW=rewrites. */
@@ -288,8 +290,9 @@ void skies_gx_check_rewrites(void) {
         if (range->data != NULL && content_hash(range->data, range->size) != range->hash && logged < 2000) {
             logged++;
             skies_log(SKIES_LOG_WARNING, "skies::gx",
-                      "SKIES_SHADOW=rewrites: frame %u: %p (0x%zX bytes), handed by %p, changed before the drain",
-                      skies_vi_frames(), range->data, range->size, range->caller);
+                      "SKIES_SHADOW=rewrites: frame %u: %p (0x%zX bytes), handed by %p, changed before the drain%s",
+                      skies_vi_frames(), range->data, range->size, range->caller,
+                      range->along ? ", while aurora was reading along" : "");
         }
     }
     handed_range_count = 0;
@@ -887,6 +890,7 @@ static void hand_bound_textures(void) {
 void fn_802504A4(const void *game, GXTexMapID id) {
     TexEntry *entry;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* a pose needs only its vertices (scene_hooks.h) */
     }
     entry = tex_find(game);
@@ -1029,6 +1033,9 @@ static void set_array(GXAttr attr, const void *base, u8 stride, bool little_endi
     skies_gx_array(attr, base, size, stride, little_endian); /* set when a primitive uses it (gx_draw.c) */
 }
 
+int skies_gx_join_array(GXAttr attr, const void *base, u8 stride); /* gx_draw.c: a run of strips may go on */
+void skies_gx_join_forget(void);
+
 /*
  * fn_8024DA00: GXSetArray, the SDK form the game calls by address.
  *
@@ -1043,12 +1050,23 @@ static void set_array(GXAttr attr, const void *base, u8 stride, bool little_endi
  *   the development notes (section 4, "GXSetArray needs a size").
  */
 void fn_8024DA00(GXAttr attr, const void *base, int stride_wide) {
+    if (skies_gx_join_array(attr, base, (u8)stride_wide)) {
+        return;
+    }
     set_array(attr, base, (u8)stride_wide, false); /* skies: narrowed on entry, as on PowerPC (decision 0013) */
 }
 
+/* For a run of strips (gx_draw.c): the array it held, or the run's own. */
+void skies_gx_join_set(const void *base, u8 stride) { set_array(GX_VA_TEX0, base, stride, false); }
+
 /* GXSetArray for game data a load-boundary converter put in host byte order (model
  * vertex lists, src/formats/model_data.c), which overrides pass here instead. */
-void skies_gx_set_host_array(GXAttr attr, const void *base, u8 stride) { set_array(attr, base, stride, true); }
+void skies_gx_set_host_array(GXAttr attr, const void *base, u8 stride) {
+    if (attr == GX_VA_TEX0) {
+        skies_gx_join_forget();
+    }
+    set_array(attr, base, stride, true);
+}
 
 /*
  * GXSetBlendMode. Aurora implements three logic ops (clear, copy, no-op). The game's
@@ -1060,6 +1078,7 @@ void skies_gx_set_host_array(GXAttr attr, const void *base, u8 stride) { set_arr
  */
 void fn_80251A58(GXBlendMode mode, GXBlendFactor source, GXBlendFactor destination, GXLogicOp op) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* a pose needs only its vertices (scene_hooks.h) */
     }
     GXEnd(); /* src/sdk/gx_draw.c */

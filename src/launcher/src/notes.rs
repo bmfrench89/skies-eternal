@@ -1,6 +1,5 @@
 //! Release notes for What's new (docs/launcher.md, "What's new"): versions, and the bit of
-//! Markdown the notes (CHANGELOG.md) are written in. The launcher never goes online: new versions
-//! are announced on the website and the Discord.
+//! Markdown the notes (CHANGELOG.md) are written in.
 
 /// A version's numbers: "v1.2.3", "1.2" or git describe's "v1.1.0-22-g0f8e58b" (1.1.0, a build
 /// after it). In order, by the numbers alone.
@@ -9,6 +8,12 @@ pub struct Version {
     pub major: u32,
     pub minor: u32,
     pub patch: u32,
+}
+
+impl std::fmt::Display for Version {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +94,15 @@ pub fn parse_version(text: &str) -> Option<Version> {
 /// -dirty. A build between releases is not one.
 pub fn is_release(text: &str) -> bool {
     read_version(text).is_some_and(|(_, rest)| rest.is_empty())
+}
+
+/// A release's own version, as `is_release` has it, from someone else's text: numbers past 9999 are not
+/// taken for one.
+#[cfg(feature = "new-version")]
+pub fn parse_release(text: &str) -> Option<Version> {
+    let (version, rest) = read_version(text)?;
+    let Version { major, minor, patch } = version;
+    (rest.is_empty() && [major, minor, patch].iter().all(|number| *number <= 9999)).then_some(version)
 }
 
 /// The notes are drawn in fonts that carry Latin-1 only: typographic quotes, dashes and the like

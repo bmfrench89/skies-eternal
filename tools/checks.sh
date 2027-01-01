@@ -25,6 +25,7 @@ python3 -m unittest discover -s tools/language -p "test_*.py"
 python3 -m unittest discover -s tools/android -p "test_*.py"
 python3 -m unittest discover -s tools/run -p "test_*.py"
 python3 -m unittest discover -s tools/bot -p "test_*.py"
+python3 -m unittest discover -s tools/oracle -p "test_*.py"
 step "The starter shader cache matches aurora (decision 0052)"
 python3 tools/android/pipeline_seed.py check
 step "The generated SDK bridge is current"
@@ -89,9 +90,24 @@ build/units-only/map_objects_tests
 step "Fast cores: when a heavy scene's threads go to them and come back (src/host/fast_cores.h)"
 cmake --build --preset units-only --target fast_cores_tests >/dev/null
 build/units-only/fast_cores_tests
+step "The Android log: what it leaves out, and a crash's report (docs/android.md)"
+cmake --build --preset units-only --target log_private_tests >/dev/null
+build/units-only/log_private_tests
+if [ "$(uname -s)" = Linux ]; then
+  cmake --build --preset units-only --target crash_report_tests >/dev/null
+  build/units-only/crash_report_tests
+fi
 echo "== The names --fps pairs pieces by (docs/fps.md, Names)"
 cmake --build --preset units-only --target draw_names_tests >/dev/null
 build/units-only/draw_names_tests
+
+step "Weather: when storms come and how hard they rain (docs/weather.md)"
+cmake --build --preset units-only --target storm_schedule_tests >/dev/null
+build/units-only/storm_schedule_tests
+
+step "The music's and the effects' volumes: what each voice belongs to (docs/audio.md)"
+cmake --build --preset units-only --target volume_tests >/dev/null
+build/units-only/volume_tests
 
 step "New Game+: how strong the enemies get (docs/new-game-plus.md)"
 cmake --build --preset units-only --target new_game_plus_tests >/dev/null
@@ -104,6 +120,14 @@ build/units-only/save_import_tests
 step "Automatic saves: when one is made (docs/saves.md)"
 cmake --build --preset units-only --target auto_save_tests >/dev/null
 build/units-only/auto_save_tests
+
+step "Music: a sequence that has ended is asked to go on"
+cmake --build --preset units-only --target sequence_gone_tests >/dev/null
+build/units-only/sequence_gone_tests
+
+step "Auto-advance dialogue: page timing, pauses and player choices"
+cmake --build --preset units-only --target auto_dialogue_tests >/dev/null
+build/units-only/auto_dialogue_tests
 
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
@@ -129,8 +153,10 @@ step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up p
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests
 
-step "The launcher's own tests: finding discs, reading dcaudio, running the imports"
-CARGO_TARGET_DIR=build/cargo-launcher cargo test --quiet --locked --lib --features host --manifest-path src/launcher/Cargo.toml
+step "The launcher's own tests: finding discs, reading dcaudio, running the imports, looking for a new version"
+CARGO_TARGET_DIR=build/cargo-launcher cargo test --quiet --locked --lib --features host,new-version --manifest-path src/launcher/Cargo.toml
+# Android's has no notice of a new version.
+CARGO_TARGET_DIR=build/cargo-launcher cargo check --quiet --locked --lib --features host --manifest-path src/launcher/Cargo.toml
 
 step "Ship traffic: ships keep to their lanes, never jump, and come and go only in port"
 CARGO_TARGET_DIR=build/cargo-traffic cargo test --quiet --lib --manifest-path src/traffic/Cargo.toml

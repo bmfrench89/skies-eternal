@@ -4590,6 +4590,8 @@ void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions,
  * Confirmed: read from code; fixed in PR #23, the first round of the colour hunt
  *   (the development notes), with the opening's clouds drawing yellow as the
  *   symptom of that round.
+ * Port (--weather): on map 247 a grey picture added to the scene (the puffs round Bluheim, smoke) is darkened by
+ *   skies_mist_shade in a storm; the fire and the glows there are coloured or blended (Mac, 2027-01-01, docs/real-clouds.md).
  */
 void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *position, void *angles, void *draw_flags) {
     f32 x;
@@ -4635,6 +4637,13 @@ void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *position, voi
         }
         render_texture_select_list(((EffectQuadDrawInputResource *)HOST(input->resource_1c)));
         render_texture_bind_current_list(index);
+        if (skies_mist_shade < 256 && skies_mist_left_out() && skies_scene_added_light() &&
+            skies_list_texture_grey((unsigned int)index)) {
+            /* port: mist, smoke and puffs drawn after a storm's clouds, which darken only what is behind them */
+            color.word = (color.word & 0xFF000000) | (((color.word >> 16 & 0xFF) * skies_mist_shade >> 8) << 16) |
+                         (((color.word >> 8 & 0xFF) * skies_mist_shade >> 8) << 8) |
+                         ((color.word & 0xFF) * skies_mist_shade >> 8);
+        }
 
         {
             f32 tex_coord = 1.0f;

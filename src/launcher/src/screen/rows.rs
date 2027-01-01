@@ -36,7 +36,12 @@ fn command_line_choice<'a>(option: &'a Opt, base: &BaseArgs) -> Option<&'a Choic
         let flag = choice.args.split(' ').next().unwrap_or_default().as_bytes();
         !flag.is_empty() && base.args.iter().any(|arg| arg == flag)
     };
-    option.choices.iter().find(by_value).or_else(|| option.choices.iter().find(by_flag))
+    // An Off choice that writes no flag ("--auto-dialogue off" says what leaving it out does).
+    let by_off = |choice: &&Choice| {
+        choice.value == "off" && choice.args.is_empty() && option.owners.iter().any(|owner| base.value(owner) == b"off")
+    };
+    let choices = || option.choices.iter();
+    choices().find(by_value).or_else(|| choices().find(by_off)).or_else(|| choices().find(by_flag))
 }
 
 /// The value a row shows: the saved one as it counts, or what the command line's flags say.
@@ -192,7 +197,14 @@ pub fn option_row(look: &Look, screen: &mut Screen, host: &mut dyn Host, option:
                 row_text(look, screen, host, option, width - look.u.px(80.0));
                 let on = shown_value(look.launcher, screen, option) == b"on";
                 if row_switch(look, "##toggle", option.id, on, width, top) {
-                    screen.settings.set(option.id, if on { "off" } else { "on" });
+                    let value = if on { "off" } else { "on" };
+                    screen.settings.set(option.id, value);
+                    // Whether to go online is kept even when the player then stays ashore. (Before the first Set
+                    // Sail nothing is kept, and nothing is asked.)
+                    #[cfg(feature = "new-version")]
+                    if option.id == crate::options::NEW_VERSIONS {
+                        host.keep_setting(option.id, value);
+                    }
                 }
             }
             Kind::Choice => {

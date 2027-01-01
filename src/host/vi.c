@@ -1775,11 +1775,13 @@ void fn_8023E460(void) {
         skies_far_land_frame();
         skies_widescreen_frame(); /* the next frame's width */
         skies_sound_test_poll(frames_presented);
+        skies_companion_frame(); /* the second screen's snapshot (src/features/companion) */
     }
     if (skies_photo_capturing()) {
         /* Photo mode (src/features/photo/photo_mode.cpp): the game stays here, its tick replayed
          * under the photo camera, until the player closes it. */
         skies_photo_hold(tick_hidden);
+        skies_companion_drop_commands();
         if (skies_frame_rate_pictures() == 0) {
             if (tick_hidden) {
                 aurora_replay_end_tick();

@@ -8,6 +8,7 @@
 #include "msl_sqrtf.h"
 #include "main_mode.h"
 #include "facing_hooks.h"
+#include "widescreen_pin.h" /* skies_widescreen_margin */
 #include "vec3f.h"
 #include "camera_projection.h"
 #include "field_actor.h"
@@ -6490,9 +6491,10 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
         {
             f32 x;
             f32 y;
-            if ((x = projected.a.x) < 640.0f && x > 0.0f &&
+            const f32 side = skies_widescreen_margin(); /* skies: --widescreen's sides too */
+            if ((x = projected.a.x) < 640.0f + side && x > -side &&
                 (y = projected.a.y) < 480.0f && y > 0.0f) {
-            } else if ((x = projected.b.x) < 640.0f && x > 0.0f &&
+            } else if ((x = projected.b.x) < 640.0f + side && x > -side &&
                        (y = projected.b.y) < 480.0f && y > 0.0f) {
             } else {
                 clipped = 1;
@@ -7828,7 +7830,8 @@ void child_particle_task_culled(ChildParticleTaskCulledTask *task)
                 depth = camera_space.z + origin.z;
                 extent = 0.2f * (camera_projection.scale * (a->radius * (1.0f / depth)));
                 render_matrix_project_to_screen(0, &o->position, &projected);
-                if (projected.x < 640.0f + extent && projected.x > -extent &&
+                if (projected.x < 640.0f + (extent + skies_widescreen_margin()) && /* skies: --widescreen's sides too */
+                    projected.x > -(extent + skies_widescreen_margin()) &&
                     projected.y < 480.0f + extent && projected.y > -extent && depth >= 0.0f) {
                     attached_particle_place_draw(o, p);
                 } else {

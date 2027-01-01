@@ -117,6 +117,8 @@ pub trait Host {
     fn open_folder(&mut self, path: &[u8]);
     /// Opens a web page in the system's browser.
     fn open_url(&mut self, url: &[u8]);
+    /// Android: opens the system's share sheet with the log and the last crash's report.
+    fn share_log(&mut self);
     /// A line on whether a path option's file will do, when there is something to say.
     fn status(&mut self, option: &Opt, settings: &Settings) -> Option<Status>;
     /// A quieter line under it, on something the player may want to do: a Dreamcast soundtrack

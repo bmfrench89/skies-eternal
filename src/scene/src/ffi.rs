@@ -97,9 +97,35 @@ pub unsafe extern "C" fn skies_scene_draw_pending(draw: DrawFn, user: *mut c_voi
     }
     let range = SCENE.with_borrow_mut(|s| s.take_pending());
     let n = range.len() as u32;
+    draw_items(range, draw, user);
+    n
+}
+
+/// # Safety
+/// As `skies_scene_draw_pending`; `items` points to `count` numbers of items of the open tick.
+#[no_mangle]
+pub unsafe extern "C" fn skies_scene_draw_items(items: *const u32, count: u32, draw: DrawFn, user: *mut c_void) -> u32 {
+    let Some(draw) = draw else { return 0 };
+    if DRAWING.get() || items.is_null() || count == 0 {
+        return 0;
+    }
+    let recorded = SCENE.with_borrow(|s| s.recorded());
+    let items = std::slice::from_raw_parts(items, count as usize);
+    let known = items.iter().copied().filter(|&i| i < recorded);
+    let n = known.clone().count() as u32;
+    draw_items(known, draw, user);
+    n
+}
+
+/// Hands items to `draw`, one after the other.
+unsafe fn draw_items(
+    items: impl Iterator<Item = u32>,
+    draw: unsafe extern "C" fn(*const CItem, *mut c_void),
+    user: *mut c_void,
+) {
     DRAWING.set(true);
     let mut sections: Vec<CSection> = Vec::new();
-    for index in range {
+    for index in items {
         // The borrow is held across the callback: the callback can only reach the scene
         // through skies_scene_record, which DRAWING turns away before it borrows.
         SCENE.with_borrow(|s| {
@@ -120,7 +146,6 @@ pub unsafe extern "C" fn skies_scene_draw_pending(draw: DrawFn, user: *mut c_voi
         });
     }
     DRAWING.set(false);
-    n
 }
 
 #[no_mangle]
@@ -185,13 +210,17 @@ mod tests {
             let mut total = 0u32;
             assert_eq!(skies_scene_draw_pending(Some(count_draw), &mut total as *mut u32 as *mut c_void), 1);
             assert_eq!(total, 33);
+            // Again by its number; one that isn't there is passed over.
+            let items = [7u32, 0];
+            assert_eq!(skies_scene_draw_items(items.as_ptr(), 2, Some(count_draw), &mut total as *mut u32 as *mut c_void), 1);
+            assert_eq!(total, 66);
         }
         skies_scene_tick_end(1, 1);
         let mut st = Stats::default();
         unsafe { skies_scene_stats(&mut st) };
         assert_eq!(st.items, 1);
         assert_eq!(st.section_bytes[3], 33);
-        assert_eq!(st.refused, 1);
+        assert_eq!(st.refused, 2); // count_draw tries to record each time
         let mut pairs = [7u32; 2];
         unsafe {
             assert_eq!(skies_scene_pairs(pairs.as_mut_ptr(), 0), 1);

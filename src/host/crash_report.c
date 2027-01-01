@@ -26,8 +26,8 @@
  *   where it is; and for the first two minutes it logs a heartbeat every 10 seconds, so a
  *   black window that is still running frames says so.
  *
- * Elsewhere these do nothing: Linux and macOS runs have a terminal or run.py's FATAL
- * detection, and a debugger or the system's crash reporter for a stack.
+ * Android's are in crash_report_android.c. Elsewhere these do nothing: Linux and macOS runs have
+ * a terminal or run.py's FATAL detection, and a debugger or the system's crash reporter for a stack.
  */
 #include "platform.h"
 
@@ -554,7 +554,7 @@ void skies_crash_watch_game(void) {
 
 void skies_crash_heartbeat(void) { InterlockedIncrement(&heartbeats); }
 
-#else
+#elif !defined(__ANDROID__)
 
 void skies_crash_log_handles(const char *path) { (void)path; }
 

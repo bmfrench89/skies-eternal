@@ -180,6 +180,22 @@ static struct {
     bool posed; /* begun while an item is drawn posed half way (skies_scene_posing): only its shape and positions count */
 } pending;
 
+/* A run of a model's strips, made into one (join_*, below): the strips already in it, and the texture
+ * coordinates the open one indexes. */
+static struct {
+    u8 *data;         /* their vertices, the indices counted in halfwords from `first` */
+    u32 length;
+    u32 capacity;
+    u32 vertices;
+    u32 strips;
+    const u8 *first;    /* the first strip's texture coordinates, which tell the run from others; NULL without any */
+    u32 highest;        /* the highest index of the run */
+    const u8 *base;     /* the open strip's, from the last GXSetArray */
+    const u8 *next;     /* a GXSetArray since the open strip, held until the next call tells whether the run goes on */
+} joined;
+static u8 join_stride; /* of joined.base */
+void skies_gx_join_set(const void *base, u8 stride); /* src/sdk/gx_objects.c: the GXSetArray itself */
+
 /* The open primitive's next byte and the end of its buffer; NULL when none is open
  * (src/prelude/skies_prelude.h: the game's stores write through them inline). */
 unsigned char *skies_fifo_next;
@@ -218,6 +234,7 @@ void skies_gx_set_vtx_attr_fmt(GXVtxFmt format, GXAttr attr, GXCompCnt count, GX
 
 void skies_gx_array(GXAttr attr, const void *base, u32 bound, u8 stride, bool little_endian) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* a pose's primitives have none (close_primitive) */
     }
     skies_gx_end();
@@ -250,12 +267,91 @@ int skies_gx_holding(void) { return holding; }
 
 void skies_gx_free_drain(int active) { free_drain = active != 0; }
 
-static void hold(void) {
+enum { ARRAY_READ_UNKNOWN, ARRAY_READ_LEARNED, ARRAY_READ_DRAIN, ARRAY_READ_DRAW };
+static int array_read;
+
+void skies_gx_drain(void); /* src/sdk/gx_sync.cpp */
+
+static bool along; /* aurora reads while the scene is drawn (skies_gx_read_along) */
+
+static void hold_now(void) {
     if (!holding) {
         holding = true;
         skies_gx_hold_began(); /* src/sdk/gx_objects.c */
         GXAuroraHoldPublish(GX_TRUE);
     }
+}
+
+static void hold(void) {
+    if (!along) {
+        hold_now();
+    }
+}
+
+int skies_gx_reading_along(void) { return along && !holding; }
+
+static u32 primitives_begun;
+
+/* The primitives the game has begun so far, for the scene path to tell a busy tick by. */
+unsigned int skies_gx_primitives(void) { return primitives_begun; }
+
+/* What is written while aurora reads along (skies_gx_read_along): in order and apart, once it does. */
+typedef struct {
+    uintptr_t begin, end;
+} Unsettled;
+static Unsettled *unsettled;
+static u32 unsettled_count;
+static u32 unsettled_capacity;
+
+/* Whether any of it lies in a range. */
+static bool is_unsettled(const void *data, size_t size) {
+    const uintptr_t begin = (uintptr_t)data;
+    u32 low = 0, high = unsettled_count;
+    while (low < high) { /* the first that ends after the range begins */
+        const u32 middle = (low + high) / 2;
+        if (unsettled[middle].end > begin) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    return low < unsettled_count && unsettled[low].begin < begin + size;
+}
+
+static int compare_unsettled(const void *a, const void *b) {
+    const uintptr_t first = ((const Unsettled *)a)->begin, second = ((const Unsettled *)b)->begin;
+    return (first > second) - (first < second);
+}
+
+static void settle_order(void) {
+    u32 kept = 0;
+    qsort(unsettled, unsettled_count, sizeof(*unsettled), compare_unsettled);
+    for (u32 i = 0; i < unsettled_count; i++) {
+        if (kept != 0 && unsettled[i].begin <= unsettled[kept - 1].end) {
+            if (unsettled[i].end > unsettled[kept - 1].end) {
+                unsettled[kept - 1].end = unsettled[i].end;
+            }
+        } else {
+            unsettled[kept++] = unsettled[i];
+        }
+    }
+    unsettled_count = kept;
+}
+
+/* Said before skies_gx_read_along(1): these bytes are written while the draws are made, and a draw that has aurora read them
+ * is to see them as the last write leaves them. */
+void skies_gx_read_along_but(const void *data, size_t size) {
+    if (unsettled_count == unsettled_capacity) {
+        const u32 capacity = unsettled_capacity ? unsettled_capacity * 2 : 256;
+        Unsettled *grown = realloc(unsettled, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for what is written while aurora reads");
+            skies_exit(1);
+        }
+        unsettled = grown;
+        unsettled_capacity = capacity;
+    }
+    unsettled[unsettled_count++] = (Unsettled){.begin = (uintptr_t)data, .end = (uintptr_t)data + size};
 }
 
 /* A frame aurora reads while the game runs the next (src/host/vi.c, aurora_end_frame_deferred):
@@ -264,13 +360,54 @@ static void hold(void) {
  * (src/sdk/gx_sync.cpp). */
 void skies_gx_hold_frame(void) { hold(); }
 
+/*
+ * skies_gx_read_along (port; the scene path's flush, src/features/graphics/scene.c).
+ * Game: none; while a tick's recorded draws are made, once its tasks are done.
+ * In: 1 before the draws, 0 after them.
+ * Out: 1 when aurora reads along, else 0: the draws are held as ever.
+ * Side effects: the first waits for what was held until then. Between the two aurora decodes the commands as they are
+ *   written, on its own thread; the second waits for what is left. The commands are held for the sake of what the game
+ *   rewrites after a draw (above), and its tasks have done that by now. But the scene takes their writes to models back and
+ *   does each again before the draws that came after it: it names those first (skies_gx_read_along_but), and from the
+ *   first draw that has aurora read any of them the commands are held once more, until the next drain.
+ *   SKIES_SHADOW=rewrites says of a range that changed whether aurora was reading. SKIES_READ_ALONG=0 holds them all.
+ * Confirmed: without the holding, 1,604 ranges changed at the tornadoes while aurora read, and 1 at Sailors' Island,
+ *   with the same pictures (Mac, 2027-01-01, cc28c0be). With it pictures are the same with and without at Sailors' Island, on open
+ *   water and by the tornadoes, and a flight of 16,200 ticks ends well (Mac); a tick at Sailors' Island takes 27.9 ms for 29.8 and 18.1 for
+ *   21.4 on open water (Steam Deck). SKIES_SHADOW=rewrites names no range there, by the rocks, a cloud wall or the tornadoes.
+ */
+int skies_gx_read_along(int on) {
+    static int allowed = -1;
+    if (allowed < 0) {
+        const char *setting = getenv("SKIES_READ_ALONG");
+        allowed = setting == NULL || strcmp(setting, "0") != 0;
+    }
+    if (on) {
+        if (!allowed || array_read != ARRAY_READ_DRAIN || recording || along) {
+            unsettled_count = 0;
+            return 0;
+        }
+        skies_gx_end();
+        settle_order();
+        along = true;
+        skies_gx_drain(); /* what was held until now, before any of it is written to */
+        return 1;
+    }
+    if (along) {
+        skies_gx_end();
+        along = false; /* before the drain: what stays bound after it is the next draws', which are held */
+        if (!holding) { /* or the scene's last writes are still to be done: the next drain has them */
+            skies_gx_drain();
+        }
+        unsettled_count = 0;
+    }
+    return 0;
+}
+
 /* The arrays found to be late, by base: open addressing, doubled when half full. */
 static uintptr_t *late_bases;
 static u32 late_capacity;
 static u32 late_count;
-
-enum { ARRAY_READ_UNKNOWN, ARRAY_READ_LEARNED, ARRAY_READ_DRAIN, ARRAY_READ_DRAW };
-static int array_read;
 
 static u32 late_slot(uintptr_t base) {
     u64 hash = (u64)base * 0x9E3779B97F4A7C15ull;
@@ -352,6 +489,9 @@ static void window_add(const u8 *base, u8 *copy, u32 size, bool late, u64 hash) 
  * late copies early, and leaves the check to the next frame end or GXDrawDone. */
 static void arrays_draining(void) {
     holding = false; /* aurora releases the hold */
+    for (int attr = 0; along && attr < GX_VA_MAX_ATTR; attr++) {
+        arrays[attr].set = 0; /* set again by the next draw that reads it, which looks again whether it is to be held */
+    }
     if (free_drain) {
         bool filled = false;
         for (u32 i = 0; i < window_count; i++) {
@@ -647,6 +787,9 @@ static void set_array(int attr, u32 size) {
         }
         window_add(array->base, NULL, size, false, XXH3_64bits(array->base, size));
     }
+    if (along && is_unsettled(array->base, size)) {
+        hold_now();
+    }
     skies_gx_hand(array->base, size); /* src/sdk/gx_objects.c */
     if (recording && recording_list != NULL) {
         note_recorded_array(array->base, size);
@@ -909,6 +1052,9 @@ static void set_list_arrays(const void *list, u32 length) {
         list_reach_setting = !(setting != NULL && strcmp(setting, "0") == 0);
     }
     if (!list_reach_setting || recording || list == NULL || !list_reach(list, length, highest, &formats_used)) {
+        if (along) {
+            hold_now(); /* it may set arrays of its own */
+        }
         set_all_arrays();
         return;
     }
@@ -1386,12 +1532,261 @@ static bool widen_art(void) {
     return true;
 }
 
+/*
+ * Joining a model's strips (port; SKIES_JOIN=0 leaves each as the game sends it).
+ * Game: a model's drawer sends each strip as a primitive of its own, about five vertices, and before it points the
+ *   texture coordinate array at that strip's own. By Sailors' Island a tick had 6,572 of them, each read by the decoder,
+ *   paired with the tick before's and read again for each picture: about 3 us a strip on a Steam Deck (2027-01-01).
+ * A strip that follows another with no GX call between them but that GXSetArray goes on the end of it: two corners are
+ *   repeated between them (three after an odd one, so the winding stays), whose triangles have no area. The strips'
+ *   coordinates lie in one list, a halfword or two between them, so the run's array is the first one's, read with a stride
+ *   of a halfword, and the later strips' indices are counted from there: it stays the game's own memory, read at the drain
+ *   and blended between ticks by where it lies.
+ * Only within an item of the scene path with pictures between ticks.
+ */
+enum { JOIN_MOST = 4096, JOIN_STEP = 2 }; /* JOIN_STEP: the run's own stride */
+
+extern int skies_scene_drawing_item(void);
+extern int skies_over_world_map(void); /* src/features/graphics/real_clouds.cpp */
+
+/* Only over the world map so far: a body's strips elsewhere each turn on their own between two ticks. */
+static bool join_here(void) { return skies_scene_drawing_item() && skies_over_world_map(); }
+
+static bool join_allowed(void) {
+    static int allowed = -1;
+    if (allowed < 0) {
+        const char *setting = getenv("SKIES_JOIN");
+        allowed = setting == NULL || strcmp(setting, "0") != 0;
+    }
+    return allowed != 0;
+}
+
+static u32 join_uv_size(void) {
+    return component_size(formats[pending.format][GX_VA_TEX0].type) * (formats[pending.format][GX_VA_TEX0].count == GX_TEX_ST ? 2 : 1);
+}
+
+static u32 join_index(const u8 *vertex, u32 at) { return (u32)vertex[at] << 8 | vertex[at + 1]; }
+
+/* The strips seen, by where their coordinates lie. */
+enum { JOIN_STRIPS = 32768, JOIN_AWAY = 8 }; /* a strip not asked for in so many fields is a new one */
+typedef struct {
+    const u8 *base;
+    u64 hash;
+    u32 frame;
+    bool changes;
+} JoinStrip;
+static JoinStrip join_strips[JOIN_STRIPS];
+
+/* Whether the open strip's coordinates are the tick before's, or it is new. Water that runs changes them each tick, and is
+ * left by itself from then on: aurora blends such coordinates between two ticks, and only in an array with the game's own
+ * stride (array_bytes, extern/aurora/lib/gx/replay.cpp). */
+static bool join_stays(const Layout *layout) {
+    const u32 at = layout->offsets[GX_VA_TEX0], frame = skies_vi_frames();
+    u32 slot = (u32)(((u64)(uintptr_t)joined.base * 0x9E3779B97F4A7C15ull) >> 49), highest = 0;
+    u64 hash;
+    for (u32 v = 0; v < pending.vertices; v++) {
+        const u32 index = join_index(pending.data + v * layout->size, at);
+        highest = index > highest ? index : highest;
+    }
+    hash = XXH3_64bits(joined.base, highest * join_stride + join_uv_size());
+    for (u32 tries = 0; tries < 8; tries++, slot = (slot + 1) & (JOIN_STRIPS - 1)) {
+        JoinStrip *strip = &join_strips[slot];
+        const bool gone = strip->base == NULL || frame - strip->frame > JOIN_AWAY;
+        if (strip->base == joined.base && !gone) {
+            strip->changes |= strip->hash != hash;
+            strip->hash = hash;
+            strip->frame = frame;
+            return !strip->changes;
+        }
+        if (gone) {
+            *strip = (JoinStrip){.base = joined.base, .hash = hash, .frame = frame};
+            return true;
+        }
+    }
+    return false; /* no room to tell */
+}
+
+/* Whether every index of the open strip can be counted from the run's first array, and its coordinates stay. */
+static bool join_reaches(const Layout *layout) {
+    const u32 at = layout->offsets[GX_VA_TEX0];
+    const size_t away = joined.strips == 0 ? 0 : (size_t)(joined.base - joined.first);
+    if (descriptor[GX_VA_TEX0] != GX_INDEX16 || join_stride % JOIN_STEP != 0 || away % JOIN_STEP != 0 || joined.base == NULL ||
+        (joined.strips != 0 && joined.base < joined.first)) {
+        return false;
+    }
+    for (u32 v = 0; v < pending.vertices; v++) {
+        if ((join_index(pending.data + v * layout->size, at) * join_stride + away) / JOIN_STEP > 0xFFFF) {
+            return false;
+        }
+    }
+    return join_stays(layout);
+}
+
+/* Whether a strip of this format may go on the end of the open one. */
+static bool can_join(GXPrimitive primitive, GXVtxFmt format, u32 vertices) {
+    const Layout *layout;
+
+    if (!join_allowed() || !pending.open || recording || primitive != GX_TRIANGLESTRIP || pending.primitive != GX_TRIANGLESTRIP ||
+        format != pending.format || format == GX_VTXFMT0 || pending.vertices < 3 || vertices < 3 ||
+        joined.vertices + pending.vertices + vertices + 6 > JOIN_MOST || pending.posed != (skies_scene_posing != 0) ||
+        !join_here() || skies_widescreen_2d()) {
+        return false;
+    }
+    layout = layout_of(format);
+    if (layout->size == 0 || skies_fifo_next == NULL || (u32)(skies_fifo_next - pending.data) != layout->size * pending.vertices ||
+        descriptor[GX_VA_POS] != GX_DIRECT || layout->offsets[GX_VA_POS] != 0) {
+        return false;
+    }
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
+        if (layout->counts[attr] != 0 && attr != GX_VA_TEX0) {
+            return false;
+        }
+    }
+    if (layout->counts[GX_VA_TEX0] == 0) {
+        return joined.next == NULL;
+    }
+    if (joined.base == NULL || joined.next == NULL || arrays[GX_VA_TEX0].stride == 0 ||
+        joined.next <= joined.base || joined.next > joined.base + (size_t)pending.vertices * 24 + 8) {
+        return false; /* not the next strip of the same list */
+    }
+    return join_reaches(layout);
+}
+
+/* A vertex of the open strip, its index counted in halfwords from the run's first array. */
+static void join_copy(u8 *out, const u8 *vertex, const Layout *layout) {
+    memcpy(out, vertex, layout->size);
+    if (layout->counts[GX_VA_TEX0] != 0) {
+        const u32 at = layout->offsets[GX_VA_TEX0];
+        const u32 index = (join_index(vertex, at) * join_stride + (u32)(joined.base - joined.first)) / JOIN_STEP;
+        out[at] = (u8)(index >> 8);
+        out[at + 1] = (u8)index;
+        joined.highest = index > joined.highest ? index : joined.highest;
+    }
+}
+
+/* Puts the open strip on the end of the run. */
+static void join_open(void) {
+    const Layout *layout = layout_of(pending.format);
+    const bool textured = layout->counts[GX_VA_TEX0] != 0;
+    const u32 size = layout->size;
+    const u32 repeats = joined.strips == 0 ? 0 : 2 + (joined.vertices & 1);
+    const u32 need = joined.length + size * (pending.vertices + repeats);
+    u8 *out;
+
+    if (need > joined.capacity) {
+        joined.capacity = need * 2;
+        joined.data = realloc(joined.data, joined.capacity);
+        if (joined.data == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for a run of strips");
+            skies_exit(1);
+        }
+    }
+    if (joined.strips == 0) {
+        joined.first = textured ? joined.base : NULL;
+        joined.highest = 0;
+    }
+    out = joined.data + joined.length;
+    if (repeats != 0) {
+        memcpy(out, out - size, size);
+        out += size;
+        for (u32 i = 1; i < repeats; i++, out += size) {
+            join_copy(out, pending.data, layout);
+        }
+    }
+    for (u32 v = 0; v < pending.vertices; v++, out += size) {
+        join_copy(out, pending.data + v * size, layout);
+    }
+    joined.length = need;
+    joined.vertices += pending.vertices + repeats;
+    joined.strips++;
+}
+
+/* Hands aurora the run. */
+static void join_send(void) {
+    skies_widescreen_clip(0);
+    if (!pending.posed) {
+        hold_draws();
+        if (joined.first != NULL) {
+            /* The elements lie a halfword apart, so the last one goes on past the stride. */
+            skies_gx_join_set(joined.first, JOIN_STEP);
+            set_array(GX_VA_TEX0, joined.highest * JOIN_STEP + join_uv_size());
+        }
+    }
+    GXBegin(GX_TRIANGLESTRIP, pending.format, (u16)joined.vertices);
+    GXParamData(joined.data, joined.length);
+    GXEnd();
+    joined.length = joined.vertices = joined.strips = 0;
+}
+
+/* The texture coordinates were set some other way: the next strip begins a run of its own. */
+void skies_gx_join_forget(void) {
+    skies_gx_end();
+    joined.base = NULL;
+}
+
+/* fn_8024DA00 (src/sdk/gx_objects.c), before it sets an array. Returns 1 when the array is held: a strip is open, and the
+ * next call tells whether the run goes on. */
+int skies_gx_join_array(GXAttr attr, const void *base, u8 stride) {
+    if (attr != GX_VA_TEX0) {
+        return 0;
+    }
+    if (!pending.open || joined.next != NULL || stride == 0 || stride != join_stride || pending.primitive != GX_TRIANGLESTRIP ||
+        !join_here()) {
+        skies_gx_end();
+        joined.base = base;
+        join_stride = stride;
+        return 0;
+    }
+    joined.next = base;
+    return 1;
+}
+
+/* Whether a strip that none follows goes the same way, a run of one. An array's stride is in the shader (attribute fetches,
+ * extern/aurora/lib/gx/shader.cpp), so with the game's own stride it would have another pipeline than the runs beside it, and aurora could
+ * not merge the two: a picture by Sailors' Island changed its pipeline 360 times for 199 (Odin 2, 2027-01-01, 420df4ad). */
+static bool join_alone(void) {
+    const Layout *layout;
+    if (!join_allowed() || recording || pending.primitive != GX_TRIANGLESTRIP || pending.format == GX_VTXFMT0 || pending.vertices < 3 ||
+        !join_here() || skies_widescreen_2d() || joined.base == NULL) {
+        return false;
+    }
+    layout = layout_of(pending.format);
+    if (layout->size == 0 || skies_fifo_next == NULL || (u32)(skies_fifo_next - pending.data) != layout->size * pending.vertices ||
+        descriptor[GX_VA_POS] != GX_DIRECT || layout->offsets[GX_VA_POS] != 0 || layout->counts[GX_VA_TEX0] == 0 ||
+        arrays[GX_VA_TEX0].stride == 0) {
+        return false;
+    }
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
+        if (layout->counts[attr] != 0 && attr != GX_VA_TEX0) {
+            return false;
+        }
+    }
+    return join_reaches(layout);
+}
+
 /* Closes the open primitive: sets its arrays, then hands it to aurora. */
 static void close_primitive(void) {
     int widened;
 
     if (!pending.open) {
         GXEnd();
+        return;
+    }
+    if (joined.strips != 0 && layout_of(pending.format)->counts[GX_VA_TEX0] != 0 && !join_reaches(layout_of(pending.format))) {
+        /* The last one goes by itself after all. */
+        pending.open = false;
+        join_send();
+        skies_gx_join_set(joined.base, join_stride);
+    } else if (joined.strips != 0 || join_alone()) {
+        const u8 *const next = joined.next;
+        join_open();
+        pending.open = false;
+        skies_fifo_next = NULL;
+        skies_fifo_end = NULL;
+        join_send();
+        joined.next = NULL;
+        joined.base = next != NULL ? next : joined.base;
+        skies_gx_join_set(joined.base, join_stride);
         return;
     }
     pending.open = false;
@@ -1411,6 +1806,20 @@ static void close_primitive(void) {
     GXParamData(pending.data, pending.length); /* already in the FIFO's byte order */
     pending.length = 0;
     GXEnd();
+    if (joined.next != NULL) {
+        const u8 *const next = joined.next;
+        joined.next = NULL;
+        joined.base = next;
+        skies_gx_join_set(next, join_stride);
+    }
+}
+
+/* What would set the GPU's state, left out of a pose: a run of strips ends there in the draw itself, and must in its pose,
+ * or aurora finds other shapes there and the pose goes unused. */
+void skies_gx_pose_end(void) {
+    if (pending.open) {
+        close_primitive();
+    }
 }
 
 /*
@@ -1495,6 +1904,7 @@ void skies_fifo_u32_slow(unsigned int value) {
  * (aurora_replay_pose), and the walkers set one for nearly every strip. */
 void fn_8024E6DC(GXCullMode mode) {
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return;
     }
     skies_gx_end();
@@ -1504,6 +1914,18 @@ void fn_8024E6DC(GXCullMode mode) {
 /* GXBegin */
 void fn_8024E478(GXPrimitive primitive, GXVtxFmt format, int vertices_wide) {
     u16 vertices = (u16)vertices_wide; /* skies: narrowed on entry, as on PowerPC (decision 0013) */
+    primitives_begun++;
+    if (can_join(primitive, format, vertices)) {
+        join_open();
+        if (joined.next != NULL) {
+            joined.base = joined.next;
+            joined.next = NULL;
+        }
+        pending.vertices = vertices;
+        skies_fifo_next = pending.data;
+        skies_fifo_end = pending.data + pending.capacity;
+        return;
+    }
     skies_gx_end();
     if (skies_scene_live != 0 && !recording) {
         skies_scene_other_draw(__builtin_return_address(0)); /* the scene path counts what it does not record */

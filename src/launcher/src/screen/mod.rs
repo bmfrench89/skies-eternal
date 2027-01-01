@@ -36,6 +36,14 @@ pub const DISCORD_URL: &str = "https://discord.gg/zcEmHNqPjn";
 /// The port's website, where new versions are announced.
 pub const WEBSITE_URL: &str = "https://www.skieseternal.com";
 
+/// The newest release's page. GitHub leads it on to that release's own address.
+#[cfg(feature = "new-version")]
+pub const RELEASES_URL: &str = "https://github.com/itsendymion/skies-eternal/releases/latest";
+
+/// A release's own address, up to its version.
+#[cfg(feature = "new-version")]
+pub const RELEASE_TAG_URL: &str = "https://github.com/itsendymion/skies-eternal/releases/tag/";
+
 /// The title's picture: an `ImTextureID` the renderer knows, and its size.
 #[derive(Clone, Copy, Debug)]
 pub struct Logo {
@@ -64,6 +72,13 @@ pub struct Screen {
     pub in_game: bool,
     /// This build's: "v1.2.0", or git describe's.
     pub version: String,
+    /// The newest version, when it is newer than this one.
+    #[cfg(feature = "new-version")]
+    pub newer: Option<crate::notes::Version>,
+    /// Whether the launcher looks for one when the switch is on: not under a game launcher, which brings new
+    /// versions itself, so the switch isn't shown.
+    #[cfg(feature = "new-version")]
+    pub looks_out: bool,
     /// CHANGELOG.md, the What's new deck's notes.
     pub whats_new: String,
     /// The folder whose `mods/` the Mods deck lists.
@@ -123,6 +138,10 @@ impl Default for Screen {
             deck: Deck::Setup,
             in_game: false,
             version: String::new(),
+            #[cfg(feature = "new-version")]
+            newer: None,
+            #[cfg(feature = "new-version")]
+            looks_out: true,
             whats_new: String::new(),
             scripts_folder: Vec::new(),
             mods: Vec::new(),
@@ -275,6 +294,10 @@ fn deck_list(look: &Look, screen: &mut Screen, width: f32) {
                 let colour = if current { CREAM } else { CREAM.fade(0.8) };
                 list.text(place, colour, DECK_LOOKS[deck as usize].name);
             });
+            #[cfg(feature = "new-version")]
+            if deck == Deck::News && news::newer_version(look.launcher, screen).is_some() {
+                news::badge(look, at(end.x - u.px(8.0), p.y + h * 0.5));
+            }
         });
     }
     if screen.entering_decks {
@@ -412,10 +435,16 @@ fn draw_deck(look: &Look, screen: &mut Screen, host: &mut dyn Host, width: f32) 
     deck_header(look, deck, width, screen.time);
     if deck == Deck::News {
         look.ui.focus_next_item_if(std::mem::take(&mut screen.entering_options));
+        #[cfg(feature = "new-version")]
+        news::newer(look, screen, host, width);
         news::links(look, host, width);
     }
     for option in look.launcher.options().iter().filter(|option| option.deck == deck) {
         if screen.in_game && option.id == NOT_IN_GAME {
+            continue;
+        }
+        #[cfg(feature = "new-version")]
+        if option.id == crate::options::NEW_VERSIONS && !screen.looks_out {
             continue;
         }
         if option.id == "scripts_folder" {
@@ -663,6 +692,7 @@ fn draw_window(look: &Look, screen: &mut Screen, host: &mut dyn Host, hurry: f32
     }
     let queued = host.shaders_queued();
     let crew;
+    let newer = news::newer_line(look.launcher, screen);
     let line = match &ready {
         Err(why) => why,
         Ok(()) if queued > 0 => {
@@ -670,6 +700,7 @@ fn draw_window(look: &Look, screen: &mut Screen, host: &mut dyn Host, hurry: f32
             crew = format!("The crew is caulking the hull: {queued} shader{s} to go.");
             &crew
         }
+        Ok(()) if newer.is_some() => newer.as_deref().unwrap_or_default(),
         Ok(()) => LOOKOUT_LINES[(screen.lookout + (time / 9.0) as usize) % LOOKOUT_LINES.len()],
     };
     let needed = ready.is_err() || queued > 0;

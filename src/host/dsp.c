@@ -517,8 +517,10 @@ static u32 dsp_mixed_buffers(u16 mixer_control) {
  * envelope (signed volume, per-sample delta), and adds them to each buffer the mixer
  * control names at that buffer's volume (ramped by its delta when bit 3 is set). The
  * last sample added to a buffer stays in its depop word, which MusyX fades out of the
- * studio's mix when it cuts the voice off (HandleDepopVoice, DoDepopFade). */
-static void dsp_run_subframe(DspParameterBlock *block, int subframe) {
+ * studio's mix when it cuts the voice off (HandleDepopVoice, DoDepopFade). `gain`, in
+ * 32768ths, is the player's own volume for it (src/features/music/volume.c): on what it
+ * adds to every buffer, so its echo goes down with it. */
+static void dsp_run_subframe(DspParameterBlock *block, int subframe, int gain) {
     s16 samples[DSP_SUBFRAME_SAMPLES];
     DspAccelerator accelerator;
     u16 *words = (u16 *)block;
@@ -582,7 +584,7 @@ static void dsp_run_subframe(DspParameterBlock *block, int subframe) {
         u16 level = volume[0];
         dsp_trace_volume = level > dsp_trace_volume ? level : dsp_trace_volume;
         for (i = 0; i < DSP_SUBFRAME_SAMPLES; i++) {
-            last = dsp_clamp16(((s64)samples[i] * level) >> 15);
+            last = dsp_clamp16((((s64)samples[i] * level) * gain) >> 30);
             out[i] += last;
             level = (u16)(level + delta);
         }
@@ -610,6 +612,7 @@ static void dsp_process(u32 address) {
         u16 *words;
         u32 next = 0;
         int subframe;
+        int gain;
 
         if (block == NULL) {
             return;
@@ -619,6 +622,7 @@ static void dsp_process(u32 address) {
             return;
         }
         words = (u16 *)block;
+        gain = skies_volume_voice(block);
         dsp_trace_blocks++;
         patch = dsp_host(dsp_join(block->update_high, block->update_low), DSP_PATCH_WORDS * 2);
         for (subframe = 0; subframe < DSP_SUBFRAMES; subframe++) {
@@ -636,7 +640,7 @@ static void dsp_process(u32 address) {
                 }
                 next += 2;
             }
-            dsp_run_subframe(block, subframe);
+            dsp_run_subframe(block, subframe, gain);
         }
         dsp_trace_running += block->state == 1;
         address = dsp_join(block->next_high, block->next_low);
@@ -673,9 +677,12 @@ enum {
  * nine (high, low, delta) triples. A zero start leaves the buffer silent. MusyX's
  * DoDepopFade stores the start as one 32-bit write over the high and low words
  * (`*(long *)&spb->dpopLHi`, an int on the host), so on the host it is an s32 in
- * host order, not a high word and a low word. */
+ * host order, not a high word and a low word. A start without a delta is one DoDepopFade
+ * (hw_dspctrl.c) leaves as it is, or, with a volume turned down, lets go: then it ramps to
+ * nothing here. */
 static void dsp_setup(u32 address) {
     const u16 *record = dsp_host(address, DSP_BUFFERS * 3 * 2);
+    const int let_go = skies_volume_turned_down();
     int buffer;
     if (record == NULL) {
         memset(dsp_buffers, 0, sizeof(dsp_buffers));
@@ -687,7 +694,9 @@ static void dsp_setup(u32 address) {
         s16 delta = (s16)record[buffer * 3 + 2];
         int i;
         for (i = 0; i < DSP_FRAME_SAMPLES; i++) {
-            dsp_buffers[buffer][i] = value == 0 ? 0 : value + i * delta;
+            dsp_buffers[buffer][i] = value == 0               ? 0
+                                     : delta == 0 && let_go ? value * (DSP_FRAME_SAMPLES - i) / DSP_FRAME_SAMPLES
+                                                            : value + i * delta;
         }
     }
 }
@@ -826,6 +835,7 @@ void skies_dsp_run(const void *command_list) {
         dsp_trace_envelope = 0;
         dsp_trace_volume = 0;
     }
+    skies_volume_frame();
     while (list != NULL) {
         u16 command = *list++;
         if (++executed > DSP_MAX_COMMANDS) {

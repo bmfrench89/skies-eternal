@@ -1539,39 +1539,50 @@ static const u32 location_text_addresses[29] = {
     0x802B202C, 0x802B203C, 0x802B2050, 0x802B2060, 0x802B206C,
 };
 
+/* skies: outside the function that draws them, for skies_worldmap_place_name. */
+static const MapScreenLocationLabelLabel location_labels[29] = {
+    { 6, "Pirate Isle" },
+    { 7, "Shrine Island" },
+    { 8, "Sailors' Island" },
+    { 7, "Grand Fortress" },
+    { 7, "Valuan Capital" },
+    { 6, "Maw of Tartas" },
+    { 6, "Maw of Tartas" },
+    { 4, "Maramba" },
+    { 8, "Temple of Pyrynn" },
+    { 3, "Nasrad" },
+    { 5, "Esparanza" },
+    { 4, "Horteka" },
+    { 3, "Rixis" },
+    { 8, "Moon Stone Mtn." },
+    { 7, "King's Hideout" },
+    { 4, "Yafutoma" },
+    { 6, "Mount Kazai" },
+    { 8, "Ryu-kan's Island" },
+    { 7, "Tenkou Island" },
+    { 8, "Daccat's Island" },
+    { 7, "Crescent Isle" },
+    { 6, "Ruins of Ice" },
+    { 7, "Gordo's Bistro" },
+    { 7, "The Dark Rift" },
+    { 7, "Dangral Island" },
+    { 8, "Ilchymis' Island" },
+    { 6, "Valuan Ruins" },
+    { 5, "The Vortex" },
+    { 8, "Hamachou Island" },
+};
+
+/* skies: the map's name for place `index` (0 to 28), in the language that plays: the second screen's
+ * chart (src/features/companion/companion_book.c). */
+const char *skies_worldmap_place_name(int index);
+const char *skies_worldmap_place_name(int index)
+{
+    return skies_language_text_at(location_text_addresses[index], location_labels[index].text);
+}
+
 void map_screen_location_label(s32 index)
 {
-    MapScreenLocationLabelLabel labels[29] = {
-        { 6, "Pirate Isle" },
-        { 7, "Shrine Island" },
-        { 8, "Sailors' Island" },
-        { 7, "Grand Fortress" },
-        { 7, "Valuan Capital" },
-        { 6, "Maw of Tartas" },
-        { 6, "Maw of Tartas" },
-        { 4, "Maramba" },
-        { 8, "Temple of Pyrynn" },
-        { 3, "Nasrad" },
-        { 5, "Esparanza" },
-        { 4, "Horteka" },
-        { 3, "Rixis" },
-        { 8, "Moon Stone Mtn." },
-        { 7, "King's Hideout" },
-        { 4, "Yafutoma" },
-        { 6, "Mount Kazai" },
-        { 8, "Ryu-kan's Island" },
-        { 7, "Tenkou Island" },
-        { 8, "Daccat's Island" },
-        { 7, "Crescent Isle" },
-        { 6, "Ruins of Ice" },
-        { 7, "Gordo's Bistro" },
-        { 7, "The Dark Rift" },
-        { 7, "Dangral Island" },
-        { 8, "Ilchymis' Island" },
-        { 6, "Valuan Ruins" },
-        { 5, "The Vortex" },
-        { 8, "Hamachou Island" },
-    };
+    const MapScreenLocationLabelLabel *labels = location_labels; /* skies: the table above */
     MapScreenLocationLabelMap *map;
     s16 text_x;
     s16 text_y;

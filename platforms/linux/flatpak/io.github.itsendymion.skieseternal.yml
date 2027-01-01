@@ -18,6 +18,9 @@ finish-args:
   - --socket=x11
   - --socket=wayland
   - --socket=pulseaudio
+  # The launcher asks GitHub for the newest version's number as it opens, unless the player turns
+  # that off (docs/launcher.md, "New versions"). Nothing else goes online.
+  - --share=network
   # The GPU (Vulkan) and every controller: SDL reads pads through /dev/input and,
   # for its own drivers (DualSense, Switch, Steam controllers), /dev/hidraw.
   - --device=all

@@ -123,8 +123,30 @@ target_link_libraries(region_text_tests PRIVATE skies_language_mods)
 # When a heavy scene's threads go to a phone's fast cores (src/host/fast_cores.h).
 add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
 target_include_directories(fast_cores_tests PRIVATE src/host)
+# What the Android log leaves out, and its crash reports, tried on Linux (docs/android.md).
+add_executable(log_private_tests tests/host/log_private_tests.c src/host/log_private.c)
+target_include_directories(log_private_tests PRIVATE src/host)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|aarch64)$")
+  add_executable(crash_report_tests tests/host/crash_report_tests.c src/host/crash_report_android.c)
+  target_include_directories(crash_report_tests PRIVATE src/host)
+  target_compile_definitions(crash_report_tests PRIVATE SKIES_CRASH_REPORT_TEST)
+  target_compile_options(crash_report_tests PRIVATE -O0 -fno-omit-frame-pointer)
+  target_link_options(crash_report_tests PRIVATE "LINKER:--build-id=sha1")
+  target_link_libraries(crash_report_tests PRIVATE ${CMAKE_DL_LIBS})
+endif ()
 add_executable(draw_names_tests tests/host/draw_names_tests.c)
 target_include_directories(draw_names_tests PRIVATE src/features/graphics)
+
+# When the weather's storms come and how hard they rain (src/features/worldmap/storm_schedule.h).
+add_executable(storm_schedule_tests tests/host/storm_schedule_tests.c)
+target_include_directories(storm_schedule_tests PRIVATE src/features/worldmap)
+# Which voices the music's and the effects' volumes are for (src/features/music/volume.c), on made-up tables.
+add_executable(volume_tests tests/host/volume_tests.c)
+target_include_directories(volume_tests PRIVATE src/host src/features/music src/game/include extern/aurora/include)
+target_compile_definitions(volume_tests PRIVATE TARGET_PC)
+if(UNIX)
+  target_link_libraries(storm_schedule_tests PRIVATE m)
+endif()
 
 # How strong New Game+ makes the enemies (src/features/newgameplus/new_game_plus_scale.h).
 add_executable(new_game_plus_tests tests/host/new_game_plus_tests.c)
@@ -143,6 +165,14 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/save_import_tests_out")
 # When an automatic save is made (src/features/saves/auto_save_when.h).
 add_executable(auto_save_tests tests/host/auto_save_tests.c)
 target_include_directories(auto_save_tests PRIVATE src/features/saves)
+
+# MusyX asked for a sequence that has ended (src/musyx/fn_80267B04.c, fn_80267A20.c).
+add_executable(sequence_gone_tests tests/host/sequence_gone_tests.c)
+target_include_directories(sequence_gone_tests PRIVATE src/game/include)
+
+# Page timing, shortcuts and scripted waits, with no disc or display.
+add_executable(auto_dialogue_tests tests/host/auto_dialogue_tests.c src/features/dialogue/auto_advance.c)
+target_include_directories(auto_dialogue_tests PRIVATE src/features/dialogue)
 
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)

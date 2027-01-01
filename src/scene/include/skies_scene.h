@@ -126,6 +126,10 @@ uint32_t skies_scene_record(const SkiesSceneItemDesc *desc, const SkiesSceneSect
 /* Hands every item recorded since the last call to `draw`, in order. Returns how many. */
 uint32_t skies_scene_draw_pending(SkiesSceneDrawFn draw, void *user);
 
+/* Hands the open tick's items of these numbers to `draw`, in that order, drawn before or not: for what is to be
+ * drawn after something else than its place says. Returns how many. */
+uint32_t skies_scene_draw_items(const uint32_t *items, uint32_t count, SkiesSceneDrawFn draw, void *user);
+
 /* Items recorded and not yet drawn. */
 uint32_t skies_scene_pending(void);
 

@@ -35,6 +35,20 @@ most 0.2%) to keep about 60 ms queued. Nothing plays under `--background`, with 
 or under `--fast` unless `--pace` holds its clock to real time (the play sessions'
 command, which was silent until 2026-10-09).
 
+### Volume
+
+`--music-volume` and `--effects-volume` (launcher: Sound; `src/features/music/volume.c`) turn the music and everything else
+down, in percent, squared as MusyX takes a volume (50% is a quarter of the amplitude, 12 dB down). They are
+gains on each voice as the host DSP mixes it, dry and into the aux buses, and on the Dreamcast
+soundtrack's mix, so MusyX's faders, which the game moves for its own fades, and the save states know nothing of them. At 100% the
+samples are the same to the bit. `--dump-audio` records what the volumes leave.
+
+MusyX's own music and effects faders can't tell the two apart: the game plays every effect as a
+sequence ("An effect is a sequence on both machines", below). So a voice is music when the bank its sequence lies in is an `m0` bank
+(m02xx to m04xx), or when it plays a stream named `m0N` (the title's and the ending's); everything else, the
+voices too, is the other. While either is turned down, MusyX's click removal (`DoDepopFade`, `src/musyx/vendor/src/hw_dspctrl.c`) also lets go of the last 159 units it otherwise keeps
+for good: the reverb builds that offset up to about 1,000, and each effect drops it, which ticked where the effect itself was silent. Neither goes above 100%: the mix is clamped to 16 bits. Asked for in issue 7.
+
 ### The game thread hands out each frame
 
 The timer that keeps the AI's 5 ms runs on a thread of its own, but each buffer's end is

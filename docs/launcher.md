@@ -75,6 +75,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | Fast-forward while held (L1/LB or Tab): Off, 2x, 3x, 4x | `--fast-forward <n>` |
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
+| | Auto-advance dialogue: Off, Slow, Normal, Fast, 3 seconds ([auto-dialogue.md](auto-dialogue.md)) | `--auto-dialogue <slow\|normal\|fast\|fixed>` |
 | | A button for every battle command | `--battle-buttons` |
 | | Mouse and touch battles | `--battle-bar` |
 | | Mouse and touch battles' look: Brass, Sea chart, Moonlit, Plain | `--battle-bar-theme <name>` |
@@ -89,11 +90,14 @@ flags; with every option at its first value, the game plays as the console did.
 | Sound (green) | Dreamcast soundtrack (and its import, below) | `--dreamcast-music <dir>` |
 | | GameCube music for the opening (with the Dreamcast soundtrack; off from the start) | `--gamecube-intro-music` |
 | | Voices: English, Japanese (needs the Japanese disc) | `--voices ja` |
+| | Music volume: 100% to 10%, Off | `--music-volume <percent>` |
+| | Sound and voice volume: 100% to 10%, Off | `--effects-volume <percent>` |
 | | Mute | `--mute` |
 | Prototypes (purple) | New Game+ (tagged beta) | `--new-game-plus` |
 | | Day and night: Off, 12, 24, 48-minute day | `--day-night[=<minutes>]` |
 | | Real clouds | `--real-clouds` |
 | | Weather: Off, Passing storms, Always rain, Always storm, Always snow | `--weather`, `--weather=rain`, `--weather=storm`, `--weather=snow` |
+| | How often storms come: Often, Sometimes, Rarely (with Weather) | `--storms <name>` |
 | | Better rocks: With Weather (from the start: on whenever Weather is), On, Off | `--rocks`, `--no-rocks` |
 | | Ship traffic: Off, Light, Normal, Busy | `--ship-traffic=light`, `--ship-traffic`, `--ship-traffic=busy` |
 | | Sun shafts: Off, Sunlit, Stormy | `--god-rays[=storm]` |
@@ -173,9 +177,42 @@ When the scene ends the launcher comes back on this section. Android has no such
 The last section, under a compass star, shows the release notes: this build's version
 (`skies_version`, cmake/SkiesVersion.cmake) and [CHANGELOG.md](../CHANGELOG.md), compiled
 in. Above them, buttons open the website and the Discord, where new versions are
-announced. The launcher never goes online itself: no update check, no network permission
-on Android or in the Flatpak (Endymion, 2026-12-13: players would be wary of it, and an
-updater is a security risk).
+announced.
+
+### New versions
+
+On Windows, the Mac and Linux, the launcher asks GitHub for the newest release's version as its window
+opens, and when this build is older it says so: a card at the top of What's new with a button that opens
+the release page in the browser, "New" on the section's row, and the lookout's line under the panel. It
+never downloads or installs anything. **Look out for new versions**, in the same section
+(`launcher.new_versions`, on from the start), turns it off; that is saved at once. Until the first Set Sail
+nothing is saved and nothing is asked, so a new player sees the switch first. Decision [0066](decisions/0066-new-version-notice.md).
+
+- **What is asked.** One `HEAD` request for
+  `https://github.com/itsendymion/skies-eternal/releases/latest`, which answers with the address of the
+  newest release that is neither a draft nor a pre-release. The address is not followed: the version is
+  read off its end (`src/launcher/src/host/new_version.rs`), and anything but one of our own releases'
+  addresses with a plain version is no answer. The page is not GitHub's API, so the API's limit of 60
+  requests an hour for an address doesn't count here.
+- **What is sent.** The page's address, `User-Agent: skies-eternal` and `Accept: */*`, the same for
+  everyone: not the player's version, system or settings. GitHub sees the internet address, as any website
+  does. A test checks the whole request.
+- **With what.** The system's own `curl`, which Windows 10 (1803) and later, macOS and SteamOS have, and
+  most Linux systems do. Without one there is no notice.
+- **When there is no answer** (offline, GitHub slow or refusing), nothing shows and the log has a line. The
+  asking is on a thread of its own with a limit of 10 seconds, and neither the launcher nor the game waits.
+  Leaving the launcher stops it.
+- **When it doesn't ask.** On the first run (above); `--play` and a launcher turned off go straight to the
+  game; a game launcher (`RECOMPLAUNCHER_DATA`) brings new versions itself, and the switch isn't shown; a build with no version has nothing to compare; and a
+  `--launcher-script` run's pages shouldn't change with the day.
+- **Android's app has none of it**, and no network permission. The code is behind the Cargo feature
+  `new-version`, which cmake/SkiesRust.cmake turns on for Windows, macOS and Linux only.
+
+For a test, `SKIES_NEWEST_VERSION=v9.9.9` stands for GitHub's answer and nothing is asked, and
+`SKIES_NEWEST_VERSION=ask` asks even in a script's run or a first one. tools/launcher/preview.py draws it with `newer=9.9.9`.
+
+On Android the deck also has **Share the log**, which hands the log and the last crash's report to
+Android's share sheet ([android.md](android.md), "The log and crash reports").
 
 The arrow keys and the D-pad scroll the notes: Down from the buttons puts the focus on them,
 with a thin gold ring, and there Up and Down scroll. Held down they stop at the end; the next press

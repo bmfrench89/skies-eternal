@@ -52,6 +52,7 @@
 #include <string>
 
 extern "C" {
+#include "../dialogue/auto_advance.h"
 #include "../options/options.h"
 #include "platform.h"
 extern const unsigned char skies_launcher_fredoka_medium_ttf[];
@@ -190,6 +191,11 @@ void finger_down(SDL_FingerID id, Vec at) {
   if (button != kNone) {
     slot->control = button;
     latched[button] = true;
+    return;
+  }
+  /* --auto-dialogue's own button, after the pad's: a player may have moved one of those there. */
+  if (skies_auto_dialogue_button_at(at.x / s.width, at.y / 100.0f)) {
+    skies_auto_dialogue_tap();
     return;
   }
   if (on_dpad(layout, s, at)) {

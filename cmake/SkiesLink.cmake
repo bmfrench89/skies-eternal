@@ -106,6 +106,7 @@ add_library(skies_runtime OBJECT
   src/devtools/convcheck.c
   src/devtools/disc_status.c
   src/features/music/dc_music.c
+  src/features/music/volume.c
   src/host/disc_layout.c
   src/formats/musyx_data.c
   src/formats/font_data.c
@@ -114,8 +115,10 @@ add_library(skies_runtime OBJECT
   src/host/interrupts.c
   src/host/libc.c
   src/host/log.c
+  src/host/log_private.c
   src/host/replace_process.cpp
   src/host/crash_report.c
+  src/host/crash_report_android.c
   src/host/divide.c
   src/host/write_barrier.c
   src/formats/model_data.c
@@ -139,6 +142,8 @@ add_library(skies_runtime OBJECT
   src/features/savestate/save_state_notice.cpp
   src/features/saves/auto_save.c
   src/features/saves/save_anywhere.c
+  src/features/companion/companion.c
+  src/features/companion/companion_book.c
   src/features/saves/load_where_saved.c
   src/features/saves/unplaced_load.c
   src/features/saves/save_files.c
@@ -150,6 +155,7 @@ add_library(skies_runtime OBJECT
   src/features/fastforward/spell_skip.cpp
   src/features/camera/camera_control.c
   src/features/camera/mouse_camera.c
+  src/features/dialogue/auto_advance.c
   src/features/dialogue/lip_sync.c
   src/features/dialogue/dialogue_log.cpp
   src/features/scripting/enemy_hook.c

@@ -4,29 +4,100 @@ use super::host::Host;
 use super::look::{Look, CREAM, DIM, GOLD};
 use super::Screen;
 use super::{DISCORD_URL, WEBSITE_URL};
-use crate::imgui::{at, rgb, Part, Point};
+#[cfg(feature = "new-version")]
+use super::RELEASES_URL;
+use crate::imgui::{at, rgb, Colour, Part, Point};
+#[cfg(feature = "new-version")]
+use crate::notes::Version;
 use crate::notes::{is_release, parse_notes, parse_version, Block, BlockKind};
+#[cfg(feature = "new-version")]
+use crate::options::NEW_VERSIONS;
+use crate::rules::Launcher;
 
-/// The top of the deck. The launcher never goes online itself (Endymion, 2026-12-13), so these
-/// open the website and the Discord in the browser.
+/// The newest version, when it is newer than this one and the player wants to know.
+#[cfg(feature = "new-version")]
+pub fn newer_version(launcher: &Launcher, screen: &Screen) -> Option<Version> {
+    screen.newer.filter(|_| launcher.get(&screen.settings, NEW_VERSIONS) == b"on")
+}
+
+/// What the lookout calls down about it, under the panel.
+#[cfg(feature = "new-version")]
+pub fn newer_line(launcher: &Launcher, screen: &Screen) -> Option<String> {
+    newer_version(launcher, screen).map(|newer| format!("Skies Eternal {newer} is out: see What's new."))
+}
+#[cfg(not(feature = "new-version"))]
+pub fn newer_line(_: &Launcher, _: &Screen) -> Option<String> {
+    None
+}
+
+/// "New" on the deck's row, its right edge's middle at `end`.
+#[cfg(feature = "new-version")]
+pub fn badge(look: &Look, end: Point) {
+    let (list, u, small) = (look.list(), look.u, look.fonts.small);
+    let words = look.ui.font_text_size(small, "New");
+    let a = at(end.x - words.x - u.px(16.0), end.y - words.y * 0.5 - u.px(3.0));
+    let b = at(end.x, end.y + words.y * 0.5 + u.px(3.0));
+    list.fill_rect(a, b, GOLD.fade(0.85), u.px(10.0));
+    list.font_text(small, at(a.x + u.px(8.0), a.y + u.px(3.0)), rgb(60, 30, 4), "New");
+}
+
+/// The notice that a newer version is out, at the top of the deck.
+#[cfg(feature = "new-version")]
+pub fn newer(look: &Look, screen: &Screen, host: &mut dyn Host, width: f32) {
+    let Some(newer) = newer_version(look.launcher, screen) else {
+        return;
+    };
+    let (ui, u) = (look.ui, look.u);
+    let inset = u.px(16.0);
+    let corner = ui.cursor();
+    let inside = |draw: &mut dyn FnMut()| {
+        ui.set_local_cursor_x(ui.local_cursor().x + inset);
+        draw();
+    };
+    look.gap(6.0);
+    inside(&mut || look.font_text(look.fonts.heading, GOLD, format!("Skies Eternal {newer} is out")));
+    inside(&mut || look.font_text(look.fonts.small, DIM, format!("You have {}.", screen.version.trim_start_matches('v'))));
+    look.gap(2.0);
+    inside(&mut || {
+        if look.painted_button("Open the release page", 34.0, &GOLD_BUTTON) {
+            host.open_url(RELEASES_URL.as_bytes());
+        }
+        look.mark("new-version", "");
+        look.small_tooltip(&format!("Opens {RELEASES_URL} in your browser."));
+    });
+    inside(&mut || {
+        let words = "Download it there. The launcher never downloads or installs anything.";
+        look.paragraph(look.fonts.small, DIM, width - 2.0 * inset, words);
+    });
+    look.gap(4.0);
+    look.list().rect(corner, at(corner.x + width, ui.cursor().y), GOLD.fade(0.8), u.px(10.0), u.px(1.5));
+    look.gap(10.0);
+}
+
+const GOLD_BUTTON: [(Part, Colour); 5] = [
+    (Part::Button, rgb(226, 152, 42)),
+    (Part::ButtonHovered, rgb(255, 190, 80)),
+    (Part::ButtonActive, rgb(255, 214, 120)),
+    (Part::Border, rgb(255, 244, 200)),
+    (Part::Text, rgb(60, 30, 4)),
+];
+
+/// The website and the Discord, which open in the browser.
 pub fn links(look: &Look, host: &mut dyn Host, width: f32) {
     let body = look.fonts.body;
     look.paragraph(
         body,
         DIM,
         width,
-        "New versions are announced on the website and the Discord, with their downloads. The launcher never goes \
-         online by itself.",
+        if look.launcher.config.android {
+            "New versions are announced on the website and the Discord, with their downloads. The launcher never \
+             goes online by itself."
+        } else {
+            "New versions are announced on the website and the Discord, with their downloads."
+        },
     );
     look.gap(2.0);
-    let gold = [
-        (Part::Button, rgb(226, 152, 42)),
-        (Part::ButtonHovered, rgb(255, 190, 80)),
-        (Part::ButtonActive, rgb(255, 214, 120)),
-        (Part::Border, rgb(255, 244, 200)),
-        (Part::Text, rgb(60, 30, 4)),
-    ];
-    if look.painted_button("skieseternal.com", 34.0, &gold) {
+    if look.painted_button("skieseternal.com", 34.0, &GOLD_BUTTON) {
         host.open_url(WEBSITE_URL.as_bytes());
     }
     look.small_tooltip(&format!("Opens {WEBSITE_URL} in your browser."));
@@ -35,6 +106,29 @@ pub fn links(look: &Look, host: &mut dyn Host, width: f32) {
         host.open_url(DISCORD_URL.as_bytes());
     }
     look.small_tooltip(&format!("Opens {DISCORD_URL} in your browser."));
+    look.gap(10.0);
+    look.rule(width, 10.0);
+    if look.launcher.config.android {
+        crash_log(look, host, width);
+    }
+}
+
+/// The log, which Android keeps where a player's file manager can't reach (docs/android.md).
+fn crash_log(look: &Look, host: &mut dyn Host, width: f32) {
+    look.heading("If the game crashed");
+    look.paragraph(
+        look.fonts.body,
+        DIM,
+        width,
+        "Share the log on the Discord, and we can see what went wrong. The game leaves your folders out of \
+         its own lines, but a message from Android or a library could still name one. Nothing is sent until you pick \
+         an app.",
+    );
+    look.gap(2.0);
+    if look.small_button("Share the log") {
+        host.share_log();
+    }
+    look.mark("share-log", "");
     look.gap(10.0);
     look.rule(width, 10.0);
 }

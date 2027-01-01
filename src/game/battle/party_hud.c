@@ -14,6 +14,7 @@
 #include "vec3f.h"
 #include "party_gauge_animator.h"
 #include "battle_bar_art.h" /* skies: --battle-bar */
+#include "language_text.h" /* skies: language */
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -1546,7 +1547,7 @@ void battle_menu_draw_rows(BattleMenuDrawRowsTask *task)
             text_style_set_colour(0xFF606060);
             ((void * (*)(s16, s16, const char *))text_queue_at_position)((*(s16 *)&battle_menu_row_text_x), (s16)((*(s16 *)&battle_menu_row_text_y) + i * 0x18), battle_menu_text);
             if (task->work_24->page_00->rows_08[i].value_01 == -1) {
-                ((void * (*)(s16, s16, const char *))text_queue_at_position)((*(s16 *)&battle_menu_count_x), (s16)((*(s16 *)&battle_menu_count_y) + i * 0x18), "\x82\x64");
+                ((void * (*)(s16, s16, const char *))text_queue_at_position)((*(s16 *)&battle_menu_count_x), (s16)((*(s16 *)&battle_menu_count_y) + i * 0x18), skies_language_wide_character("\x82\x64")); /* skies: language */
             } else if (task->work_24->page_00->rows_08[i].value_01 != -2) {
                 text_add_debug_line((*(s16 *)&battle_menu_count_x), (s16)((*(s16 *)&battle_menu_count_y) + i * 0x18), "%2d",
                             task->work_24->page_00->rows_08[i].value_01);

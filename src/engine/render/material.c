@@ -136,6 +136,7 @@ void material_bind_default_texture(void) {
     u16 old_20 = render_state_current.wrap_t;
 
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
 
@@ -215,6 +216,7 @@ void material_apply_blend_chunk(u32 value) {
     u32 selected1;
 
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
 
@@ -322,6 +324,7 @@ void material_bind_list_texture(u32 flags,u32 index)
     float max_lod;
     float min_lod;
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     wrap_t = 1;
@@ -464,6 +467,7 @@ void material_apply_material_chunk(u32 flags, s16 *values, u8 *out0, u8 *out1, u
         }
     }
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
 
@@ -495,6 +499,7 @@ void material_apply_material_chunk(u32 flags, s16 *values, u8 *out0, u8 *out1, u
 
 void material_set_lit_channels(LightBank *bank, int unused, int selector_wide, int value_wide) { u8 selector = (u8)selector_wide; u8 value = (u8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
     fn_8024FA9C(1);
@@ -532,6 +537,7 @@ void material_set_unlit_channels(u32 unused, u32 selector, s32 mode) {
     s32 value2;
 
     if (skies_scene_posing != 0) {
+        skies_gx_pose_end();
         return; /* port: a pose needs only its vertices (scene_hooks.h) */
     }
 
@@ -673,4 +679,55 @@ int skies_list_texture_colour(u32 index, float colour[3])
         colour[i] = sum[i] / weight;
     }
     return format == 5 ? 1 : 2;
+}
+
+/*
+ * skies_list_texture_grey (port; for the mist a storm darkens, effect_quad_draw_input).
+ * Game: none.
+ * In: an entry of the current texture list.
+ * Out: 1 when its picture can be read and its colour is a grey or a white: the channels within 0.06 of each other.
+ * Side effects: keeps the answer by the picture's place, size and palette, so that it is averaged once.
+ * Confirmed: map 247 in a storm (Mac, 2026-12-31): the mist, smoke and puffs 0.00 apart, the coloured ones of added light 0.13 and more.
+ */
+int skies_list_texture_grey(u32 index)
+{
+    static struct {
+        const void *data;
+        u32 size;
+        u32 palette;
+        int grey;
+    } known[256];
+    const TextureName *names =
+        skies_texture_list != 0 ? (const TextureName *)HOST(((const TextureList *)skies_texture_list)->names_00) : 0;
+    const TextureRecord *record = names != 0 ? (const TextureRecord *)HOST(names[index & 0x1FFF].record_08) : 0;
+    const TextureSlot *slot = record != 0 ? (const TextureSlot *)HOST(record->slot_0C) : 0;
+    const u8 *data = slot != 0 ? (const u8 *)HOST(slot->image_04.data_1C) : 0;
+    u32 size, palette = 0, at;
+    s32 i;
+    float colour[3];
+
+    if (data == 0) {
+        return 0;
+    }
+    size = (u32)slot->image_04.width_0C << 16 | (u32)slot->image_04.height_10;
+    for (i = 0; i < 32; i++) {
+        palette = palette * 31 + data[i];
+    }
+    at = (u32)((__UINTPTR_TYPE__)data >> 5) & 255;
+    if (known[at].data != data || known[at].size != size || known[at].palette != palette) {
+        known[at].data = data;
+        known[at].size = size;
+        known[at].palette = palette;
+        known[at].grey = 0;
+        if (skies_list_texture_colour(index, colour) != 0) {
+            float most = colour[0];
+            float least = colour[0];
+            for (i = 1; i < 3; i++) {
+                most = colour[i] > most ? colour[i] : most;
+                least = colour[i] < least ? colour[i] : least;
+            }
+            known[at].grey = most - least < 0.06f;
+        }
+    }
+    return known[at].grey;
 }

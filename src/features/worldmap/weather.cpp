@@ -39,6 +39,7 @@
 
 #include "../graphics/cloud_walls.hpp"
 #include "../graphics/look_pipelines.hpp"
+#include "storm_schedule.h"
 #include "weather.hpp"
 
 #ifndef M_PI /* MSVC's cmath has it only with _USE_MATH_DEFINES */
@@ -63,6 +64,7 @@ bool enabled;
 
 enum class Mode { Drift, Storm, Rain, Snow };
 Mode mode;
+int apart = STORMS_OFTEN; /* --storms: how rarely the storms adrift come */
 
 struct Tunables {
     float level;       /* the storm everywhere, 0 to 1 (below 0: the mode's) */
@@ -209,20 +211,6 @@ bool on_world_map;
 double map_since = -1.0; /* when the world map came up, by the weather's clock; below 0 off it */
 #include "../savestate/kept_end.h"
 
-/* A number from 0 to 1 that depends only on its arguments. */
-float chance(unsigned a, unsigned b, unsigned c) {
-    unsigned h = (a * 0x9E3779B1u) ^ (b * 0x85EBCA77u) ^ (c * 0xC2B2AE3Du);
-    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
-    h = (h ^ (h >> 12)) * 0x297A2D39u;
-    h ^= h >> 15;
-    return float(h & 0xFFFFFFu) / 16777216.0f;
-}
-
-float smoothly(float low, float high, float v) {
-    const float u = std::clamp((v - low) / (high - low), 0.0f, 1.0f);
-    return u * u * (3.0f - 2.0f * u);
-}
-
 float nearest(float d, float wrap) { return wrap > 0.0f ? d - wrap * std::round(d / wrap) : d; }
 
 /* The world's horizontal axes for an up axis, as the shader's horizontal(). */
@@ -365,7 +353,7 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
     const float snow_r = glacia && t.snow_r <= 0.0f ? GlaciaSnow : t.snow_r;
     float snow = t.snow >= 0.0f ? std::min(t.snow, 1.0f) : glacia || mode == Mode::Snow ? 1.0f : 0.0f;
     if (mode == Mode::Drift && !place.world_map) {
-        everywhere = smoothly(0.15f, 0.75f, 0.5f + 0.5f * float(std::sin(now * 2.0 * M_PI / 540.0)));
+        everywhere = shower_on_foot(now, apart);
     }
     if (t.level >= 0.0f) {
         everywhere = std::min(t.level, 1.0f);
@@ -396,6 +384,7 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
         out[59] = t.heat_r;
     }
     float (*storms)[4] = reinterpret_cast<float (*)[4]>(&out[8]);
+    bool quiet[Storms] = {}; /* a light one has no lightning */
     if (place.world_map && t.radius > 0.0f) {
         const float gone = float(now - map_since);
         storms[0][0] = nearest(t.at_x + t.go_x * gone, WrapX);
@@ -408,7 +397,10 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
             storms[i][0] = nearest(float(std::fmod(chance(i, 1, 5) * WrapX + moved * std::cos(heading), WrapX)), WrapX);
             storms[i][1] = nearest(float(std::fmod(chance(i, 2, 5) * WrapZ + moved * std::sin(heading), WrapZ)), WrapZ);
             storms[i][2] = 2700.0f + 1300.0f * chance(i, 4, 5);
-            storms[i][3] = 0.8f + 0.2f * float(std::sin(now / 37.0 + i * 2.1));
+            float force;
+            const float there = storm_adrift(now, apart, unsigned(i), unsigned(Storms), &force);
+            storms[i][3] = there * (0.7f + 0.3f * force) * (0.8f + 0.2f * float(std::sin(now / 37.0 + i * 2.1)));
+            quiet[i] = force < 0.2f;
             if (t.heat > 0.0f && t.heat_r > 0.0f) { /* it never rains on Nasr: a storm thins out before it gets there */
                 const float edge = std::hypot(nearest(t.heat_x - storms[i][0], WrapX), nearest(t.heat_z - storms[i][1], WrapZ)) - storms[i][2];
                 storms[i][3] *= 1.0f - std::min(t.heat, 1.0f) * (1.0f - smoothly(-600.0f, 1200.0f, edge));
@@ -438,6 +430,7 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
         const float seen = snow_r <= 0.0f ? 1.0f : std::max(smoothly(1.0f, 1.3f, from_snow / snow_r),
                                                            (1.0f - smoothly(1.0f, 1.4f, away)) * (1.0f - smoothly(0.0f, 0.6f, snow)));
         const float at[4] = {nearest(t.valua_x, WrapX), nearest(t.valua_z, WrapZ), t.valua_r, std::min(t.valua, 1.0f) * seen};
+        quiet[Storms - 1] = false;
         memcpy(storms[Storms - 1], at, sizeof(at)); /* it never lifts, so it takes the last storm's place */
         memcpy(&out[36], at, sizeof(at));
         dark = at[3] * (1.0f - smoothly(0.45f, 1.05f, away));
@@ -483,11 +476,9 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
         storm_outside = storm;
     }
     const float outside = storm;
-    if (place.indoors) {
-        storm = 0.0f;
-    }
+    storm = place.indoors && !place.roofed ? 0.0f : storm * (1.0f - place.shelter);
     storm_now = storm;
-    sun_storm = place.roofed ? outside : storm;
+    sun_storm = place.roofed || place.shelter > 0.0f ? outside : storm;
     scenery_now[0] = storm * (1.0f - 0.8f * dark) * (1.0f - 0.9f * out[52]); /* as in_weather, real_clouds.cpp */
     scenery_now[1] = dark;
     skies_mist_shade = unsigned(256.0f * (1.0f - 0.6f * storm)); /* drawn after the clouds' pass, which darkens the rest */
@@ -510,7 +501,7 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
 
     /* Lightning. Two channels take turns of their own lengths; a turn strikes or not. */
     const float height = place.camera[0] * place.up[0] + place.camera[1] * place.up[1] + place.camera[2] * place.up[2];
-    const bool stormy = everywhere > 0.8f || (nearest_storm >= 0 && nearest_edge < 9000.0f);
+    const bool stormy = everywhere > 0.8f || (nearest_storm >= 0 && nearest_edge < 9000.0f && !quiet[nearest_storm]);
     flash_now = 0.0f;
     for (int k = 0; k < Strikes; k++) {
         Strike &strike = strikes[k];
@@ -565,7 +556,7 @@ void skies_weather_sky(const WeatherPlace &place, float out[WeatherFloats]) {
         flash_now += to[3] * std::exp(-away / (3.0f * t.reach * place.unit));
     }
     out[0] = sun_storm; /* the sky in the windows is the storm's */
-    out[1] = place.roofed ? 2.0f : 1.0f;
+    out[1] = 1.0f + place.shelter;
     out[2] = everywhere;
     out[3] = t.shafts * (mode == Mode::Rain ? 0.6f : 1.0f) * (1.0f - snow);
     out[4] = wrap[0];
@@ -668,6 +659,15 @@ fn to_screen(v: vec3f) -> vec2f {
     return vec2f(v.x * p.proj.x + v.z * p.proj.z, v.y * p.proj.y + v.z * p.proj.w) / max(-v.z, 1e-4);
 }
 
+// The depth of what is `vd` view units off, as the picture's has it (view_distance_of the other way round). The wet and the drops are
+// drawn at theirs, and the depth test leaves out what they don't touch before this shader runs (make_drawing).
+fn depth_at(vd: f32) -> f32 {
+    let g = 1.0 - p.depth.x + p.depth.y / max(vd, 1e-3);
+    return clamp(select(g, 1.0 - g, p.depth.z > 0.5), 0.0, 1.0);
+}
+
+const WetEnds = 11.0; // in boxes: nothing farther looks wet
+
 // One corner of a ribbon between two view-space points, joined without a gap or an overlap to the
 // pieces before and after it (from `before`, to `after`). `half`: pixels to each side.
 fn joined(before: vec3f, a: vec3f, b: vec3f, after: vec3f, corner: vec2f, half: f32) -> vec4f {
@@ -749,6 +749,9 @@ fn vs(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32)
     if (Sort == Wet || (Sort == Every && instance == 0u)) {
         out.kind = vec2u(Wet, 0u);
         out.pos = vec4f(corner.x * 2.0 - 1.0, corner.y, 0.5, 1.0);
+        if (Sort == Wet) {
+            out.pos.z = depth_at(WetEnds * r.level.z * p.row0.w);
+        }
         return out;
     }
     let bolt_count = u32(2 * BoltPieces);
@@ -883,6 +886,9 @@ fn vs(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32)
     let half = max(pixels, 0.55 * r.time.y);
     out.pos = ribbon(va, vb, corner, half);
     out.away = -va.z;
+    if (Sort == Drop) {
+        out.pos.z = depth_at(out.away);
+    }
     // Thin far ones fade instead of vanishing between pixels; each box fades at its far side,
     // and a drop at the glass is a faint blur.
     // Looking along the fall they would be needles, so they thin out there.
@@ -922,7 +928,7 @@ fn wet_ground(at: vec2f, uv: vec2f, vd: f32) -> vec4f {
     let away = vd / max(-ray.z, 1e-4) / p.row0.w;
     let normal = to_world(v / clear);
     let up = smoothstep(0.55, 0.9, dot(normal, p.up.xyz));
-    let range = 1.0 - smoothstep(5.0, 11.0, away / r.level.z);
+    let range = 1.0 - smoothstep(5.0, WetEnds, away / r.level.z);
     if (up <= 0.0 || range <= 0.0) {
         return vec4f(0.0);
     }
@@ -949,8 +955,19 @@ fn snowed(uv: vec2f, vd: f32) -> vec4f {
     return snow_before(vd / max(-view_ray(uv).z, 1e-4) / p.row0.w, r.level.z, r.level.x);
 }
 
+// A drop of rain.
+fn drop_at(in: Out) -> vec4f {
+    let edge = 1.0 - in.across.y * in.across.y;
+    let ends = smoothstep(0.0, 0.25, in.across.x) * smoothstep(1.0, 0.45, in.across.x);
+    let a = in.light.a * edge * ends;
+    return vec4f(in.light.rgb * a, a);
+}
+
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
+    if (Sort == Drop) {
+        return drop_at(in); // the depth test has told whether the scenery hides it
+    }
     var pixel = vec2f(0.0); // of a leaf's outline
     if (Sort == Every) {
         pixel = fwidth(in.across);
@@ -1005,10 +1022,7 @@ fn fs(in: Out) -> @location(0) vec4f {
         let a = in.light.a * smoothstep(1.0, 0.25, d);
         return vec4f(in.light.rgb * a, a);
     }
-    let edge = 1.0 - in.across.y * in.across.y;
-    let ends = smoothstep(0.0, 0.25, in.across.x) * smoothstep(1.0, 0.45, in.across.x);
-    let a = in.light.a * edge * ends;
-    return vec4f(in.light.rgb * a, a);
+    return drop_at(in);
 }
 )";
 
@@ -1076,6 +1090,13 @@ template <int Sort> wgpu::RenderPipeline make_drawing(const wgpu::Device &device
         .depthWriteEnabled = wgpu::OptionalBool::False,
         .depthCompare = wgpu::CompareFunction::Always,
     };
+    /* The wet lies at the depth where it ends, and only what is nearer is drawn; a drop at its own, and only before what is farther. */
+    const bool reversed = aurora::gfx::uses_reversed_z();
+    if (Sort == 0) {
+        depth.depthCompare = reversed ? wgpu::CompareFunction::LessEqual : wgpu::CompareFunction::GreaterEqual;
+    } else if (Sort == 2) {
+        depth.depthCompare = reversed ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual;
+    }
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies weather",
         .layout = device.CreatePipelineLayout(&layout_descriptor),
@@ -1415,14 +1436,12 @@ extern "C" int skies_weather_enabled(void) {
 
 /*
  * skies_weather_here (port; from skies_weather_sky, skies_real_clouds_scene and chunk_cpu.c's drawers).
- * Game: a battle on foot draws its see-through effects, the fire of a flame swing or of Alpha Storm, without depth and before the
- *   switch to 2D where the clouds go over the scene.
+ * Game: none.
  * In: none.
- * Out: whether the weather is on and has a part in what is drawn now: not in a battle. Its storm counted the open sky behind such a
- *   battle as sky to lay clouds over, and they covered the effects (Windows, 2026-12-31, d08f1503).
+ * Out: whether the weather is on and has a part in what is drawn now: not in a battle on foot, which is drawn as without --weather.
  * Side effects: none.
- * Confirmed: 866 pictures of story battles in a storm are as with the clouds and rocks alone (5 differ, by 3 of 255 at most), Alpha
- *   Storm's fire is all there, and the storm is whole on the first picture of the field after (Mac, 2026-12-31, fb3240d6).
+ * Confirmed: as in 2.3.0 (866 pictures of story battles in a storm as with the clouds and rocks alone, and the storm whole on the first
+ *   picture of the field after; Mac, 2026-12-31, fb3240d6). With what was added since: not yet run.
  */
 extern "C" int skies_weather_here(void) {
     return enabled && main_mode != 7;
@@ -1472,6 +1491,22 @@ extern "C" int skies_weather_configure(const char *name) {
         }
     }
     t.drops = std::clamp(t.drops, 0.0f, 20000.0f);
+    return 1;
+}
+
+/* How often the storms adrift come (--storms), on foot and on the world map: often, sometimes (half as often) or rarely (a
+ * quarter). Returns 0, having logged why, for another word. */
+extern "C" int skies_weather_storms_set(const char *name) {
+    if (strcmp(name, "often") == 0) {
+        apart = STORMS_OFTEN;
+    } else if (strcmp(name, "sometimes") == 0) {
+        apart = STORMS_SOMETIMES;
+    } else if (strcmp(name, "rarely") == 0) {
+        apart = STORMS_RARELY;
+    } else {
+        skies_log(SKIES_LOG_ERROR, MODULE, "--storms %s: expected often, sometimes or rarely", name);
+        return 0;
+    }
     return 1;
 }
 

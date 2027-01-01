@@ -9,6 +9,7 @@
 #include "battle_resource.h"
 #include "battle_files.h"
 #include "battle_stage.h"
+#include "look_hooks.h"
 #include "task.h"
 
 typedef unsigned char u8;
@@ -1767,12 +1768,13 @@ void battle_stage_set_flag_1000000(int enable) {
 /*
  * battle_model_fade_channel_step: step one fade channel of a model.
  *
- * Game: channel 0 uses the +0x14 rate and flags 0x20000000 and 0x10000000, the other the +0x10
- *   rate and the high pair; clamps at the ends and clears the flag.
- * In: as the decompiled source.
- * Out: as the decompiled source.
- * Side effects: writes the stage state.
- * Confirmed: the decompiled source, which titles it so; not traced in a run
+ * Game: how a battle's stage fades away and back, for a spell with surroundings of its own among others. Channel 0 uses
+ *   the +0x14 rate and flags 0x20000000 and 0x10000000, the other the +0x10 rate and the high pair; the model's
+ *   opacity goes to -1 and back to 0 (or, with flag 0x01000000, its tint to 1 and back), and at 0 the flag is cleared.
+ * In: the task of one of the stage's models; the channel (low 16 bits).
+ * Out: 0 once the model is wholly faded out (its callers then don't draw it), else 1.
+ * Side effects: writes the model's fade and the stage state; port: skies_battle_stage, for --weather.
+ * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int battle_model_fade_channel_step(SkiesTask *task, int channel_wide) { short channel = (short)channel_wide; /* skies: narrowed on entry, as on PowerPC */
     Model *model = ((Inner *)TASK_SLOT0(task))->model;
@@ -1851,5 +1853,6 @@ int battle_model_fade_channel_step(SkiesTask *task, int channel_wide) { short ch
             }
         }
     }
+    skies_battle_stage |= visible ? SKIES_STAGE_RAN | SKIES_STAGE_SHOWS : SKIES_STAGE_RAN; /* port: --weather */
     return visible;
 }

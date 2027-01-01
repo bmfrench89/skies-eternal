@@ -17,9 +17,10 @@ struct WeatherPlace {
     float unit;      /* ... and world units per unit of theirs */
     float deck_top;  /* the cloud sea's top, an altitude: lightning reaches down to it */
     bool world_map;
-    bool battle;     /* a battle, which would keep the weather it began in, were there any (skies_weather_here) */
+    bool battle;     /* a battle, which keeps the weather it began in */
     bool indoors;    /* under a roof, whether its scene draws its sky or none: no rain, no gloom; the sky outside stays stormy */
     bool roofed;     /* indoors by what is known of the scene, with the sky in its windows */
+    float shelter;   /* how far under that roof, 0 to 1: between the two on the way through a door */
 };
 
 /* The weather's part of the clouds' uniforms: the shader's Params from `weather` on. */

@@ -157,6 +157,21 @@ brightest things in the room.
   `--weather`. `skies_cel_shade_model` now gives the hint to a model that is 14,000 or more in radius and holds the camera
   well inside, in a ship battle only (`ship_sky`). The sheets are 16,463 and 16,779 in the three battles looked at
   (500 too); the largest scenery there is 11,641, and Draco's wall (7,354), which holds the camera as well, keeps its ink.
+- A battle on foot under an open sky has flat sheets of cloud inside a dome, drawn by `chunk_cpu_draw_model_effect`, which asked
+  for no hint: the sheet's rim was a thin black line along the horizon (Yafutoma's terrace, stage 76: two sheets of radius 5,713
+  and height 0 in a dome of 8,990). `skies_cel_shade_battle_model` gives the hint, in the battle mode only, to a model of 2,500
+  or more in radius whose centre is within 0.7 of its radius from the middle of the place (`foot_sky`). Measured with one
+  battle started on 24 stages (Mac, 2027-01-01): the skies of stages 1, 24, 28, 44, 52, 64, 72 and 76 and the plates under 84
+  are 2,511 to 23,688 with the centre at 0.43 or less, and the painted curtain behind the terrace is 3,692 at 0.64. The shaft
+  of stage 48 has walls of 3,009 to 7,030 at 0.78 and more, and rooms' pieces are 2,396 or less. One piece there, 7,899, is
+  taken too: the dark ground far below loses its faint line against the cave behind it. The terrace's curtain shows as a dark
+  grey block with a hard edge when the camera looks over it from above; it is the game's own, there without the outlines too.
+- The bigger spells of a battle on foot are cast in an arena of their own: three lit models of radius 1,211, 623 and 619 round
+  the middle of the place, the same three for every colour (Pyrum, Crystalum, Wevlum, Electrum and Riselem logged, Mac,
+  2027-01-01). The rims of the haze (618.7, its centre 53 up) were thin black lines across the picture, plainest over Pyrum's
+  white blast. `skies_cel_shade_model` gives that one model the hint (`spell_haze`); leaving the 623 one out removes
+  the same line, leaving the 1,211 one out does nothing. Rain of Swords has another scene, small models drawn by
+  `chunk_cpu_draw_model_effect` (the largest 21 in radius), and keeps a faint line round its floor.
 - Without aurora's normal buffer (MSAA on, or a device without core features) only the
   depth edges are drawn. The first frame with the option on requests the buffer; it
   exists from the next frame.
@@ -173,6 +188,13 @@ On an Odin 2 the lines take 1.1 to 1.4 ms of a picture at 1920x1080, on an Odin 
 desert's hot air in a shader of its own, a nearest sampler in place of clamped loads, and returning no ink in place of `discard` with the
 search for thin cutouts in one loop (7c006303: 0.06 ms less on the Odin 3, up to 0.08 more on the Odin 2). The nine reads of depth and normals are what it costs. The rain's
 `discard`s, taken out the same way, cost 0.02 to 0.04 more on both.
+
+So now most pixels aren't asked (2027-01-01). A line is gone from half the far plane on, and in the fog, and its full-screen pass is drawn at the depth where it ends: the depth
+test leaves out the sky and the far scenery before the shader runs, and a pixel near enough whose fog leaves nothing to see stops after two reads. Under the desert's hot air a
+pixel can show a nearer place than its own, so nothing is left out by depth there, nor with MSAA.
+With the rain's and the bloom's passes lightened beside it (f5aa1bfa; every look, a storm, 60 pictures a second, two runs a side) the GPU's time for a tick fell by 0.9 to
+1.8 ms on an Odin 2, 0.2 to 1.0 on an Odin 3 and up to 0.8 on a Steam Deck. Of 15 places compared on the Mac, towns, a fight, a dungeon and a flight at 120 pictures a
+second among them, all pictures were the same but three, by one pixel each (1, 1 and 6 levels of 255, with a handheld's settings).
 
 ## Status
 

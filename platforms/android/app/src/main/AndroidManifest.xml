@@ -37,5 +37,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The log, to the app the player shares it with (docs/android.md). -->
+        <provider
+            android:name=".LogShare"
+            android:authorities="${applicationId}.log"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

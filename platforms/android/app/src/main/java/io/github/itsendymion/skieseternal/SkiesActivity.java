@@ -94,6 +94,42 @@ public class SkiesActivity extends SDLActivity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        CompanionPresentation.setResumed(false);
+    }
+
+    /**
+     * The second screen's companion (src/features/companion/companion.c): called from the game
+     * thread once the game runs with {@code --companion}. Shows it on the device's own second
+     * screen, if it has one.
+     */
+    public static void companionStart() {
+        final SDLActivity activity = (SDLActivity) SDL.getContext();
+        if (activity == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> CompanionPresentation.start(activity));
+    }
+
+    /** Copies the companion's snapshot into a direct buffer of CompanionState.SIZE; false if none. */
+    static native boolean nativeReadCompanion(java.nio.ByteBuffer buffer);
+    /** The world map's region cells and places (companion.c), once read from the disc. */
+    static native boolean nativeReadCompanionMap(java.nio.ByteBuffer buffer);
+    /** On foot, the field map's two layers (companion.c); see CompanionState. */
+    static native boolean nativeReadCompanionFieldMap(java.nio.ByteBuffer buffer);
+    /** The enemies' name pictures and everyone's portraits (companion.c); see CompanionState. */
+    static native boolean nativeReadCompanionPictures(java.nio.ByteBuffer buffer);
+    /** The names and the inventory (companion_book.h); see CompanionState. */
+    static native boolean nativeReadCompanionBook(java.nio.ByteBuffer buffer);
+    /** The launcher's display typeface, as the library holds it, for the companion's headings. */
+    static native java.nio.ByteBuffer nativeCompanionFont();
+    /** Tells the game whether a second screen shows the companion; while none does, it does nothing for it. */
+    static native void nativeCompanionShown(boolean shown);
+    /** Queues a touch button's command for the game thread (companion.c COMMAND_*). */
+    static native boolean nativeCompanionCommand(int command);
+
+    @Override
     protected String[] getArguments() {
         Intent intent = getIntent();
         String[] args = debuggable() && intent != null ? intent.getStringArrayExtra("args") : null;
@@ -182,6 +218,14 @@ public class SkiesActivity extends SDLActivity {
             Log.w(TAG, "no name for " + address + ": " + e);
         }
         return null;
+    }
+
+    /** Opens Android's share sheet with the log and the last crash's report ({@link LogShare}). */
+    public static void shareLog() {
+        final SDLActivity activity = (SDLActivity) SDL.getContext();
+        if (activity != null) {
+            LogShare.share(activity);
+        }
     }
 
     /** The folder picker's request code, apart from SDL's (which count up from 1). */
@@ -365,6 +409,7 @@ public class SkiesActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         hideSystemBars();
+        CompanionPresentation.setResumed(true); /* the second screen draws again */
     }
 
     @Override

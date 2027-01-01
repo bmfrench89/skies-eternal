@@ -84,6 +84,7 @@
 extern "C" {
 extern float (*matrix_stack_top)[4]; /* the matrix stack's top (src/engine/render/matrix.c) */
 int ship_battle_running(void);         /* src/game/shipbattle/ship_access.c */
+extern int main_mode;                  /* which mode the game is in (main_mode.h) */
 #include "../savestate/save_state.h"
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
@@ -195,10 +196,17 @@ struct Params {
 @group(0) @binding(3) var cloud_tex: texture_2d<f32>; // its alpha: how much light passes the clouds before the scenery
 @group(0) @binding(4) var cloud_to: texture_2d<f32>;  // how far off that scenery is
 
+// The depth at which the ink has wholly faded. Drawn there, the depth test leaves the sky and the farthest scenery out
+// before the shader runs (make_ink). In the hot air a pixel may show a nearer place, so there nothing is left out.
+fn last_inked() -> f32 {
+    let g = select(1.0 - p.proj.x + p.proj.y / max(p.look.w, 1.0), 1.0, p.heat.x > 0.0);
+    return clamp(select(g, 1.0 - g, p.proj.z > 0.5), 0.0, 1.0);
+}
+
 @vertex
 fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     var corners = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-    return vec4f(corners[index], 0.0, 1.0);
+    return vec4f(corners[index], last_inked(), 1.0);
 }
 
 fn clamp_px(c: vec2i) -> vec2i {
@@ -341,6 +349,11 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (is_backdrop(nc.w)) {
         discard;
     }
+    // What the distance and the fog leave of a line here. With nothing left its neighbours need no look.
+    let fade = (1.0 - smoothstep(p.look.z, p.look.w, 1.0 / ic)) * select(1.0, fog_clear(nc), p.proj.w > 0.5);
+    if (fade * p.look.y <= 0.001) {
+        discard;
+    }
     let cut = is_cutout(nc.w);
     let il = neighbour(c + vec2i(-s, 0), ic, cut);
     let ir = neighbour(c + vec2i(s, 0), ic, cut);
@@ -368,7 +381,6 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         edge = max(edge, smoothstep(0.30, 0.45, turn));
     }
 
-    let fade = (1.0 - smoothstep(p.look.z, p.look.w, 1.0 / ic)) * select(1.0, fog_clear(nc), p.proj.w > 0.5);
     var ink = edge * fade * p.look.y;
     if (ink > 0.001) {
         ink *= cloud_clear(at, 1.0 / ic);
@@ -395,7 +407,7 @@ void make_shader(const wgpu::Device &device) {
         {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
          .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
                      .viewDimension = wgpu::TextureViewDimension::e2D}},
-        {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
+        {.binding = 2, .visibility = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment,
          .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = UniformSize}},
         {.binding = 3, .visibility = wgpu::ShaderStage::Fragment,
          .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
@@ -461,7 +473,10 @@ wgpu::RenderPipeline make_ink(const wgpu::Device &device, const aurora::gfx::Ren
     wgpu::DepthStencilState depth{
         .format = layout.depthStencilFormat,
         .depthWriteEnabled = wgpu::OptionalBool::False,
-        .depthCompare = wgpu::CompareFunction::Always,
+        /* Only what is nearer than where the ink ends (the shader's last_inked). With MSAA an edge's pixel would get its line in part. */
+        .depthCompare = layout.sampleCount > 1              ? wgpu::CompareFunction::Always
+                        : aurora::gfx::uses_reversed_z() ? wgpu::CompareFunction::LessEqual
+                                                            : wgpu::CompareFunction::GreaterEqual,
     };
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies cel ink",
@@ -550,6 +565,9 @@ extern "C" void skies_clouds_now(void) {
         cloud_scene();
     }
 }
+
+/* Whether the tick has had its clouds. */
+extern "C" int skies_clouds_laid(void) { return clouded; }
 
 namespace {
 
@@ -940,6 +958,36 @@ bool ship_sky(const NjSphere &sphere) {
     return radius >= ShipSkyRadius && std::sqrt(distance) < radius * 0.5f;
 }
 
+/* A battle on foot: its sky is a dome, flat sheets of cloud and a painted curtain round the middle of the place, 2,511 to 23,688
+ * in radius, with the centre at most 0.64 of that from the middle (the curtain behind Yafutoma's terrace). Scenery that large has
+ * its centre farther out (0.78 and more: the walls of the shaft of stage 48), and a room's own pieces are smaller (2,396 and
+ * less). Where the camera is does not count: it moves, and lines would come and go. */
+constexpr float FootSkyRadius = 2500.0f;
+constexpr int MAIN_MODE_BATTLE = 7; /* main_mode.h */
+
+bool foot_sky(const NjSphere &sphere) {
+    if (matrix_stack_top == nullptr || main_mode != MAIN_MODE_BATTLE) {
+        return false;
+    }
+    float scale = 0.0f, middle = 0.0f;
+    for (int axis = 0; axis < 3; axis++) {
+        const float *m = matrix_stack_top[axis];
+        scale += std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) / 3.0f;
+        middle += sphere.centre[axis] * sphere.centre[axis];
+    }
+    return sphere.radius * scale >= FootSkyRadius && std::sqrt(middle) < sphere.radius * 0.7f;
+}
+
+/* The arena a spell of a battle on foot is cast in: one set of three models for every colour, lit, round the middle of the place.
+ * Its wall of haze (618.7 in radius, the centre 53 up) has rims that stand in the air against the piece behind it (623.3).
+ * The rule takes that one model, known by its size, and nothing near it. */
+constexpr float SpellHazeRadius = 618.7f, SpellHazeHeight = 53.0f;
+
+bool spell_haze(const NjSphere &sphere) {
+    return main_mode == MAIN_MODE_BATTLE && std::fabs(sphere.radius - SpellHazeRadius) < 0.5f &&
+           std::fabs(sphere.centre[1] - SpellHazeHeight) < 1.0f;
+}
+
 } // namespace
 
 /*
@@ -961,7 +1009,8 @@ extern "C" void skies_cel_shade_leave_model(int which, const void *model) {
  * In: the chunk model that starts drawing, or null when it is done.
  * Out: none.
  * Side effects: while a model skies_cel_shade_leave_model named draws, or a sheet of a ship
- *   battle's sky (ship_sky), skies_cel_shade_draw marks its draws as it marks a backdrop's.
+ *   battle's sky (ship_sky) or the haze round a spell's arena (spell_haze), skies_cel_shade_draw marks its draws as it
+ *   marks a backdrop's.
  *   Its depth stays, so nothing else changes. The real clouds' own test for a backdrop
  *   (skies_real_clouds_sky_model) is not asked for a lit model without the weather, and is
  *   left as it is: what it takes goes to the far plane.
@@ -970,6 +1019,8 @@ extern "C" void skies_cel_shade_leave_model(int which, const void *model) {
  *   ink; with the outlines alone or no option nothing changes (Mac, 2026-12-23).
  *   The ship battle's sky: the stair-stepped lines are gone in battles 530 and 520, the ships, Draco's wall and
  *   Gregorio's cliffs keep their outlines, and without the outlines nothing changes (Mac, 2026-12-30, be9e1a64).
+ *   The spells' haze: its thin lines are gone in Pyrum, Pyrulen, Crystalum, Wevlum and Riselem, the caster and the
+ *   enemies keep theirs, Electrum is the same to the pixel, and so is Pyrum without the outlines (Mac, 2027-01-01).
  */
 extern "C" void skies_cel_shade_model(const void *model) {
     drawing_uninked = false;
@@ -977,8 +1028,24 @@ extern "C" void skies_cel_shade_model(const void *model) {
         drawing_uninked |= model != nullptr && named.model == model && skies_vi_frames() - named.frame <= UninkedFrames;
     }
     if (model != nullptr && !drawing_uninked) {
-        drawing_uninked = ship_sky(*static_cast<const NjSphere *>(model));
+        const NjSphere &sphere = *static_cast<const NjSphere *>(model);
+        drawing_uninked = ship_sky(sphere) || spell_haze(sphere);
     }
+}
+
+/*
+ * skies_cel_shade_battle_model (port; called by chunk_cpu_draw_model_effect, src/engine/render/chunk_cpu.c).
+ * Game: none.
+ * In: the chunk model that starts drawing, or null when it is done.
+ * Out: none.
+ * Side effects: while the sky of a battle on foot draws (foot_sky), skies_cel_shade_draw marks its draws as it marks
+ *   a backdrop's, so the ink draws no line on it. Its depth stays, so nothing else changes.
+ * Confirmed: the line round the sheet of cloud is gone on Yafutoma's terrace (stage 76) and two ships' decks (72 and 1); the
+ *   characters, railings, cliffs and masts keep theirs; an indoor battle (8) and a ship battle (530) are the same to
+ *   the pixel (Mac, 2027-01-01).
+ */
+extern "C" void skies_cel_shade_battle_model(const void *model) {
+    drawing_uninked = model != nullptr && foot_sky(*static_cast<const NjSphere *>(model));
 }
 
 /*

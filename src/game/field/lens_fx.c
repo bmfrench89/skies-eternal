@@ -6,6 +6,7 @@
 #include "msl_sqrtf.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "widescreen_pin.h" /* skies_widescreen_factor */
 
 typedef signed int s32;
 
@@ -988,6 +989,26 @@ s32 streak_strip_rebuild(f32 depth, f32 x, f32 y, void *streak)
 
 /* --- 0x8011E72C: screen-space streak quad update --- */
 
+/*
+ * queue_glare_wash (port): queues a light's glare over the whole picture (the record's shadow_8C,
+ *   0..640 by 0..480). field_quads_sort_and_draw puts the quad back into the 3D view, which
+ *   --widescreen widens, and the 2D stretch never sees it: 640 wide, it covered only the 4:3 middle.
+ *   Its x is moved out about the centre by the width factor in a copy; the factor is 1 with
+ *   --widescreen off (docs/widescreen.md).
+ */
+static void queue_glare_wash(const void *shadow) {
+    StreakQuadQueueShort wash = *(const StreakQuadQueueShort *)shadow;
+    const f32 k = skies_widescreen_factor();
+
+    if (k != 1.0f) {
+        wash.value_00 = 320.0f + (wash.value_00 - 320.0f) * k;
+        wash.value_10 = 320.0f + (wash.value_10 - 320.0f) * k;
+        wash.value_20 = 320.0f + (wash.value_20 - 320.0f) * k;
+        wash.value_30 = 320.0f + (wash.value_30 - 320.0f) * k;
+    }
+    streak_quad_queue(&wash, 0);
+}
+
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
  * Departure from the decomp: the actor
@@ -1008,6 +1029,9 @@ s32 streak_strip_rebuild(f32 depth, f32 x, f32 y, void *streak)
  * the streak's quads between the screen point and the (mirrored or pulled) target,
  * rotating them by flag 0x40, and unless the script state's +0x1A0 is set submits them
  * (streak_quad_queue) inside an optional render context.
+ * Port (--widescreen): the wash over the whole picture covers the wide frame (queue_glare_wash),
+ * and flag 0x10's test, which drops the effect once its light leaves the screen, takes the wide
+ * frame's sides.
  */
 
 static inline void streak_quad_update_rotate(StreakStripRebuildVertex *vertex, f32 cx, f32 cy, f32 x,
@@ -1051,6 +1075,7 @@ s32 streak_quad_update(FieldActor *inner)
     Vec3f transformed;
     StreakQuadUpdateMatrix matrix;
     StreakQuadUpdateContext context;
+    const f32 wide = 320.0f * skies_widescreen_factor(); /* skies: half the frame's width */
 
     data = HOST(inner->slots_25C);
     target = &data->target_04;
@@ -1078,7 +1103,7 @@ s32 streak_quad_update(FieldActor *inner)
     x = screen.x;
     y = screen.y;
     if ((data->flags & 0x10) != 0 &&
-        (x < 0.0f || x > 640.0f || y < 0.0f || y > 480.0f)) {
+        (x < 320.0f - wide || x > 320.0f + wide || y < 0.0f || y > 480.0f)) { /* skies: retail 0 and 640 */
         return 0;
     }
     render_setup_empty_stub(target);
@@ -1168,7 +1193,7 @@ s32 streak_quad_update(FieldActor *inner)
 
     if (((StreakQuadUpdateSub *)HOST(inner->node_1D8))->value_1A0 == 0) {
         if ((data->flags & 0x20100) == 0x20100) {
-            streak_quad_queue(data->shadow_8C, 0);
+            queue_glare_wash(data->shadow_8C); /* skies: --widescreen */
         }
         if ((data->flags & 1) != 0) {
             draw_context_init_default(&context);

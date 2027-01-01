@@ -116,7 +116,7 @@ static int skies_strip_waits(const void *vertices, size_t stride, s32 count, s32
     f32 depth = 0.0f;
     s32 i;
 
-    if (skies_strips_wait == 2) { /* the Little Jack's map: every see-through strip without depth, however far off */
+    if (skies_strips_wait >= 2) { /* the Little Jack's map and the fleet's: every see-through strip without depth, however far off */
         const f32 near_by = 100.0f; /* the ship on fire is 200 and more away; what is nearer stays under what the game draws after it */
 
         if (mode == 0 || view == 0 || (flags & 0x0000C000) != 0x00004000) {
@@ -128,6 +128,19 @@ static int skies_strip_waits(const void *vertices, size_t stride, s32 count, s32
         }
         if (depth > -near_by * (f32)count) {
             return 0;
+        }
+        if (skies_strips_wait == 3) {
+            f32 corners[4][3];
+            s32 r;
+            for (i = 0; i < 4; i++) {
+                const f32 *at = (const f32 *)((const u8 *)vertices + stride * (i * (count - 1) / 3));
+                for (r = 0; r < 3; r++) {
+                    corners[i][r] = view[r * 4] * at[0] + view[r * 4 + 1] * at[1] + view[r * 4 + 2] * at[2] + view[r * 4 + 3];
+                }
+            }
+            if (skies_mist_round_camera((const f32(*)[3])corners)) {
+                return 0;
+            }
         }
         if ((flags & 0x00001000) == 0) {
             if (skies_real_clouds_sky_drawn() == 0) {

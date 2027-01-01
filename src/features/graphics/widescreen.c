@@ -964,8 +964,9 @@ int skies_widescreen_pin(int side) {
     return previous;
 }
 
-/* skies_widescreen_pinned (port): whether the art drawn now is pinned (skies_widescreen_pin). */
-int skies_widescreen_pinned(void) { return pin_side != 0; }
+/* skies_widescreen_pinned (port; the scene path): whether the art drawn now is pinned (skies_widescreen_pin) or
+ * in a backdrop (skies_widescreen_backdrop): a mode a waiting 2D item does not carry, so it is drawn at once. */
+int skies_widescreen_pinned(void) { return pin_side != 0 || backdrop != 0; }
 
 /*
  * skies_widescreen_pin_scale (port; called around a pinned drawer whose art is wanted

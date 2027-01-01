@@ -71,6 +71,7 @@ the development notes.
    far island melts into the clouds as it melted into the game's sky.
    Rooms are left out (`indoor_scenes`, `rooms`): on the Delphinus's bridge at night, whose fog is the game's own dimness, the
    walls faded into the sky outside (`me035e` 152 of 255 bright for 42, Mac, 2026-12-30).
+   So is Lower Valua (`dark_scenes`, me005a and me005b): its fog is the dark under the upper city, and the fill turned the rock walls pale blue (Mac, 2027-01-01).
 5. **The sun itself** (`disc`, on by default since 2026-12-26; asked for by Endymion, 2026-12-25). The composite draws it at the frame's own size
    (`with_sun`): a white-hot disc, a glare with faint rays, and a wide warm glow. Low in the sky it is larger, golden, a
    little flat, and its glow lies along the horizon. Cloud near it is seen against the light: its thick parts go bluer and
@@ -90,7 +91,7 @@ foot, world units per scene unit), `erode`, `keep_sky`, `tint_r`/`tint_g`/`tint_
 march's samples with their neighbours), `share` (how many pictures take turns at the samples: 1, 2 or 4), `grain` (how much the marched
 samples have to agree before the others move with them; -1: never),
 `soft` and `opacity` (see Areas), and `fog_fill` (0 leaves fogged scenery in the
-game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) `cards` (0: a handheld's one march with
+game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) `split` (0: the open sky in one draw with the rest), `cards` (0: a handheld's one march with
 the tornadoes' code) and `walls` (1 stands banks of cloud in place of the game's cloud walls). The debug variables are listed at the top of
 the source.
 
@@ -137,7 +138,9 @@ A handheld grows no banks, and until 2026-12-30 it drew the game's sheets. The c
 seen, but over near rocks the sheets stayed as grey glass with the ink's outline, and in a storm the painted cloud, which takes the storm's
 dark, left the ship half see-through in what looked like clear air (Steam Deck, 2.0.3 and 2.1.0; the Mac with `SKIES_HANDHELD=1`, 92c2dc95). The plain game
 veils the ship as strongly there, in a white wall. Now the sheets are left out there too, and the painted cloud is drawn at
-two fifths (`mist=0.4`; `mist=1` is the game's, sheets and all).
+two fifths (`mist=0.4`; `mist=1` is the game's, sheets and all). Until 2027-01-01 the 0.4 was set for the Dark Rift alone, so over the world map the painted cloud was left out as well (2.2.0 and 2.3.0)
+and nothing showed that the ship was in a wall: flown through the one at (1733, 2238) at 3 units a tick it is there for 85 to 90 ticks, fading in and out
+over 10 to 15, and costs an Odin 2 0.1 ms a picture (both Odins, d5ce3975). A computer with the clouds and no weather has no banks either, and shows it too.
 The game's mist puffs (`footprint_quad_task`) flew at the camera and passed it in one step, each a pale flash over the whole picture
 for a few pictures, with real clouds or without (nine in a flight through 859; none with the puffs left out: Mac, 2026-12-26, c42366c0).
 With real clouds on, those of open sky now fade out between 90 and 20 units from the camera, and those of a wall are left out with `walls=1`. The same flights at 7a02a247 had none.
@@ -154,13 +157,29 @@ The pillar of blue light over the volcano after the Draco (me247a) went the same
 As the Blackbeard sails off burning (me033a), its smoke was gone and its fire showed only before the hull. Half of their strips are drawn at
 once and half filed by depth, with sheets of painted sky filed too, so clouds drawn before the first strip came out pale under
 those. On that map such strips wait as on the world map, from 100 units off: nearer smoke, behind Baltor's close-up, darkened him
-when it waited (`skies_strip_waits`; Mac, 2026-12-31, on 9a69c89e).
+when it waited (`skies_strip_waits`; Mac, 2026-12-31, on 9a69c89e). The burning ship of the fleet after the Draco (me247a, tick 71380)
+lost its fire, its smoke and the swirls of wind round it the same way, in 2.2.0 too; its strips wait as well, and
+so do its quads drawn at once, as in a battle (`skies_effects_wait`; docs/weather.md): with the strips alone the picture was as before
+(Mac and Windows, 2026-12-31, e6e6efd8). They are drawn before the last sorted lists (9), each of which comes after a quad that writes depth over the whole
+picture. The other lists don't wait there, as they do in a battle: those of lit models end in a draw without depth, and after the clouds they left the
+sky dark round white shapes (c25f5049, ticks 6500 to 6860). A painted cloud drawn over the whole screen writes depth there too, so it is kept back
+with them (tick 8150: before it, the fire showed only through its holes). The sheets of mist round the camera, 630 to 2,180 across at 290 to 730, are not
+kept back, and with weather they are left out when they come after the clouds, as most do: they lay pale over a storm and hid its rain (tick 6180;
+`skies_mist_round_camera`, `skies_mist_left_out`). Bluheim's glow is as wide for its distance, but 2,280 and more away.
+The puffs round Bluheim (ticks 8020 to 8072) are drawn after the clouds too, and were nearly white in a storm; some crossed that limit as they grew, and blinked. So only the mist's own set, of 20
+pictures, is left out, and a grey picture added to the scene is darkened by `skies_mist_shade` (`effect_quad_draw_input`): near-white went from 7.5 to 0.4 percent of the picture at
+tick 8056. The fire and the glows there are coloured or blended by alpha, and stay as they were (Mac, 2027-01-01).
 
 In a field the clouds are laid at the tick's first switch to 2D, which comes with the shadow volumes, before the sorted see-through lists.
 A scene without a shadow has no such switch, so there they came last. On the Little Jack's bridge (me033a, ticks 28,132 to 30,389 of a first
 visit) the glass of the windows had written its depth by then, and in a storm they showed the plain blue sky, its painted clouds left
 out. In a room the clouds are now laid before those lists either way (`skies_real_clouds_before_sorted`; found on Windows, 2026-12-31,
 e2bdf81c).
+Under the open sky they still come last in such a tick, since those lists hold sheets of painted sky too, but what writes no depth is played after them
+(`skies_lists_wait_for_clouds`), whole lists of it and none with a piece of sky: Upper Valua's gantry and railings were painted over in first person
+whenever no shadow was in view, a third of a walk through me107a (Mac, 2027-01-01).
+Some places draw a layer of their sky from a task that runs after the lists (me002c, radius 2,472), and it came over clouds laid before it. There, by the tick
+before, nothing waits and the clouds come last as they did.
 
 Valua's land ends in clear air, its underside at -103 to -177 where the sea of cloud lies at -420. The game hid that in haze as dark as its fog;
 before the pale sea it was a hard grey edge (Mac, 2026-12-26, 39b0c5e0). On the world map land partly lost in a fog that dark
@@ -195,6 +214,14 @@ applies over them. Besides the default (the world map's), there is one so far:
   nothing changed there.
 - **Glacia from inside** (route 123): none either, for it lies under the ice: a pale blue haze above the city, and in me123c the
   blinding white that Fina can't see through (Mac, 2026-12-26, 3c59f40e with snow). No weather comes with them there.
+- **The Great Silver Shrine** (route 28): none, and no weather. It is above the planet. In me028a the planet is two models of radius 21,722 that pass
+  for the sky, before a shell of swirling cloud (10,861, blended, 2,970 away) that doesn't: the clouds went over the swirl and darkened it, 72 of 255 a
+  pixel off, and a storm rained there. With `opacity` 0 all 38 pictures are the plain game's. Outside the windows of me028b is
+  the same green, which the clouds had replaced (Mac, 8115b4b1, 2027-01-01).
+- **Deep Sky** (route 127, me127a and me127b): none, and no weather. It has dark, swirling cloud of its own. Ours were white sheets with holes in the
+  vortex and lay over the fading ship, and both clouds and rain came into the ship's room; over the mud there was a pale haze, and storm sky
+  in its place with `--weather`. With `opacity` 0, 41 of 42 pictures (ticks 340 to 780) are the plain game's and one is a single step off, in
+  a storm too (Mac, dae3bd5c, 2027-01-01).
 - **The Dark Rift from inside** (route 122): no real clouds, since 2026-12-26 (`opacity` 0). The inside is tunnels and
   curtains of painted cloud on every side, and the level sea of cloud stood in them up to the ship's masts: at the way in and in
   the grey tunnel the ship was gone (Mac, 3d6668ed). `SKIES_REAL_CLOUDS="opacity=0.75,soft=1"` brings back what there was:
@@ -434,6 +461,85 @@ whole picture on an Odin 2, before and after (2c1e36aa and 35abf0a5 with `abs(cl
 of 16.2, 15.8; at a storm's rim 3.10, 2.81 of 16.4, 16.1; by the tornadoes 2.76, 2.51 of 14.2, 14.0; with the clouds alone 0 to 0.15 less. On an Odin 3 0.07 to 0.15 ms less in most places. No
 pixel of the pictures at the ticks differs by more than 1 of 255. A cloud's share of what lies behind can come out below 0, so the test is for its size: without that there were bright dots in clear skies.
 
+**The open sky is drawn apart from what stands before it** (`Open`, 2026-12-31): two draws in place of one, each at the depth from which on all counts as sky (`sky_edge`), and the depth
+test gives each pixel to one of them. The sky's has no code of the scenery, its fog or the storm's tint, and reads no depth; the other's text is what one draw had. Scenery wholly lost in the fog stays with
+the other, by its depth. One draw as before with MSAA (an edge's pixel would be drawn by both), for a picture with heat, snow or a debug view, until both are built, and with `SKIES_REAL_CLOUDS=split=0`.
+`tools/scene/clouds` draws both ways (a job's `whole`: one draw): 14 pictures of fair skies, storms, the sun breaking through and islands with their edges came out the same to the pixel.
+In one app on both Odins (831f85ac, no ship traffic, `split=0` and 1 in turn, three runs each), `EFB B` and the whole picture in ms:
+
+| | Odin 2, one draw | two | Odin 3, one draw | two |
+|---|---|---|---|---|
+| By Sailors' Island | 2.09 of 13.96 | 1.59 of 13.45 | 0.68 of 5.10 | 0.65 of 5.08 |
+| Far from the storms | 1.90 of 11.41 | 1.39 of 10.91 | 0.63 of 4.32 | 0.60 of 4.29 |
+| At the map's edge | 3.08 of 16.59 | 2.06 of 15.64 | 0.83 of 5.79 | 0.77 of 5.81 |
+| Over land | 2.81 of 15.82 | 2.16 of 15.15 | 0.84 of 5.95 | 0.81 of 5.91 |
+| Under a storm | 2.47 of 14.89 | 2.15 of 14.57 | 1.11 of 5.71 | 0.98 of 5.57 |
+| At a storm's rim | 2.81 of 16.12 | 2.22 of 15.54 | 1.01 of 7.05 | 0.98 of 7.03 |
+| By the tornadoes | 2.51 of 13.97 | 2.14 of 13.63 | 0.94 of 5.26 | 0.89 of 5.23 |
+| The clouds alone, by Sailors' Island | 1.78 of 8.81 | 1.31 of 8.35 | 0.61 of 3.77 | 0.58 of 3.71 |
+
+All 62 pictures are the same on the Odin 2 and within 1 of 255 on the Odin 3. The four shaders took 0.15 to 0.29 s each to build on a first start.
+On the Mac 33 pairs of place and look (the world map in fair weather, storm and drift, a cloud wall, the tornadoes, snow, heat, a room with a window, a town, a battle; handheld, cel shading, bloom and
+rays, 120 fps) are the same to the pixel by day, and within 1 of 255 at night (63ffb514, 2027-01-01).
+
+**Near stones have a shader of their own on a handheld** (`Near`, `Beyond`, 2027-01-01). In the rock field the composite was the dearest it is anywhere: 4.3 ms of an Odin 2's picture with the storms
+adrift, at (1400, 1365), where 72% of the picture is stone. Leaving parts of it out told why: without the fog's code 1.4 ms less, though 97.5% of that scenery has no fog on it, and without the
+search round a pixel 1.1. Code that hardly any pixel runs cost them all, as with the ice in the rocks' shader ([rocks.md](rocks.md)). So what stands nearer than three quarters of where the tick's nearest
+fog begins (1,110 units there, `GXSetFog`) is drawn with a text that has no fog in it, and the rest with the full one, which throws away the sky's pixels it meets. The viewport's depth range gives both draws
+their depth. Only in a field of stones (`ManyStones`): by Sailors' Island, mostly open sky, the draw more cost 0.3 ms. Three things more no longer run where they change nothing: the sun's glare on near scenery while no sun shows, the place and the way a pixel faces while no lightning burns, and of the 36 samples
+looked at round a pixel the four that were already known not to match, and the corners' when a side has a nearer one. And `split` was 0 over the world map until then: it had been written into the Dark Rift's settings
+alone, so the open sky's own shader (above) was timed with the switch and never drew in a game. The same had happened to `mist`, the veil in a cloud wall (above).
+
+| Odin 2, drift, ms a picture | composite (`EFB B`) | whole |
+|---|---|---|
+| before (995eef02) | 4.27 | 19.99 |
+| what no longer runs | 3.44 | 19.17 |
+| and the open sky apart | 2.79 | 18.50 |
+| and near stones apart | 1.82 | 17.54 |
+
+What ships (5e89be9a against 995eef02), one run each after a warm one, so a tenth or two is noise:
+
+| ms a picture | Odin 2 before | after | Odin 3 before | after |
+|---|---|---|---|---|
+| Rocks, drift | 19.73 | 17.21 | 6.75 | 6.62 |
+| Rocks, storm | 16.26 | 15.35 | 6.23 | 6.03 |
+| Sailors' Island, drift | 19.13 | 18.54 | 6.69 | 6.80 |
+| Open water, drift | 15.25 | 14.69 | 5.07 | 5.36 |
+| Tornadoes, drift | 13.32 | 13.08 | 4.79 | 4.89 |
+
+So on the Odin 3 the draws apart pay only among the stones, and cost up to 0.3 ms elsewhere, which it has to spare (a tick is two pictures in 33.3). At open water near stones had their own draw as well: 1,000 are in sight there.
+Of 15 pictures a place on each, no more than 51 pixels of 2 million differ, by 1 of 255.
+
+**A handheld's march has Valua's darkness once a ray** (`nightfall`, 2027-01-01). By Sailors' Island with the storms adrift an Odin 2 still took 37 ms of graphics work a tick, of the 33.3 there are, 15 of
+them the march. Leaving parts of it out told why again: without the code of the darkness 1.5 to 2.3 ms a picture less, far from Valua, where it changes nothing. The world comes round, so some ray of
+nearly every picture (94% of random ones) could meet it, and a march without that code can't be chosen by the picture. What was tried, on the Odin 2, ms a picture for the march by Sailors' Island, over open water
+and with Valua 5,000 ahead:
+
+| | Sailors' | open water | Valua ahead |
+|---|---|---|---|
+| as it was | 7.68 | 6.22 | 8.86 |
+| two marches over one picture, one without that code and lightning's for the rays that need neither (78506777) | 7.70 | 7.51 | 10.27 |
+| one march, the code passed over by rays that don't come near (cd24e710) | 8.36 | 6.53 | 9.40 |
+| what of it is the ray's worked out once, the rest at each step | 7.57 | 6.12 | 8.27 |
+| **all of it once a ray, after the march, by the middle of what the ray met** | 5.35 | 4.05 | 6.15 |
+| and lightning's glow in the same way (1d03a16a) | 5.29 | 4.41 | 6.43 |
+
+(The march by Sailors' Island is `march_carded`, which has the tornadoes' code and which the two marches did not touch: see which pipeline a place takes before changing one.) The last but one is what ships, and lightning
+stays in the march. `nightfall` takes the strike's light out before it dims the clouds and puts it back, or a strike over Valua hardly lit them. A ray that lies half in the dark and half beyond it has a middle that is in neither,
+and there a pale line lay along the far edge of the dark on the cloud sea: seen from outside, what lies beyond is dimmed first. Test scene: `valua-handheld.json`.
+
+| 2e4e91d4 against 9c88ce2e, drift | Odin 2, march | a tick | Odin 3, march |
+|---|---|---|---|
+| Sailors' Island | 7.69, 5.29 | 37.6, 32.8 | 2.10, 2.13 |
+| Open water | 6.36, 4.20 | 29.3, 25.0 | 1.57, 1.46 |
+| Valua 5,000 ahead | 8.84, 6.20 | 34.8, 29.5 | 1.90, 1.83 |
+| The rocks | 5.54, 3.88 | 34.9, 31.6 | 1.41, 1.43 |
+| The tornadoes | 7.46, 5.40 | 26.4, 22.3 | 2.26, 2.22 |
+| Inside the darkness | 4.22, 2.39 | 17.9, 14.3 | |
+
+Far from Valua no picture differs by more than 8 of 255. With it ahead 1.1% of the pixels do, by 29 at most, along the edge of the dark patch and the rim of the dark clouds; side by side they look the same, and over eight ticks
+toward it nothing flickers. A computer's march is as it was.
+
 **In a storm the composite has no code of the sun and the lightning either** (`Sunless`, 2026-12-30): a third text, for a picture with weather in which no sun is to be seen and no strike burns. It came with
 two more of the kind, the rain's and the wet's ([weather.md](weather.md)) and the sun shafts' over real clouds ([god-rays.md](god-rays.md)). All of a picture in ms, every look on:
 
@@ -453,6 +559,8 @@ has none that lies as far, and each of its pixels looked at the 36 samples round
 fewer than 1 pixel in 100 needs it. In the storm without the rocks the Odin 2 keeps 60 pictures a second on a flight where it showed 35; with them it stays near 30, at 23 to 26 ms a picture.
 Of the 4 to 5 ms left there the rain is 0.6 to 1.1: its drops 0.2 to 0.4, and its full-screen piece, the wet ground, 0.4 to 0.8, though on the world map only the ship is near enough to look wet.
 Having that piece leave a far pixel before it reads the normals saved nothing on either Odin, nor in a battle on a wet deck (97e3d9cf, taken out again): the cost is in drawing it at all.
+So the depth test does it (2027-01-01): the wet is drawn at the depth where it ends, 11 boxes of rain off, and only what is nearer runs its shader at all; a drop is drawn at its own depth, and reads neither depth nor normals
+any more. Snow, leaves and lightning stay as they were. Three places by two sizes of box came out the same to the pixel in the test scene, a ship's wet deck among them (`unsorted` is the shader that looks for itself).
 
 No pixel of 30 pairs of pictures on either chip differs by more than 1 of 255. Snow and the desert's heat keep the longer shader and were not timed.
 
@@ -499,7 +607,8 @@ lamp. Its colour is the material's times its little picture's (pale yellow for t
 it does the tower. What cuts it is read back through the projection the lamp's own model was drawn under: ships have a nearer far plane
 than the frame's, and read with the frame's a hull 113 units off seemed 125, so a bow lamp shone through the stern. The cloud and haze before it are what the march found on the tower beside the lamp. Where no clouds are drawn the
 game's own cones stay, a white lamp stays white (so do the opening's searchlights, whose palette is a pale yellow; a strong colour in a palette
-counts, as the red of the Delphinus's alarm lamps), and a floodlight looked into from near by stays the game's. `SKIES_BEAMS="name=value,..."`
+counts, as the red of the Delphinus's alarm lamps), and a floodlight looked into from near by stays the game's. In a battle no
+cone is taken for a beam: a blast's column of light is one, and was missing from a deck fight in a storm (tick 3480, 2ebe3593). `SKIES_BEAMS="name=value,..."`
 sets `strength`, `reach`, `width`, `lamp` and `white`; `SKIES_BEAMS_TRACE` logs each beam model once. The test scene draws
 them too (`beams` in a job of `tools/scene/clouds/render.js`).
 

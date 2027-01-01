@@ -22,5 +22,6 @@ extern int skies_language_script_value(void);
 extern int skies_language_fan_text(void); /* a player's words, of any length (decision 0058) */
 extern const char *skies_language_string(const char *us);
 extern const char *skies_language_text_at(unsigned int address, const char *us);
+extern const char *skies_language_wide_character(const char *us);
 
 #endif

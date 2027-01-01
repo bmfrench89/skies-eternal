@@ -15,6 +15,8 @@ path = "src/lib.rs"
 scene = ["dep:skies_scene"]
 launcher = ["dep:skies_launcher"]
 traffic = ["dep:skies_traffic"]
+# The launcher's notice of a newer version, for the systems cmake/SkiesRust.cmake names.
+new-version = ["skies_launcher?/new-version"]
 
 [dependencies]
 skies_scene = { path = "../scene", optional = true }

@@ -35,6 +35,7 @@
 
 #include "../../formats/retail_data.h"
 #include "../../host/platform.h"
+#include "../dialogue/auto_advance.h"
 #include "../saves/auto_save.h"
 
 #include <stdbool.h>
@@ -359,6 +360,7 @@ static void everything(SkiesState *state) {
         skies_weather_restart();
         skies_cloud_walls_restart();
         skies_real_clouds_restart();
+        skies_companion_restart();
     }
 }
 
@@ -462,6 +464,7 @@ int skies_state_put_back(const SkiesStateHeader *header, const uint8_t *data) {
         skies_gx_memory_written(skies_retail_symbols[i].host, skies_retail_symbols[i].host_size);
     }
     skies_vi_restart_tick();
+    skies_auto_dialogue_reset(); /* the restored page gets a fresh reading interval */
     /* The whole scene is new. Right after an install or an update few of its shaders are compiled, and
      * the first picture would lack what they draw: the one before it stays until they are. */
     aurora_whole_frame();

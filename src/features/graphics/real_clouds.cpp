@@ -92,6 +92,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../extern/aurora/lib/webgpu/gpu_prof.hpp"
@@ -107,12 +108,15 @@
 extern "C" {
 #include "platform.h"
 extern unsigned char party_route[]; /* +0x04: the route's mode word (99: the world map; task_run_deferred_queue), +0x08: its letter */
+extern unsigned char *player_actor; /* the player (retail layout: its place at +0x38) */
 extern float (*matrix_stack_top)[4];     /* the matrix stack's top (src/engine/render/matrix.c) */
 void skies_gx_end(void);             /* src/sdk/gx_draw.c */
 extern unsigned int skies_wall_mist;
 extern int skies_cloud_walls_on;     /* look_hooks.h: the walls hand themselves over (cloud_walls.cpp) */
 extern float skies_weather_sight(void); /* weather.cpp: how many times as far as the game one sees over the world map */
 int skies_player_indoors;            /* look_hooks.h: the player is in a house of a town */
+static bool battle_elsewhere;        /* the last tick was in a spell's own surroundings */
+unsigned int skies_battle_stage;     /* look_hooks.h: whether a battle's stage ran and shows */
 int skies_strips_wait;               /* look_hooks.h: near things without depth are drawn after the clouds */
 extern int main_mode;                /* 7: a battle */
 }
@@ -124,6 +128,7 @@ namespace {
 bool wanted; /* --real-clouds is given, or its row is on in the options */
 bool enabled; /* and its shaders are built: it is drawn (skies_real_clouds_frame_begin) */
 constexpr int WorldMapRoute = 99;
+constexpr unsigned StageRan = 1; /* skies_battle_stage with that alone (look_hooks.h's SKIES_STAGE_RAN): a stage that ran and shows nothing */
 /* The smallest bounding sphere a backdrop has (skies_real_clouds_sky_model): between the
  * largest scenery that held the camera, the hull of Alfonso's ship in the opening (1,037; for some frames
  * round 3200 the camera is well inside its sphere, and at the far plane the clouds covered it: Mac,
@@ -143,6 +148,28 @@ constexpr PaintedOnSky painted_on_sky[] = {
     {201, 169.7f, false}, /* the opening's moon, 1,116 to 1,436 away */
     {201, 174.9f, true}, /* the 77 painted clouds behind Fina's ship, 292 to 3,279 away */
 };
+
+/* Layers of a field's sky whose middle is farther from the camera than half their radius, so that the test in
+ * skies_real_clouds_sky_model took them for scenery: the clouds and the storm's sky stopped at them wherever their painted
+ * cloud is solid, in ragged holes. By route and radius, for as large a model as far off its middle is a wall, a cave or a
+ * mountain in me109a, me116h, me125d and me246a. Of the disc's 257 scenes only these two towns' tore the sky (--real-clouds, Mac,
+ * 2027-01-01; a player's report, itsendymion/skies-eternal#7). */
+struct SkyLayer {
+    int route;
+    float radius;
+};
+constexpr SkyLayer sky_layers[] = {
+    {107, 6495.5f}, /* Upper Valua, looking up in first person: its middle is 3,857 away */
+    {107, 702.1f},  /* and smaller painted pieces low in the same sky, from the square and the east street */
+    {107, 410.1f},
+    {107, 460.1f},
+    {2, 1847.2f},   /* Pirate Isle */
+};
+
+/* A piece of painted land that is left out wherever the clouds are drawn: a dark slope low in Upper Valua's east street, which fades into the
+ * game's black below the town. Before the pale clouds it was a dark smudge, in the ticks that draw it after them (me107a, tick 1612; Mac,
+ * 2027-01-01). */
+constexpr SkyLayer under_clouds[] = {{107, 869.18f}};
 
 /* The opening's sky is a ring of pieces, of radius 1,697, 3,394 and 3,693, most of which don't hold the
  * camera, and a storm then showed only through a hole in them. The next largest model of its scenes is
@@ -164,6 +191,8 @@ struct Room {
 };
 constexpr float Holds = 1.0f;
 constexpr Room rooms[] = {
+    {5, 127.6f, 0.65f}, /* the station of Lower Valua, for the way out, with the camera still in it: all of 1,922 ticks with it inside, none of
+                         * 6,856 outside (Mac, 2027-01-01); the rest of its ticks are by places */
     {201, 90.6f}, /* the bridge of Alfonso's ship: frames 3485 to 4174, 5300 to 6495 and 7145 to 7205 of the
                    * opening, every one of them and no other to 8,998 but 2266 and 2267 (Mac, 2026-12-25) */
     /* Cabins of cutscenes that go outside as well (samples in the room and outside, Mac, 2026-12-30). */
@@ -211,9 +240,37 @@ constexpr IndoorScenes indoor_scenes[] = {
     {34, "acdfghi", true}, /* the Delphinus: the bridge, the hall and the engine room; b and e are its deck */
     {35, "adefghi", true}, /* and again; b is its deck */
     {103, "c", false},     /* closed corridors */
+    {106, "ac", false},    /* Valua's sewers and the Catacombs' room (b is the Coliseum): the sewer is one model of radius 3,224.9,
+                            * and once the camera was within half of that of its middle it rained there (Mac, 2027-01-01) */
     {126, "e", false},     /* a cabin in a shaft */
     {235, "a", true},      /* a hut */
 };
+
+/* Scenes in the open whose fog is darkness, not the colour of their sky: the route and its scenes' letters. The fog fill
+ * turned Lower Valua's rock walls, black on high, into pale blue sky and cloud (--real-clouds, Mac, 2027-01-01). */
+struct DarkScenes {
+    int route;
+    const char *letters;
+};
+constexpr DarkScenes dark_scenes[] = {
+    {5, "ab"},
+};
+
+/* Whether the scene now loaded is one of dark_scenes (not in a battle). */
+bool dark_scene() {
+    if (main_mode == 7) {
+        return false;
+    }
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    const char letter = char(party_route[8]);
+    for (const DarkScenes &scenes : dark_scenes) {
+        if (scenes.route == route && letter != 0 && strchr(scenes.letters, letter) != nullptr) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /* The entry of indoor_scenes for the scene now loaded, or null (in a battle too). */
 const IndoorScenes *indoor_scene() {
@@ -238,7 +295,55 @@ constexpr Room halls[] = {
     {131, 4242.6f},                 /* me131h, once the camera has moved to its middle */
     {131, 3171.0f}, {131, 3374.7f}, /* me131c */
     {131, 2404.1f},                 /* me131d */
+    /* The far bank behind Upper Valua's square, dark land with small lights, and the rock face behind the houses: taken for sky, the bank's
+     * see-through part was left out in a storm from 1,557.4 away on, over most of the square; the rock's would be from 1,607.4
+     * (me107a, Mac, 2027-01-01). */
+    {107, 3114.81f}, {107, 3214.85f},
 };
+
+/* Rooms no model tells of, by where the player stands: the route, its scenes' letters and a box of the map. */
+struct Place {
+    int route;
+    const char *letters;
+    float from[3], to[3];
+};
+constexpr Place places[] = {
+    /* The roofed station in Lower Valua (me005b), from its far end to the end of the passage before its door, which is at z -165 to -172.
+     * Its walls are drawn outside too, and the camera hangs back outside the door at times (Mac, 2027-01-01). Its floor is at 0; the
+     * walkway over the passage, at 32, is in the open. With the camera still in there it has a row in rooms as well. */
+    {5, "b", {190.0f, -10.0f, -290.0f}, {274.0f, 16.0f, -133.0f}},
+};
+
+/* Whether the player stands in one of places; `near_one`: whether the scene has one at all. */
+bool in_place(bool *near_one = nullptr) {
+    if (near_one != nullptr) {
+        *near_one = false;
+    }
+    if (main_mode != 6 || player_actor == nullptr) {
+        return false;
+    }
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    const char letter = char(party_route[8]);
+    for (const Place &place : places) {
+        if (place.route != route || letter == 0 || strchr(place.letters, letter) == nullptr) {
+            continue;
+        }
+        if (near_one != nullptr) {
+            *near_one = true;
+        }
+        float at[3];
+        memcpy(at, player_actor + 0x38, sizeof(at));
+        bool inside = true;
+        for (int i = 0; i < 3; i++) {
+            inside &= at[i] >= place.from[i] && at[i] <= place.to[i];
+        }
+        if (inside) {
+            return true;
+        }
+    }
+    return false;
+}
 
 struct Tunables {
     float deck_base, deck_top;   /* the cloud sea's slab: altitudes (world map) or above the */
@@ -273,6 +378,7 @@ struct Tunables {
     float beams;      /* 1: lamps' beams are light in the air, drawn after the clouds (light_beams.cpp) */
     float mist;       /* without banks: how much of the painted cloud over the picture is left while the ship is in a wall; 1: that and the sheets as the game has them */
     float cards;      /* 1: a handheld draws the tornadoes first and lays them among its clouds (CardShader); 0: one march with all their code. Read once */
+    float split;      /* 1: the open sky is drawn apart from what stands before it, by a shorter shader (Open); 0: one draw */
 };
 /* The world map: the Little Jack flies between -150 and 150 (lbl_80349E04,
  * lbl_80349E00), above a sea of cloud and under open sky. The default elsewhere too. */
@@ -285,6 +391,7 @@ constexpr Tunables Default = {
     .extinction = 0.02f,
     .keep_sky = 0.0f, .tint_r = 1.0f, .tint_g = 1.0f, .tint_b = 1.0f, .soft = 0.0f, .opacity = 1.0f,
     .fog_fill = 1.0f, .smooth = 0.0f, .share = 4.0f, .grain = 1.0f, .disc = 1.0f, .walls = 0.0f, .beams = 1.0f,
+    .mist = 0.4f, .cards = 1.0f, .split = 1.0f, /* each was given to DarkRift alone at first, and was 0 everywhere else */
 };
 /* The Dark Rift from inside (route 122): none of it. The game's own inside is tunnels and curtains of
  * painted cloud on every side, and a level sea of cloud stood in them up to the ship's masts and hid it at the
@@ -300,11 +407,18 @@ constexpr Tunables DarkRift = {
     .extinction = 0.02f,
     .keep_sky = 1.0f, .tint_r = 0.5f, .tint_g = 0.4f, .tint_b = 0.56f, .soft = 0.0f, .opacity = 0.0f,
     .fog_fill = 1.0f, .smooth = 0.0f, .share = 4.0f, .grain = 1.0f, .disc = 0.0f, .walls = 0.0f, .beams = 0.0f,
-    .mist = 0.4f, .cards = 1.0f,
+    .mist = 0.4f, .cards = 1.0f, .split = 1.0f,
 };
 /* Glacia (route 123) lies under the ice: no clouds and no weather there either. Its sky is a pale blue haze, blinding
  * white where Fina says how hard it is to see (me123c), and clouds took both away (Mac, 2026-12-26). */
 constexpr int GlaciaRoute = 123;
+/* The Great Silver Shrine (route 28) is above the planet, and its one open scene (me028a) has the game's own swirl of cloud round the planet:
+ * clouds went over it and darkened it, and with --weather it rained there. Outside the windows of its walkway (me028b) is the same green, and the rest
+ * are closed rooms (Mac, 2027-01-01). */
+constexpr int SilverShrineRoute = 28;
+/* Deep Sky (route 127) is under everything, a dark world of grey and brown cloud of the game's own. Ours stood as white sheets with holes in the vortex,
+ * over the ship as it fades and in its room, where it rained as well, and with --weather the mud below was storm sky (me127a and me127b, Mac, 2027-01-01). */
+constexpr int DeepSkyRoute = 127;
 /* A ship battle (this route and up: ship_battle_running) has a painted sky of its own, sheets some 16,000 off that are drawn lit and
  * so not taken for one without --weather. The clouds were then marched before them, from a height left by the last place with a
  * sky, and hid the ships in grey (Draco's battle, 530: Mac, 2026-12-31, the same in 2.1.0 as in e8062a5f). */
@@ -345,6 +459,7 @@ const Tunable tunables[] = {
     {"disc", &Tunables::disc},
     {"walls", &Tunables::walls},         {"beams", &Tunables::beams},
     {"cards", &Tunables::cards},
+    {"split", &Tunables::split},
     {"mist", &Tunables::mist},
 };
 
@@ -369,7 +484,7 @@ void lighten(Tunables &tunables) {
 void tune_for(int route, bool weather) {
     t = route == DarkRiftRoute ? DarkRift : Default;
     const bool intro = std::find(std::begin(IntroRoutes), std::end(IntroRoutes), route) != std::end(IntroRoutes);
-    if (route == GlaciaRoute || route >= FirstShipBattleRoute || (weather && intro)) {
+    if (route == GlaciaRoute || route == SilverShrineRoute || route == DeepSkyRoute || route >= FirstShipBattleRoute || (weather && intro)) {
         t.opacity = 0.0f;
     }
     if (skies_handheld()) {
@@ -439,16 +554,22 @@ float drawn_projection[16];
 float drawn_far;
 uint32_t rooms_drawn; /* those of `rooms` drawn since the last pass, a bit each */
 uint32_t walls_drawn; /* and those whose wall was */
+bool in_list, list_muted, list_large; /* skies_list_over_clouds */
+bool list_writes;                     /* and a draw in it writes depth: skies_list_writes_no_depth */
 bool sky_model;      /* inside a backdrop model's draw (src/engine/render/chunk_cpu.c) */
 bool painted_cloud;  /* and that is one of painted_on_sky's clouds */
+bool under_cloud;    /* and that is one of under_clouds */
 bool field_model;    /* inside any model's draw through chunk_cpu_draw_model_plain */
 unsigned sky_draws;  /* its primitives since the last post pass */
+/* Whether a field's sky was all drawn before its sorted lists were played, this tick and the last (skies_lists_wait_for_clouds). */
+bool lists_played, sky_after_lists, sky_passed, sky_before_lists;
+unsigned sky_at_lists; /* sky_draws as they were played */
 float last_rows[9]; /* last frame's view rotation, unit rows */
 bool have_rows;
 
-/* Whether this tick is in a room, by what it has drawn so far: one of `rooms`, a scene of indoor_scenes or a house of a town. */
+/* Whether this tick is in a room, by what it has drawn so far: one of `rooms`, a scene of indoor_scenes, a house of a town or one of places. */
 bool in_room() {
-    return (rooms_drawn & ~walls_drawn) != 0 || indoor_scene() != nullptr || skies_player_indoors != 0;
+    return (rooms_drawn & ~walls_drawn) != 0 || indoor_scene() != nullptr || skies_player_indoors != 0 || in_place();
 }
 
 /* Game thread: the route and world up the camera height was latched for, and that
@@ -489,6 +610,8 @@ struct Payload {
     uint32_t twist;  /* whether a tornado can be in the picture (tornado_in_view) */
     uint32_t smooth; /* Tunables::smooth */
     uint32_t plain;  /* 1 where the composite needs none of its rarer code (CompositeShader's Plain), 2 where no sun or lightning either (Sunless) */
+    uint32_t split;  /* Tunables::split: such a picture's open sky by a shader of its own */
+    float near_edge; /* the depth at which the nearest fog of the tick begins, or -1: scenery before it by a shader of its own (Near) */
     aurora::gfx::Range before; /* ResolveShader's Before: the camera of the picture before */
     uint32_t number;           /* of the picture, one more than that one's */
 };
@@ -503,6 +626,25 @@ uint32_t composite_kind(const float *params) {
     const bool sun = params[79] * (1.0f - params[Weather]) > 0.001f;
     const bool lightning = params[Weather + 23] > 0.0f || params[Weather + 31] > 0.0f;
     return params[Weather + 1] > 0.5f && !sun && !lightning ? 2 : 1;
+}
+
+/* Where the nearest of the tick's fogs begins (GXSetFog), in view units: `fog_from` this tick's so far, `fog_before` the last one's, which can
+ * still be set, and `clear_to` what the tick's clouds go by, in its replays too. */
+constexpr float NoFog = 1e9f;
+float fog_from = NoFog, fog_before = NoFog, clear_to = NoFog;
+
+/* Payload::near_edge, by Params: -1 where there is no telling, and outside a field of stones. One draw more costs every pixel of open sky a
+ * look: by Sailors' Island 0.3 ms of an Odin 2's picture, where the stones' field saves 1.0 (2027-01-01). */
+constexpr int ManyStones = 1000; /* a dense field has some 3,000 in sight */
+float near_edge(const float *params) {
+    const int stones = skies_fine_rocks_drawn();
+    if (stones < ManyStones || clear_to <= 1.0f || clear_to >= NoFog || params[5] == 0.0f) {
+        return -1.0f;
+    }
+    /* The other way round view_distance_of. A fog that counts a place's distance along the look, not the view's depth, begins nearer off
+     * the picture's middle (GXSetFogRangeAdj): a quarter is taken off. */
+    const float g = 1.0f - params[4] + params[5] / (clear_to * 0.75f);
+    return std::clamp(params[6] > 0.5f ? 1.0f - g : g, 0.0f, 1.0f);
 }
 
 /* As many as the ink's: with --fps a tick makes several pictures (aurora's replays). */
@@ -528,7 +670,8 @@ wgpu::ComputePipeline cards_pipeline, march_carded, march_lean_twist;
 /* The storms as a map from above (map_storms in the march's shader), before a march with weather. */
 wgpu::ComputePipeline storm_map_pipeline;
 wgpu::BindGroupLayout noise_layout, halve_layout, sky_layout, storm_map_layout, march_layout, resolve_layout, smooth_layout, composite_layout;
-wgpu::ShaderModule composite_module, composite_plain_module, composite_sunless_module;
+wgpu::ShaderModule composite_module, composite_plain_module, composite_sunless_module, open_module, open_sunless_module,
+    near_module, beyond_module, near_sunless_module, beyond_sunless_module;
 wgpu::Texture noise;
 wgpu::TextureView noise_view;
 wgpu::Sampler noise_sampler, nearest_sampler, linear_sampler; /* the last two stop at a texture's edge */
@@ -1516,7 +1659,7 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
     var owed = 0.0;
     var near_edge = 0;
     // From deep inside the lasting darkness no far cloud is bright either, but for a rim near its edge.
-    let dark_here = 0.94 * smoothstep(0.35, 0.95, gloom_at(horizontal(o)));
+    let dark_here = select(0.94 * smoothstep(0.35, 0.95, gloom_at(horizontal(o))), 0.0, Lean);
     if (tall) {
         dt *= mix(1.0, select(0.35, 0.80, brisk), close);
     }
@@ -1569,9 +1712,9 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
             dt = min(dt, (l.top - l.base) * select(0.014, select(0.024, 0.036, t > 3500.0), brisk));
             continue;
         }
-        var gloom = 0.0;
+        var gloom = 0.0; // a handheld's march has it by the ray, once it is marched (nightfall)
         var rift = 0.0;
-        if (dens > 0.001 && p.night.w + rift_strength() > 0.0) {
+        if (!Lean && dens > 0.001 && p.night.w + rift_strength() > 0.0) {
             rift = storms_over(horizontal(w)).z;
             gloom = max(max(dark_at(horizontal(w)), 0.92 * rift) * (1.0 - smoothstep(10500.0, 13500.0, t)), dark_here);
         }
@@ -1698,9 +1841,11 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
                     lum = mix(lum, storm_sky_in(gloom) * vec3f(0.42, 0.50, 0.60), 0.8 * p.weather.x * (1.0 - dark));
                 }
                 // From in that darkness, or across it, no day shows at its far side, or it lies on the sea of cloud as a white band.
-                let hidden = max(dark_at(horizontal(p.cam.xyz)) * smoothstep(900.0, 3200.0, t), dark_across(horizontal(o), horizontal(dir), t));
-                lum = mix(lum, storm_sky_in(1.0) * vec3f(0.44, 0.42, 0.46), 0.92 * hidden * (1.0 - gloom));
-                if (gloom > 0.0) {
+                if (!Lean) {
+                    let hidden = max(dark_at(horizontal(p.cam.xyz)) * smoothstep(900.0, 3200.0, t), dark_across(horizontal(o), horizontal(dir), t));
+                    lum = mix(lum, storm_sky_in(1.0) * vec3f(0.44, 0.42, 0.46), 0.92 * hidden * (1.0 - gloom));
+                }
+                if (!Lean && gloom > 0.0) {
                     // Lit from below, most over the middle, where the city is.
                     var to = horizontal(w) - p.night.xy;
                     to -= p.front.xy * round(to / max(p.front.xy, vec2f(1.0)));
@@ -1736,6 +1881,52 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         }
         t += dt;
     }
+    return r;
+}
+
+// For a handheld: what the lasting darkness (Valua) takes from the clouds of a ray and the glow of the city under it, by the middle of
+// what the ray met. march_layer has it at each step on a computer, and its code there cost an Odin 2 1.7 to 2.6 ms a picture wherever
+// one was, far from Valua too.
+fn nightfall(r_in: Result, o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, deck: Layer, cu: Layer) -> Result {
+    var r = r_in;
+    if (p.night.w <= 0.0 || r.weight <= 1e-4) {
+        return r;
+    }
+    let t = r.dist / r.weight;
+    let at = horizontal(o + dir * t);
+    let here = dark_at(horizontal(o));
+    let gloom = max(dark_at(at) * (1.0 - smoothstep(10500.0, 13500.0, t)), 0.94 * smoothstep(0.35, 0.95, here));
+    let hidden = max(here * smoothstep(900.0, 3200.0, t), dark_across(horizontal(o), horizontal(dir), t));
+    if (max(gloom, hidden) <= 0.0) {
+        return r;
+    }
+    let alt = alt0 + dir_up * t;
+    let sea = alt < 0.5 * (deck.top + cu.base);
+    let hf = clamp(select((alt - cu.base) / (cu.top - cu.base), (alt - deck.base) / (deck.top - deck.base), sea), 0.0, 1.0);
+    let storm = clamp(r.storm / r.weight, 0.0, 1.0);
+    // Lightning is no day's light and stays as bright: dimmed with the rest, a strike over Valua hardly lit its clouds.
+    let flash = min(lightning(o + dir * t, storm), r.colour / r.weight);
+    var lit = r.colour / r.weight - flash;
+    // Seen from outside, what is past it is dark before what is in it: with the one less for the other, as march_layer has it at each
+    // step, a pale line lay along the far edge of the dark on the sea, where a ray's way is half in it and half beyond.
+    let night = storm_sky_in(1.0) * vec3f(0.44, 0.42, 0.46);
+    let past = select(0.0, 1.0 - smoothstep(0.0, 0.3, here), sea);
+    lit = mix(lit, night, 0.92 * hidden * past);
+    let dim = storm_sky_in(gloom);
+    var fair = dim * mix(0.7, 1.1, hf) * p.sunc.w * p.look.rgb;
+    // What light there is in a storm's cloud is the sky's, and so dims with it; on the sea below one some is the sun's, and goes.
+    let fades = dim / max(storm_sky(), 1e-4);
+    let own = fair * vec3f(0.86, 0.94, 1.08) * mix(0.22, 0.52, hf);
+    let under = select(lit * fades, max(lit - own / fades, vec3f(0.0)) * (1.0 - gloom) + own, sea);
+    if (!sea) {
+        fair = mix(fair, dim * vec3f(0.42, 0.50, 0.60), 0.8 * p.weather.x);
+    }
+    var lum = mix(mix(lit, fair, gloom), under, select(1.0 - (1.0 - storm) * (1.0 - storm), storm, sea));
+    lum = mix(lum, night, 0.92 * hidden * (1.0 - gloom) * (1.0 - past));
+    let to = to_night(at);
+    let below = select(1.0 - smoothstep(0.0, 0.40, hf), smoothstep(0.55, 1.0, hf), sea);
+    lum += Ember * gloom * p.night.w * below * select(0.17, 0.07, sea) * exp(-dot(to, to) / (1500.0 * 1500.0));
+    r.colour = (lum + flash) * r.weight;
     return r;
 }
 
@@ -2570,11 +2761,15 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
             res = march_layer(o, dir, alt0, dir_up, sc.x, sc.y, sc_whole, cu, jitter, res);
             res = march_layer(o, dir, alt0, dir_up, sd.x, sd.y, sd_whole, deck, jitter, res);
         }
+        res = nightfall(res, o, dir, alt0, dir_up, deck, cu);
 //@card         if (carded) {
 //@card             if (card_at < 1e9) {
 //@card                 res = meet_card(res);
+//@card                 ahead = before_card;
+//@card             } else {
+//@card                 ahead = before_card;
+//@card                 ahead = nightfall(ahead, o, dir, alt0, dir_up, deck, cu);
 //@card             }
-//@card             ahead = before_card;
 //@card             through = ahead.trans * card.a;
 //@card             near = Result(card.rgb * ahead.trans, 1.0, found_at * (ahead.trans - through), ahead.trans - through, 0.0, vec2f(1.0));
 //@card         }
@@ -3158,6 +3353,8 @@ const char *const CompositeShader = R"(
 // Plain is a constant (make_module): a picture without the desert's heat, snow or a debug view, which nearly all are, has a shader without
 // their code. On an Odin 2 laying the clouds over the scene took 5 to 6 ms, more than three times what the scene did (2026-12-29, 0223dd61).
 // Sunless is one more: such a picture deep in a storm, where no sun shows and no lightning strikes just then.
+// Open is the shader of the open sky alone, which the depth test picks out (sky_edge); the other then draws what stands before it.
+// Near is that for scenery nearer than any fog begins, without the fog's code, and Beyond has the rest of it: its draw meets the sky too.
 fn has_weather() -> bool {
     return Sunless || p.weather.y > 0.5;
 }
@@ -3189,6 +3386,12 @@ struct Corner {
     @location(3) @interpolate(flat) under: vec4f,   // in_weather's: the darkness here, how dim it is already, the most that stays white
 };
 
+// The depth from which on view_distance_of takes all for sky. Drawn there, the depth test tells the sky from the rest.
+fn sky_edge() -> f32 {
+    let g = p.misc.y - 2e-7;
+    return clamp(select(g, 1.0 - g, p.depth.z > 0.5), 0.0, 1.0);
+}
+
 @vertex
 fn vs(@builtin(vertex_index) index: u32) -> Corner {
     var corners = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -3203,8 +3406,8 @@ fn vs(@builtin(vertex_index) index: u32) -> Corner {
     let dim = 0.5 * (1.0 - smoothstep(0.2, 0.7, luma(st.sky.rgb))); // little, where it is dim already
     // Nothing stays white: the game's own banks of cloud and high streaks come down to the storm's.
     let most = 0.55 * mix(storm_sky(), min(storm_sky(), 0.40), dark);
-    return Corner(vec4f(corners[index], 0.0, 1.0), sun_seen(), vec4f(sky * vec3f(0.78, 0.86, 1.0), low),
-                  vec4f(horizon, select(0.0, 1.0, still)), vec4f(dark, dim, most, 0.0));
+    return Corner(vec4f(corners[index], sky_edge(), 1.0), sun_seen(), vec4f(sky * vec3f(0.78, 0.86, 1.0), low),
+                  vec4f(horizon, select(0.0, 1.0, still)), vec4f(dark, dim, most, max(p.strikes[0].at.w, p.strikes[1].at.w)));
 }
 
 // sky_toward (Common) from what the corners know of it.
@@ -3264,6 +3467,9 @@ fn with_sun(colour: vec3f, dir: vec3f, through_cloud: f32, open: f32, seen: f32)
     if (amount <= 0.001) {
         return colour;
     }
+    if (open <= 0.0 && seen <= 0.05) {
+        return colour; // near scenery while no sun shows: no glare spills over it, and all else is the sky's
+    }
     // The cloud sea by the horizon is all haze, and the glow lies on it as on the sky over it: without
     // that a low sun's ended in a level line where the sea began.
     // Softly in weather: on the Dark Rift's black wall and in a storm's rain the glow's own beginning was a level line.
@@ -3307,20 +3513,24 @@ fn with_sun(colour: vec3f, dir: vec3f, through_cloud: f32, open: f32, seen: f32)
 // The scene's colour in the weather: greyer and darker the deeper in a storm the camera is, and
 // what faces a strike of lightning lit by it. `n`: the pixel of aurora's normal target.
 fn in_weather(in: Corner, colour: vec3f, n: vec4f, uv: vec2f, vd: f32) -> vec3f {
-    if (p.weather.y > 1.5 || in.horizon.w > 0.5) {
+    let open = clamp(2.0 - p.weather.y, 0.0, 1.0); // between the two on the way through a door
+    if (open <= 0.0 || in.horizon.w > 0.5) {
         return colour; // under a roof: the storm is outside; or none stands here
     }
     // Over Valua the game has darkened its scenery already: it keeps what colour that left it.
     let dark = in.under.x;
     // Snow falls from a closed sky too, but the ice under it stays white.
-    let s = p.weather.x * (1.0 - 0.8 * dark) * (1.0 - 0.9 * snow_there().x);
+    let s = p.weather.x * (1.0 - 0.8 * dark) * (1.0 - 0.9 * snow_there().x) * open;
     let grey = mix(colour, vec3f(luma(colour)), 0.42 * s);
     let dim = in.under.y;
     let l = luma(grey);
     let most = in.under.z;
     let held = select(l, most + (l - most) * 0.25, l > most) / max(l, 1e-4);
     var c = grey * mix(1.0, held, s) * mix(vec3f(1.0), mix(vec3f(0.56, 0.62, 0.71), vec3f(1.0), dim), s);
-    c *= mix(vec3f(1.0), vec3f(0.90, 0.88, 0.94), dark);
+    c *= mix(vec3f(1.0), vec3f(0.90, 0.88, 0.94), dark * open);
+    if (Plain && in.under.w <= 0.0) {
+        return c; // no strike burns and no snow falls: where the place is and which way it faces is not asked
+    }
     let facing = n.xyz * 2.0 - 1.0;
     let ray = view_ray(uv);
     let at = p.cam.xyz + to_world(ray) * (vd / max(-ray.z, 1e-4) / p.row0.w);
@@ -3343,7 +3553,7 @@ fn in_weather(in: Corner, colour: vec3f, n: vec4f, uv: vec2f, vd: f32) -> vec3f 
             if (n.a > 0.9 && dot(facing, facing) > 1e-3) {
                 lit = 0.12 + 0.88 * max(dot(normalize(to_world(facing)), normalize(to)), 0.0);
             }
-            c += (grey * 1.5 + 0.10) * Lightning * lit * near * strike.at.w;
+            c += (grey * 1.5 + 0.10) * Lightning * lit * near * strike.at.w * open;
         }
     }
     if (snow_there().x > 0.12 && snow_there().y < 0.5) {
@@ -3431,13 +3641,50 @@ fn fs(in: Corner) -> @location(0) vec4f {
 // much and the two cancel. Leaving the sky out there made bright dots, up to 39 of 255 (by Sailors' Island, clouds alone: Mac, 2026-12-31, 35abf0a5).
 const Hidden = 0.002;
 
+fn sky_at(vd: f32) -> bool {
+    return Open || (!Near && is_sky(vd));
+}
+
+// The nearest of the samples round a pixel that lies as far as it does: how far from it (squared), which one, and its four's turn.
+struct Nearest {
+    away: f32,
+    at: vec2i,
+    turn: i32,
+};
+// Four of the 36 round it, by their turn: 0 to 8, row by row. Of two as near the earlier one counts, in whatever order they are looked at.
+fn look_near(near: ptr<function, Nearest>, k: i32, base: vec2i, q: vec2f, lo: vec2i, vd: f32) {
+    let c = base + 2 * vec2i(k % 3, k / 3) - vec2i(2);
+    let far = textureGather(0, dist_tex, nearest_smp, (vec2f(c) + 1.0) / vec2f(lo)).wzxy;
+    let same = select(abs(far - vd) < 0.1505 * max(min(far, vec4f(vd)), vec4f(1e-3)), vec4<bool>(sky_at(vd)), far >= vec4f(1e29));
+    let x = vec2f(f32(c.x), f32(c.x + 1)) - q.x;
+    let y = vec2f(f32(c.y), f32(c.y + 1)) - q.y;
+    let off = select(vec4f(1e9), x.xyxy * x.xyxy + y.xxyy * y.xxyy, same);
+    let least = min(min(off.x, off.y), min(off.z, off.w));
+    if (least < (*near).away || (least == (*near).away && least < 1e9 && k < (*near).turn)) {
+        let at = select(select(select(3, 2, off.z == least), 1, off.y == least), 0, off.x == least);
+        (*near).away = least;
+        (*near).at = c + vec2i(at & 1, at >> 1);
+        (*near).turn = k;
+    }
+}
+
 // The picture at a place in the frame: the clouds over the scene, or the sky.
 fn composed(in: Corner, pos: vec2f) -> vec4f {
     let full = vec2i(pos.xy);
     let nd = vec2i(textureDimensions(normal_tex));
-    var vd = view_distance_of(textureLoad(depth_tex, full, 0).r);
+    var vd = 1e30;
+    if (!Open) {
+        vd = view_distance_of(textureLoad(depth_tex, full, 0).r);
+    }
     var normal = vec4f(1.0, 0.5, 0.5, 0.0);
-    if (!is_sky(vd)) {
+    if (Beyond && is_sky(vd)) {
+        discard; // the open sky's own draw has it
+    }
+    if (Near) { // no fog comes so near, and only lightning asks which way a place faces
+        if (in.under.w > 0.0) {
+            normal = textureLoad(normal_tex, clamp(full, vec2i(0), nd - vec2i(1)), 0);
+        }
+    } else if (!sky_at(vd)) {
         normal = textureLoad(normal_tex, clamp(full, vec2i(0), nd - vec2i(1)), 0);
         if (debug_view() > 7.5) {
             return vec4f(fog_of(normal), normal.a, 0.0, 1.0);
@@ -3452,16 +3699,16 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         let vray = view_ray(uv);
         let dir = normalize(to_world(vray));
         var alt = 32767.0;
-        if (!is_sky(vd)) {
+        if (!sky_at(vd)) {
             let t = vd / max(-vray.z, 1e-4) / p.row0.w;
             alt = dot(p.cam.xyz + dir * t, p.up.xyz);
         }
         let a = u32(clamp(alt + 32768.0, 0.0, 65535.0));
-        return vec4f(f32(a >> 8u) / 255.0, f32(a & 255u) / 255.0, select(0.0, 1.0, is_sky(vd)), 1.0);
+        return vec4f(f32(a >> 8u) / 255.0, f32(a & 255u) / 255.0, select(0.0, 1.0, sky_at(vd)), 1.0);
     }
     if (debug_view() > 1.5 && debug_view() < 2.5) {
         let raw = textureLoad(depth_tex, vec2i(pos.xy), 0).r;
-        return vec4f(select(0.0, 1.0, is_sky(vd)), clamp(raw * 1000.0, 0.0, 1.0), clamp(raw * 1e6, 0.0, 1.0), 1.0);
+        return vec4f(select(0.0, 1.0, sky_at(vd)), clamp(raw * 1000.0, 0.0, 1.0), clamp(raw * 1e6, 0.0, 1.0), 1.0);
     }
     let lo = vec2i(textureDimensions(cloud_tex));
     let q = uv * vec2f(lo) - 0.5;
@@ -3473,10 +3720,13 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
     var cl: vec4f;
     var best_w = 1.0;
     var best = vec4f(0.0, 0.0, 0.0, 1.0);
-    if (is_sky(vd) && all(there >= vec4f(1e29))) {
+    if (sky_at(vd) && all(there >= vec4f(1e29))) {
         cl = textureSampleLevel(cloud_tex, linear_smp, uv, 0.0); // most of a picture: open sky, and nothing else round it
     } else {
-        let near = closeness_of(vd, there);
+        var near = select(vec4f(0.0), vec4f(1.0), there >= vec4f(1e29));
+        if (!Open) {
+            near = closeness_of(vd, there);
+        }
         let c0 = clamp(base, vec2i(0), lo - vec2i(1));
         let c1 = clamp(base + vec2i(1), vec2i(0), lo - vec2i(1));
         let s0 = textureLoad(cloud_tex, c0, 0);
@@ -3494,27 +3744,29 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         // sky has all of them, and laid over the ship they took a strip out of it (by Sailors' Island, tick 2725: Mac, 2026-12-28,
         // 02512862).
         // The 36 round it, four at a time: in a field of rocks a good part of the picture is grit that comes here.
-        var nearest = 1e9;
-        var found = base;
-        for (var k = 0; k < 9; k++) {
-            let c = base + 2 * vec2i(k % 3, k / 3) - vec2i(2);
-            let far = textureGather(0, dist_tex, nearest_smp, (vec2f(c) + 1.0) / vec2f(lo)).wzxy;
-            let near = select(abs(far - vd) < 0.1505 * max(min(far, vec4f(vd)), vec4f(1e-3)), vec4<bool>(is_sky(vd)), far >= vec4f(1e29));
-            let x = vec2f(f32(c.x), f32(c.x + 1)) - q.x;
-            let y = vec2f(f32(c.y), f32(c.y + 1)) - q.y;
-            let off = select(vec4f(1e9), x.xyxy * x.xyxy + y.xxyy * y.xxyy, near);
-            let least = min(min(off.x, off.y), min(off.z, off.w));
-            if (least < nearest) {
-                nearest = least;
-                let at = select(select(select(3, 2, off.z == least), 1, off.y == least), 0, off.x == least);
-                found = c + vec2i(at & 1, at >> 1);
-            }
+        var near: Nearest;
+        near.away = 1e9;
+        near.at = base;
+        near.turn = 9;
+        look_near(&near, 1, base, q, lo, vd);
+        look_near(&near, 3, base, q, lo, vd);
+        look_near(&near, 5, base, q, lo, vd);
+        look_near(&near, 7, base, q, lo, vd);
+        let x = 1.0 + min(f.x, 1.0 - f.x);
+        let y = 1.0 + min(f.y, 1.0 - f.y);
+        if (near.away > (x * x + y * y) * 0.9999) {
+            look_near(&near, 0, base, q, lo, vd);
+            look_near(&near, 2, base, q, lo, vd);
+            look_near(&near, 6, base, q, lo, vd);
+            look_near(&near, 8, base, q, lo, vd);
         }
+        let nearest = near.away;
+        let found = near.at;
         if (nearest < 1e9) {
             best = textureLoad(cloud_tex, clamp(found, vec2i(0), lo - vec2i(1)), 0);
         }
         cl = best;
-        if (is_sky(vd) && p.fog.w > 0.5) {
+        if (sky_at(vd) && p.fog.w > 0.5) {
             // Every sample round it is of scenery, as where land is half a step from wholly lost in the fog: what lies behind that is
             // the sky's cloud, and the bare sky in its place showed as bright dots along the line.
             for (var k = 0; k < 4; k++) {
@@ -3530,7 +3782,7 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
     if (debug_view() > 2.5 && debug_view() < 3.5) {
         return vec4f(cl.rgb, 1.0);
     }
-    if (is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
+    if (sky_at(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
         // Open sky: a clean gradient in the game's sky colour replaces its painted
         // cloud layers, so only the real clouds show.
         let dir = normalize(to_world(view_ray(uv)));
@@ -3540,7 +3792,7 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
         }
         return vec4f(with_sun(seen, dir, cl.a, 1.0, in.seen), 1.0);
     }
-    if (!is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
+    if (!Near && !sky_at(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
         // Scenery in the fog: the game faded it toward its fog colour, which is its own
         // sky's, gone from behind it. Fade it toward what now lies behind it (the clouds
         // past it over the gradient) by as much, so a far island melts into the clouds
@@ -3597,14 +3849,14 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
             return vec4f(with_sun(cl.rgb + faded * cl.a, normalize(to_world(view_ray(uv))), cl.a * b.a, fog, in.seen), 1.0);
         }
     }
-    if (!is_sky(vd) && (st.seen.x > 0.5 || p.look2.z > 0.5) && has_weather()) {
+    if (!sky_at(vd) && (st.seen.x > 0.5 || p.look2.z > 0.5) && has_weather()) {
         var seen = cl.rgb;
         if (abs(cl.a) > Hidden) {
             seen += in_weather(in, scene_at(pos), normal, uv, vd) * cl.a;
         }
         return vec4f(with_sun(seen, normalize(to_world(view_ray(uv))), cl.a, 0.0, in.seen), 1.0);
     }
-    if (!Sunless && p.disc.w > 0.0 && in.seen > 0.01 && !is_sky(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
+    if (!Sunless && p.disc.w > 0.0 && in.seen > 0.01 && !sky_at(vd) && st.seen.x > 0.5 && p.look.w < 0.5) {
         // Near scenery: the sun's glare spills over what stands in front of it.
         let dir = normalize(to_world(view_ray(uv)));
         if (dot(dir, p.disc.xyz) > 0.5) {
@@ -3639,13 +3891,16 @@ std::string carded_march() {
 }
 
 wgpu::ShaderModule make_module(const wgpu::Device &device, const char *body, const char *label, bool stormy = false,
-                                bool lean = false, bool plain = false, bool sunless = false) {
+                                bool lean = false, bool plain = false, bool sunless = false, bool open = false, int part = 0) {
     const std::string code = body == NoiseShader || body == HalveShader || body == SmoothShader
                                  ? std::string(body)
                                  : std::string(stormy ? "const Stormy = true;\n" : "const Stormy = false;\n") +
                                        (lean ? "const Lean = true;\n" : "const Lean = false;\n") + Common +
                                        (body == CompositeShader ? plain ? "const Plain = true;\n" : "const Plain = false;\n" : "") +
                                        (body == CompositeShader ? sunless ? "const Sunless = true;\n" : "const Sunless = false;\n" : "") +
+                                       (body == CompositeShader ? part == 1 ? "const Near = true;\n" : "const Near = false;\n" : "") +
+                                       (body == CompositeShader ? part == 2 ? "const Beyond = true;\n" : "const Beyond = false;\n" : "") +
+                                       (body == CompositeShader ? open ? "const Open = true;\n" : "const Open = false;\n" : "") +
                                        (body == CompositeShader ? ShimmerShader : "") + body;
     wgpu::ShaderSourceWGSL source;
     source.code = code.c_str();
@@ -3857,6 +4112,12 @@ void make_shaders(const wgpu::Device &device) {
         composite_module = make_module(device, CompositeShader, "skies clouds composite");
         composite_plain_module = make_module(device, CompositeShader, "skies clouds composite, plain", false, false, true);
         composite_sunless_module = make_module(device, CompositeShader, "skies clouds composite, sunless", false, false, true, true);
+        open_module = make_module(device, CompositeShader, "skies clouds composite, open sky", false, false, true, false, true);
+        near_module = make_module(device, CompositeShader, "skies clouds composite, near", false, false, true, false, false, 1);
+        beyond_module = make_module(device, CompositeShader, "skies clouds composite, beyond", false, false, true, false, false, 2);
+        near_sunless_module = make_module(device, CompositeShader, "skies clouds composite, near, sunless", false, false, true, true, false, 1);
+        beyond_sunless_module = make_module(device, CompositeShader, "skies clouds composite, beyond, sunless", false, false, true, true, false, 2);
+        open_sunless_module = make_module(device, CompositeShader, "skies clouds composite, open sky, sunless", false, false, true, true, true);
     }
 }
 
@@ -4031,8 +4292,13 @@ uint32_t march_size(uint32_t full, uint32_t height) {
     return std::max(1u, uint32_t(std::lround(float(full) * part)));
 }
 
-/* The composite's pipeline for a layout, of either module. */
-wgpu::RenderPipeline composite_of(const wgpu::ShaderModule &module, const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+/* What of the picture a composite's pipeline draws: all, the open sky, what stands before it (CompositeShader's sky_edge), or of that what is
+ * nearer than a depth and what is not, the sky among it (Payload::near_edge, which the viewport gives the draw). */
+enum class Part { All, Sky, Rest, Near, Beyond };
+
+/* The composite's pipeline for a layout, of any of the modules. */
+wgpu::RenderPipeline composite_of(const wgpu::ShaderModule &module, const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout,
+                                  Part part = Part::All) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies clouds composite", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -4063,6 +4329,13 @@ wgpu::RenderPipeline composite_of(const wgpu::ShaderModule &module, const wgpu::
         .depthWriteEnabled = wgpu::OptionalBool::False,
         .depthCompare = wgpu::CompareFunction::Always,
     };
+    if (part != Part::All) {
+        /* What is drawn lies at the sky's edge, or at the near part's: the sky, or what lies beyond, at it or past it, the rest short of it. */
+        const bool reversed = aurora::gfx::uses_reversed_z();
+        depth.depthCompare = part == Part::Sky || part == Part::Beyond ? reversed ? wgpu::CompareFunction::GreaterEqual : wgpu::CompareFunction::LessEqual
+                             : reversed        ? wgpu::CompareFunction::Less
+                                               : wgpu::CompareFunction::Greater;
+    }
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies clouds composite",
         .layout = pipeline_layout,
@@ -4084,6 +4357,15 @@ wgpu::RenderPipeline make_plain_composite(const wgpu::Device &device, const auro
 wgpu::RenderPipeline make_sunless_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     return composite_of(composite_sunless_module, device, layout);
 }
+/* Whether a layout can have the open sky drawn apart. With MSAA it can't: a pixel at an edge would be drawn by both, each for its own
+ * samples, and the shader has one answer for all of them. */
+bool can_split(const aurora::gfx::RenderTargetLayout &layout) {
+    return layout.sampleCount <= 1 && layout.depthStencilFormat != wgpu::TextureFormat::Undefined;
+}
+template <const wgpu::ShaderModule &Module, Part Drawn>
+wgpu::RenderPipeline make_part(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    return can_split(layout) ? composite_of(Module, device, layout, Drawn) : nullptr;
+}
 void make_no_shaders(const wgpu::Device &) {}
 int storms_wanted() { return skies_real_clouds_wanted() && skies_weather_enabled(); }
 
@@ -4092,6 +4374,25 @@ LookPipelines pipelines("real clouds", skies_real_clouds_wanted, make_shaders, m
 LookPipelines plain_pipelines("real clouds, plain", skies_real_clouds_wanted, make_no_shaders, make_plain_composite);
 /* And that without the sun and the lightning, for a storm; until it is built the plain one draws. */
 LookPipelines sunless_pipelines("real clouds in a storm", storms_wanted, make_no_shaders, make_sunless_composite);
+
+/* The same two in two draws, the open sky with a short shader of its own (Open) and the rest with theirs; until both are built one draws all. */
+struct Split {
+    LookPipelines sky, rest;
+};
+Split plain_split{{"real clouds, open sky", skies_real_clouds_wanted, make_no_shaders, make_part<open_module, Part::Sky>},
+                  {"real clouds before the sky", skies_real_clouds_wanted, make_no_shaders, make_part<composite_plain_module, Part::Rest>}};
+Split sunless_split{{"real clouds in a storm, open sky", storms_wanted, make_no_shaders, make_part<open_sunless_module, Part::Sky>},
+                    {"real clouds in a storm, before the sky", storms_wanted, make_no_shaders, make_part<composite_sunless_module, Part::Rest>}};
+/* And on a handheld with weather `rest` in two: what stands nearer than any fog begins (Near), and what lies beyond (Beyond). Nearly all of a
+ * field of stones is near, and what a pixel cost there was the length of its shader, not what of it ran (docs/real-clouds.md). */
+int near_wanted() { return storms_wanted() && skies_handheld(); }
+struct Parted {
+    LookPipelines near, beyond;
+};
+Parted plain_parted{{"real clouds before near scenery", near_wanted, make_no_shaders, make_part<near_module, Part::Near>},
+                    {"real clouds before far scenery", near_wanted, make_no_shaders, make_part<beyond_module, Part::Beyond>}};
+Parted sunless_parted{{"real clouds in a storm, before near scenery", near_wanted, make_no_shaders, make_part<near_sunless_module, Part::Near>},
+                      {"real clouds in a storm, before far scenery", near_wanted, make_no_shaders, make_part<beyond_sunless_module, Part::Beyond>}};
 
 /* The tornadoes' march of a handheld, after all the others: the clouds are there sooner on a first start, and until it is built (some
  * seconds) a tornado's storm has none. */
@@ -4311,7 +4612,19 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.depth || !views.color || !cloud_view) {
         return;
     }
-    wgpu::RenderPipeline pipeline = payload.plain == 2 ? sunless_pipelines.drawing_for(ctx.device, ctx.layout) : nullptr;
+    wgpu::RenderPipeline open_sky, rest;
+    if (payload.plain != 0 && payload.split != 0 && can_split(ctx.layout)) {
+        Split &split = payload.plain == 2 ? sunless_split : plain_split;
+        open_sky = split.sky.drawing_for(ctx.device, ctx.layout);
+        rest = split.rest.drawing_for(ctx.device, ctx.layout);
+    }
+    wgpu::RenderPipeline near, beyond;
+    if (open_sky && rest && payload.near_edge >= 0.0f && near_wanted()) {
+        Parted &parted = payload.plain == 2 ? sunless_parted : plain_parted;
+        near = parted.near.drawing_for(ctx.device, ctx.layout);
+        beyond = parted.beyond.drawing_for(ctx.device, ctx.layout);
+    }
+    wgpu::RenderPipeline pipeline = open_sky && rest ? rest : payload.plain == 2 ? sunless_pipelines.drawing_for(ctx.device, ctx.layout) : nullptr;
     if (!pipeline && payload.plain != 0) {
         pipeline = plain_pipelines.drawing_for(ctx.device, ctx.layout);
     }
@@ -4335,11 +4648,24 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     };
     const wgpu::BindGroupDescriptor descriptor{
         .label = "skies clouds composite", .layout = composite_layout, .entryCount = std::size(entries), .entries = entries};
-    pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, ctx.device.CreateBindGroup(&descriptor));
-    pass.SetViewport(0.0f, 0.0f, float(payload.width), float(payload.height), 0.0f, 1.0f);
     pass.SetScissorRect(0, 0, payload.width, payload.height);
-    pass.Draw(3);
+    if (near && beyond) {
+        pass.SetViewport(0.0f, 0.0f, float(payload.width), float(payload.height), payload.near_edge, payload.near_edge);
+        pass.SetPipeline(near);
+        pass.Draw(3);
+        pass.SetPipeline(beyond);
+        pass.Draw(3);
+    }
+    pass.SetViewport(0.0f, 0.0f, float(payload.width), float(payload.height), 0.0f, 1.0f);
+    if (!near || !beyond) {
+        pass.SetPipeline(pipeline);
+        pass.Draw(3);
+    }
+    if (open_sky && rest) {
+        pass.SetPipeline(open_sky);
+        pass.Draw(3);
+    }
 }
 
 /*
@@ -4577,6 +4903,8 @@ void submit(const float *uniforms) {
         /* Under a storm the few bright tops of the cloud sea showed the jitter as rows of dots. */
         .smooth = t.smooth > 0.5f || params[Weather + 1] > 0.5f ? 1u : 0u,
         .plain = composite_kind(params),
+        .split = t.split > 0.5f ? 1u : 0u,
+        .near_edge = near_edge(params),
         .before = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(before), sizeof(before)),
         .number = number,
     };
@@ -4822,16 +5150,29 @@ static bool over_world_map() {
     return route == WorldMapRoute && main_mode != 7;
 }
 
+/* For the strips of the models there (src/sdk/gx_draw.c, join_here). */
+extern "C" int skies_over_world_map(void) { return over_world_map(); }
+
 /* Whether the tick has drawn its sky, which the fields do after what is solid (skies_strip_waits, src/engine/graphics/effect_geometry.c). */
 extern "C" int skies_real_clouds_sky_drawn(void) { return sky_draws != 0; }
 
+/* The scenes of the fleet after the Draco, with a ship on fire. */
+static bool fleet_scene() {
+    constexpr int FleetRoute = 247;
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    return route == FleetRoute && main_mode == 6;
+}
+
 /* What waits for the clouds this tick (skies_strips_wait, look_hooks.h): 1 over the world map; 2 on the Little Jack's map, where the
- * Blackbeard sails off burning and the clouds painted over its smoke and its fire (Mac, 2026-12-31). */
+ * Blackbeard sails off burning and the clouds painted over its smoke and its fire (Mac, 2026-12-31); 3 after the Draco, where they did so to
+ * a burning ship of the fleet and the wind round it: 26 strips drawn after the sky, 14 of them some 2,000 off, 12 from 11,000 to 15,000
+ * (Windows, the same day, d08f1503, tick 71380). There the mist right round the camera doesn't wait (skies_mist_round_camera). */
 static int strips_to_wait() {
     constexpr int LittleJackRoute = 33;
     int32_t route;
     memcpy(&route, party_route + 4, sizeof(route));
-    return over_world_map() ? 1 : route == LittleJackRoute && main_mode == 6 ? 2 : 0;
+    return over_world_map() ? 1 : fleet_scene() ? 3 : route == LittleJackRoute && main_mode == 6 ? 2 : 0;
 }
 
 /*
@@ -4914,6 +5255,11 @@ extern "C" float skies_depth_far(float far) {
     int route;
     memcpy(&route, party_route + 4, sizeof(route));
     return route == WorldMapRoute ? std::max(far, WorldMapFar) : far;
+}
+
+/* Whether the weather takes a battle for one under an open sky: the field or the world map it began on showed its own. */
+static bool began_in_the_open() {
+    return skies_weather_here() && field_sky_frame != 0 && field_frame - field_sky_frame < 120;
 }
 
 /*
@@ -4999,18 +5345,25 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
                   sun[2], sky_draws, clear_depth);
     }
 
-    const bool sky_drawn = sky_draws > 0;
     /* A battle's stage has its own backdrop, which the test for a sky doesn't take for one. For the
      * weather it is in the open when the field or the world map it began on showed its sky: the
      * ship's deck, most of all. (While battles have no weather, skies_weather_here, none is.) */
     const bool battle = main_mode == 7; /* from its opening pan on: battle_running() is 0 for some 240 fields of it */
+    /* A spell's own surroundings, with the stage faded away: it rained in them, and the storm's sky stood over their edge. */
+    const bool elsewhere = battle && skies_battle_stage == StageRan;
+    const bool sky_drawn = sky_draws > 0 && !elsewhere; /* the surroundings' own backdrop is no sky */
     if (!battle) {
         field_frame = skies_vi_frames();
-        field_sky_frame = sky_drawn ? field_frame : field_sky_frame;
+        /* The sky in a room's windows is not one to fight under. */
+        field_sky_frame = sky_drawn && !in_room() ? field_frame : field_sky_frame;
     }
-    const bool open_battle = battle && !sky_drawn && skies_weather_here() && field_sky_frame != 0 &&
-                             field_frame - field_sky_frame < 120;
+    skies_battle_stage = 0;
+    const bool open_battle = battle && !elsewhere && !sky_drawn && began_in_the_open();
+    const bool moved = elsewhere != battle_elsewhere; /* into a spell's surroundings or back */
+    battle_elsewhere = elsewhere;
     sky_last_frame = sky_drawn;
+    sky_after_lists |= lists_played && sky_draws > sky_at_lists;
+    sky_passed = true;
     sky_draws = 0;
     const float far = m[10] != 0.0f ? m[11] / m[10] : 10000.0f;
     /* With --day-night the sunlight goes with the sun, down to a moonlit 0.3 at night;
@@ -5033,9 +5386,9 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
             scene_fog = &fog_colours[i];
         }
     }
-    /* None in a room: its walls faded into the sky outside. */
+    /* None in a room, whose walls faded into the sky outside, nor where the fog is darkness. */
     const bool roofed = in_room();
-    const bool fog_fill = t.fog_fill > 0.5f && t.keep_sky < 0.5f && scene_fog != nullptr && !roofed;
+    const bool fog_fill = t.fog_fill > 0.5f && t.keep_sky < 0.5f && scene_fog != nullptr && !roofed && !dark_scene();
     filled_fog = fog_fill;
     if (scene_fog != nullptr) {
         fog[0] = scene_fog->colour.r / 255.0f;
@@ -5077,10 +5430,17 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
             wall_maps[walls->version % WallMaps] = walls;
         }
     }
+    /* In and out of one of places the player walks, so the weather goes and comes over two thirds of a second; elsewhere it is a cut. */
+    static float shelter;
+    static bool walks_in;
+    const bool walked_in = std::exchange(walks_in, false);
+    in_place(&walks_in);
+    shelter = !walks_in || !walked_in ? float(roofed) : std::clamp(shelter + (roofed ? 0.05f : -0.05f), 0.0f, 1.0f);
     skies_weather_sky({.camera = {camera[0], camera[1], camera[2]}, .up = {up[0], up[1], up[2]},
                        .ahead = {-rows[6], -rows[7], -rows[8]}, .base = base, .unit = unit,
                        .deck_top = base + t.deck_top * unit, .world_map = world_map && !battle,
-                       .battle = battle, .indoors = roofed || (!sky_drawn && !open_battle), .roofed = roofed},
+                       .battle = battle, .indoors = roofed || elsewhere || (!sky_drawn && !open_battle), .roofed = roofed,
+                       .shelter = shelter},
                       &params[Weather]);
     if (params[Rift] <= 0.0f && !banks) {
         params[WallMapVersion] = 0.0f; /* the snow round Glacia hides the rift, and the map has nothing else */
@@ -5098,7 +5458,7 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
     tick.before = last_camera;
     tick.moving = last_moving;
     /* The game draws a picture every other field (30 a second); a longer gap is a pause or a load. */
-    tick.paired = last_camera.route == route && skies_vi_frames() - last_camera_frame <= 4 &&
+    tick.paired = last_camera.route == route && skies_vi_frames() - last_camera_frame <= 4 && !moved &&
                   (last_moving.weather[1] > 0.5f) == (params[Weather + 1] > 0.5f); /* not half a storm on the way into a battle */
     memcpy(last_camera.rows, rows, sizeof(rows));
     memcpy(last_camera.position, camera, sizeof(camera));
@@ -5109,6 +5469,7 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
     memcpy(last_moving.weather, &params[Weather], sizeof(last_moving.weather));
     skies_gx_end();
     aurora_replay_mark(clouds_again, &kept, sizeof(kept));
+    clear_to = std::min(fog_from, fog_before);
     submit(params);
 }
 
@@ -5234,6 +5595,7 @@ extern "C" void fn_80251B04(int compare, GXCompare func, int update) {
     skies_gx_end();
     skies_scene_note_zmode(compare, int(func), update); /* the scene path (scene.c) */
     game_zmode = {compare != 0, int(func), update != 0};
+    list_muted |= in_list && !update;
     if (enabled) {
         apply_zmode(soft_depth);
         return;
@@ -5317,6 +5679,10 @@ extern "C" void fn_802517A8(GXFogType type, f32 start, f32 end, f32 near, f32 fa
         GXSetDissolve(dissolving);
     }
     skies_scene_note_fog(int(type), start, end, near, far, &colour); /* the scene path (scene.c) */
+    if (type != GX_FOG_NONE) { /* the two that rise backwards are there from the eye on */
+        const bool rises = type == GX_FOG_PERSP_LIN || type == GX_FOG_PERSP_EXP || type == GX_FOG_PERSP_EXP2;
+        fog_from = std::min(fog_from, rises ? std::min(start, end) : 0.0f);
+    }
     if (enabled && type != GX_FOG_NONE) {
         int i = 0;
         while (i < fog_colour_count && memcmp(&fog_colours[i].colour, &colour, sizeof(colour)) != 0) {
@@ -5366,9 +5732,12 @@ extern "C" void skies_real_clouds_recording(int on) {
     if (on) {
         outer_viewport = game_viewport;
         outer_zmode = game_zmode;
+        in_list = true;
+        list_muted = list_large = list_writes = false;
     } else {
         game_viewport = outer_viewport;
         game_zmode = outer_zmode;
+        in_list = false;
     }
 }
 
@@ -5380,6 +5749,10 @@ extern "C" void skies_real_clouds_frame_end(void) {
     settle();
     frame_start = true;
     fog_colour_count = 0;
+    fog_before = fog_from;
+    fog_from = NoFog;
+    sky_before_lists = lists_played && !sky_after_lists && !(sky_passed && sky_draws > 0);
+    lists_played = sky_after_lists = sky_passed = false;
     drawn_far = 0.0f;
     dissolved_lately = std::max(dissolved_lately - 1, 0);
 }
@@ -5389,7 +5762,7 @@ extern "C" void skies_real_clouds_frame_end(void) {
  * model is drawing (drawing 1) or done (0), with its bounding sphere (the model's
  * centre and radius). It is a backdrop (the world map's sky dome and sea of cloud, a
  * field's sky layers) when the camera is well inside the sphere and the sphere is at
- * least MinBackdropRadius across; with --weather, also when it is one of painted_on_sky;
+ * least MinBackdropRadius across, or when it is one of sky_layers; with --weather, also when it is one of painted_on_sky;
  * the same path also draws ordinary models, such as the
  * Valuan ship in the telescope (route 17), and an interior's walls, which hold the camera.
  * Confirmed: session 31 aboard the Delphinus (2026-12-07): the bridge's walls and floor
@@ -5397,7 +5770,7 @@ extern "C" void skies_real_clouds_frame_end(void) {
  */
 extern "C" void skies_real_clouds_sky_model(int drawing, const float *centre, float radius) {
     sky_model = false;
-    painted_cloud = false;
+    painted_cloud = under_cloud = false;
     field_model = drawing != 0;
     if (!drawing) {
         set_sky_depth(false);
@@ -5427,6 +5800,7 @@ extern "C" void skies_real_clouds_sky_model(int drawing, const float *centre, fl
     // map's 3,332 to 39,884. Every other model that held the camera was 256 or less there.
     const float size = radius * scale;
     sky_model = distance < size * 0.5f && size >= MinBackdropRadius;
+    list_large |= in_list && size >= MinBackdropRadius;
     if (sky_model && enabled && main_mode != 7) {
         int32_t route;
         memcpy(&route, party_route + 4, sizeof(route));
@@ -5439,6 +5813,13 @@ extern "C" void skies_real_clouds_sky_model(int drawing, const float *centre, fl
     } else if (!sky_model && enabled && main_mode != 7) {
         int32_t route;
         memcpy(&route, party_route + 4, sizeof(route));
+        for (const SkyLayer &layer : sky_layers) {
+            sky_model |= layer.route == route && std::fabs(size - layer.radius) < 0.2f;
+        }
+        for (const SkyLayer &land : under_clouds) {
+            under_cloud |= land.route == route && std::fabs(size - land.radius) < 0.2f;
+        }
+        sky_model |= under_cloud;
         for (const PaintedOnSky &painted : painted_on_sky) {
             if (skies_weather_enabled() && painted.route == route && std::fabs(size - painted.radius) < 0.2f) {
                 sky_model = true;
@@ -5479,6 +5860,7 @@ extern "C" void skies_real_clouds_sky_model(int drawing, const float *centre, fl
 }
 
 extern "C" void skies_clouds_now(void); /* cel_shade.cpp */
+extern "C" int skies_clouds_laid(void); /* the same */
 
 /*
  * skies_real_clouds_before (port; called by chunk_cpu_draw_model_effect, src/engine/render/chunk_cpu.c).
@@ -5526,20 +5908,127 @@ extern "C" void skies_real_clouds_before_sorted(void) {
 }
 
 /*
+ * skies_effects_wait (port; from the scene path's flush, src/features/graphics/scene.c, and deferred_register_list).
+ * Game: a battle on foot draws its fires, glows and trails without depth, among its fighters or in the sorted lists. So does the scene of the
+ *   fleet after the Draco (map 247), whose burning ship's fire and smoke are quads drawn at once.
+ * In: none.
+ * Out: 1 in a battle whose open sky the clouds paint over this tick: one that began under a sky, with --weather, or whose stage has one
+ *   the clouds know (by the tick before, since this one's may come after the effects). 0 in a spell's own surroundings.
+ *   And on map 247.
+ * Side effects: none.
+ * Confirmed: the Tenkou fight in a storm (Mac, 2026-12-31, 8becb674): a potion's light, Pyri's and the turn rings are whole before the open
+ *   sky, and hair, blades and gratings are as dark as the rest. Map 247 in a storm and with the clouds alone (Mac, 2ebe3593).
+ */
+extern "C" int skies_effects_wait(void) {
+    if (!enabled || t.opacity <= 0.0f) {
+        return 0;
+    }
+    if (main_mode == 7) {
+        return skies_battle_stage != StageRan && (sky_last_frame || sky_draws != 0 || began_in_the_open());
+    }
+    return fleet_scene() && (sky_last_frame || sky_draws != 0);
+}
+
+/* The mist's task comes after the sorted lists in most ticks, so staying in its turn doesn't put it under the clouds. */
+extern "C" int skies_mist_left_out(void) { return enabled && t.opacity > 0.0f && skies_weather_enabled() && fleet_scene(); }
+
+/* What is drawn before the sky goes under it in the game: a potion's rings in the tick its spell begins (Mac, 2026-12-31, tick 2520).
+ * And in a room (a bridge of map 247) the clouds are behind its windows, and come before the glass. */
+extern "C" int skies_effects_in_turn(void) { return (sky_last_frame && sky_draws == 0) || (main_mode == 6 && in_room()); }
+
+/* The list recorded last: a draw in it writes no depth, and none of its models is as large as a backdrop. Asked in battles alone:
+ * on map 247 lists of lit models end in a draw without depth, and with them after the clouds the sky was dark round white shapes (Mac,
+ * 2026-12-31, c25f5049, ticks 6500 to 6860). */
+extern "C" int skies_list_over_clouds(void) { return list_muted && !list_large; }
+
+/* The same, of a list none of whose draws writes depth. */
+extern "C" int skies_list_writes_no_depth(void) { return list_muted && !list_writes && !list_large; }
+
+/* A model that a list being recorded draws, by a drawer that tells skies_real_clouds_sky_model of it with --weather alone: whether it is
+ * as large as a backdrop. In: its radius, as in its file. */
+extern "C" void skies_real_clouds_list_model(float radius) {
+    if (!in_list || list_large || matrix_stack_top == nullptr) {
+        return;
+    }
+    const float(*m)[4] = matrix_stack_top;
+    float scale = 0.0f;
+    for (int r = 0; r < 3; r++) {
+        scale += std::sqrt(m[r][0] * m[r][0] + m[r][1] * m[r][1] + m[r][2] * m[r][2]) / 3.0f;
+    }
+    list_large = radius * scale >= MinBackdropRadius;
+}
+
+/*
+ * skies_real_clouds_fade_foot (port; from chunk_cpu_draw_model_plain, once a model's vertices are transformed).
+ * Game: the far bank behind Upper Valua's square (me107a) fades out at its top by its vertices' alpha, and ends below in the black that
+ *   the game has there, its 11 lowest vertices (y -358.4) solid.
+ * In: the model's radius, as in its file; its vertex list; where its vertices went.
+ * Out: none.
+ * Side effects: while the clouds are drawn, those vertices' alpha is 0, so the bank fades into them from its next row down.
+ * Confirmed: with the clouds and in a storm the hard line over them is a smooth fade, and the lights on the bank stay (a test build of dae3bd5c,
+ *   Mac, 2027-01-01).
+ */
+extern "C" void skies_real_clouds_fade_foot(float radius, const uint32_t *vertices, void *transformed) {
+    constexpr int Route = 107;
+    constexpr float Radius = 3114.81f, Foot = -350.0f;
+    constexpr uint32_t PlaceNormalColour = 0x2A; /* the list's kind: x, y, z, the normal, the colour (alpha in the lowest byte) */
+    constexpr size_t Words = 7;
+    if (std::fabs(radius - Radius) >= 0.06f || !enabled || t.opacity <= 0.0f || main_mode != 6 || (vertices[0] & 0xFF) != PlaceNormalColour) {
+        return;
+    }
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    if (route != Route) {
+        return;
+    }
+    const uint32_t count = vertices[1] >> 16, first = vertices[1] & 0xFFFF;
+    for (uint32_t i = 0; i < count; i++) {
+        float y;
+        memcpy(&y, &vertices[2 + i * Words + 1], sizeof(y));
+        if (y < Foot) {
+            static_cast<uint32_t *>(transformed)[(first + i) * Words + 6] &= 0xFFFFFF00u;
+        }
+    }
+}
+
+/*
+ * skies_lists_wait_for_clouds (port; from deferred_replay_sorted, after the field's shadow volumes).
+ * Game: a field's sorted see-through lists come after its shadow volumes, with which comes the tick's first switch to 2D, where the
+ *   clouds go over the scene. Without a shadow in view the clouds come last, and paint over what stands before the sky and
+ *   wrote no depth: gratings, railings. What is drawn at once and not filed is not helped (the smoke of me002b: skies_strip_waits).
+ * In: none.
+ * Out: 1 when the clouds are still to come this tick, in a field under the open sky. Not in a room (skies_real_clouds_before_sorted), nor
+ *   where the strips or the effects wait by rules of their own (maps 33 and 247).
+ *   Nor where the tick before drew some of its sky after the lists: laid before them, the clouds would be under it (me002c, looking up,
+ *   draws its layer of radius 2,472 so; Mac, 2027-01-01). There they stay last, and a railing can still go.
+ * Side effects: notes how much of the sky is drawn.
+ * Confirmed: me107a in first person (Mac, 2027-01-01): the gantry of radius 88 and the railings of 156 to 161 write no depth, and were gone
+ *   on the ticks without a shadow, a third of a walk.
+ */
+extern "C" int skies_lists_wait_for_clouds(void) {
+    if (enabled && main_mode == 6 && !lists_played) {
+        lists_played = true;
+        sky_at_lists = sky_draws;
+    }
+    return enabled && t.opacity > 0.0f && t.keep_sky <= 0.5f && main_mode == 6 && sky_before_lists && sky_draws != 0 && !in_room() &&
+           skies_strips_wait == 0 && !skies_effects_wait() && !skies_clouds_laid();
+}
+
+/*
  * skies_real_clouds_hides (port; called by chunk_cpu.c's drawers after skies_real_clouds_sky_model).
  * Game: none.
  * In: see_through: whether the pass draws the see-through strips; the model tested last.
  * Out: 1 when this pass of it is not to be drawn: with --weather, any pass of a painted cloud
  *   (painted_on_sky), and a see-through pass of a field's backdrop. Those
  *   layers of painted cloud go into the list of see-through draws, which is drawn after the clouds'
- *   pass, so a storm neither covered nor darkened them.
+ *   pass, so a storm neither covered nor darkened them. And, with weather or none, any pass of under_clouds.
  * Side effects: counts a hidden one as a sky draw, so the weather still knows the sky is there.
  * Confirmed: me002a in a storm (Mac, 2026-12-25): its white streaks were the backdrop of radius 2,472,
  *   and went when that model was left out. Where no clouds are drawn in its place (Glacia's inside) it stays:
  *   without it me123b's haze had black holes (Mac, 2026-12-26, 1a49cafa).
  */
 extern "C" int skies_real_clouds_hides(int see_through) {
-    if (!sky_model || (!see_through && !painted_cloud) || !enabled || !skies_weather_enabled() || main_mode == 7 || t.keep_sky > 0.5f || t.opacity <= 0.0f) {
+    if (!sky_model || (!see_through && !painted_cloud && !under_cloud) || !enabled || (!skies_weather_enabled() && !under_cloud) || main_mode == 7 || t.keep_sky > 0.5f || t.opacity <= 0.0f) {
         return 0;
     }
     int32_t route;
@@ -5593,6 +6082,8 @@ extern "C" int skies_real_clouds_backdrop(void) {
 extern "C" void skies_real_clouds_begin(unsigned vertices, int format) {
     static const bool no_sky = getenv("SKIES_REAL_CLOUDS_NOSKY") != nullptr;
     const bool sky = perspective && sky_model && debug_view != 4.0f && !no_sky;
+    list_writes |= in_list && game_zmode.update;
+    list_large |= in_list && sky_model; /* a small piece of the sky too (sky_layers) */
     // A frame with sky starts with a 2D quad over the screen (from primitive_coloured_strip_2d) that
     // leaves depth a little short of the far plane (raw 1.2e-5 under reversed Z on the
     // world map), so a sky at the far plane would fail the depth test against it. That

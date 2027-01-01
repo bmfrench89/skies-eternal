@@ -44,7 +44,7 @@ extern int skies_light_beams_on;
 extern int skies_light_beam(const void *model);
 
 /* The sorted lists (engine/graphics/deferred.c): skies_strips_wait is not 0 while the real clouds are painted over the
- * sky and have yet to be this tick: 1 over the world map, 2 on the Little Jack's map in the fields. A list filed with
+ * sky and have yet to be this tick: 1 over the world map, 2 on the Little Jack's map and 3 on the fleet's after the Draco, in the fields. A list filed with
  * skies_list_after_clouds set then waits, and skies_late_lists_draw plays it after the clouds (skies_clouds_now,
  * src/features/graphics/cel_shade.cpp). Retail: 0. */
 extern int skies_strips_wait;
@@ -52,6 +52,41 @@ extern int skies_list_after_clouds;
 extern void skies_late_lists_draw(void);
 extern void skies_clouds_now(void);
 extern void skies_real_clouds_before_sorted(void); /* src/features/graphics/real_clouds.cpp */
+/* A battle under an open sky, whose glows and trails write no depth, or a burning fleet's (the same file): whether they are to wait for the
+ * clouds this tick; whether the next one is drawn in its turn all the same, the game's sky being still to come, or a room's windows; and
+ * whether the list just recorded writes no depth and is no sky's. */
+extern int skies_effects_wait(void);
+extern int skies_effects_in_turn(void);
+extern int skies_list_over_clouds(void);
+/* In a field under the open sky: whether this tick's clouds are still to come when its sorted lists are played, and whether the list just
+ * recorded has no draw that writes depth and no sky. Such a list is then played after the clouds (the same file). */
+extern int skies_lists_wait_for_clouds(void);
+extern int skies_list_writes_no_depth(void);
+/* Whether map 247's mist round the camera is left out where it would be drawn after the clouds: with weather, which it would lie pale over. */
+extern int skies_mist_left_out(void);
+extern int skies_scene_added_light(void);     /* scene.c */
+extern int skies_list_texture_grey(unsigned int index); /* material.c */
+extern int skies_clouds_laid(void); /* the tick has had its clouds (cel_shade.cpp) */
+/* Whether a strip, by four of its corners in the view, is one of the sheets of mist right round the camera of map 247: 630 to 2,180 across at 290
+ * to 730. Drawn after the clouds they lay pale over a storm and its rain (tick 6180). Its smoke and fire are less wide than they are far off, or
+ * 1,560 and more away, as Bluheim's glow is (2,280 and more). */
+static inline int skies_mist_round_camera(const float at[4][3]) {
+    const float most = 1.6f; /* across, against how far off it is */
+    const float near_by = 1000.0f;
+    float away = 0.0f, across = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        const float middle = (at[0][i] + at[1][i] + at[2][i] + at[3][i]) * 0.25f;
+        away += middle * middle;
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < i; j++) {
+            const float x = at[i][0] - at[j][0], y = at[i][1] - at[j][1], z = at[i][2] - at[j][2];
+            const float d = x * x + y * y + z * z;
+            across = d > across ? d : across;
+        }
+    }
+    return away < near_by * near_by && across > most * most * away;
+}
 /* Not 0 while a flat piece of painted sky is drawn that the real clouds go over: its see-through pass writes no depth
  * (scene_render_layered_pass, engine/graphics/draw_command.c). Retail: 0. */
 extern int skies_sky_sheet;
@@ -61,6 +96,14 @@ extern int skies_sky_sheet;
  * route_gate_task, game/field/route_loader.c). The real clouds' weather then keeps out of the room, and takes it back to 0
  * (src/features/graphics/real_clouds.cpp). Retail: 0. */
 extern int skies_player_indoors;
+
+/* What a battle's stage did since the last tick's clouds: SKIES_STAGE_RAN once one of its models had its turn, SKIES_STAGE_SHOWS once one
+ * was not wholly faded out (battle_model_fade_channel_step, game/battle/stage_effects.c; battle_stage_backdrop_motion and
+ * battle_stage_foreground_motion, game/battle/pieces.c). A stage that ran and doesn't show has made way for a spell's own surroundings,
+ * and the real clouds' weather keeps out of those; they take it back to 0 (src/features/graphics/real_clouds.cpp). Retail: 0. */
+#define SKIES_STAGE_RAN 1u
+#define SKIES_STAGE_SHOWS 2u
+extern unsigned int skies_battle_stage;
 
 /* Not a colour: nonzero while fld_sfilter_task (game/field/sound_emitters.c, the mist strips
  * at the world map's cloud layers) draws its screen-space strip, which is 2D but part of

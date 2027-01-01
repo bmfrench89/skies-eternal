@@ -35,12 +35,13 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--load-where-saved] [--save-files] [--auto-save] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--battle-bar] [--battle-bar-theme <brass|chart|moonlit|plain>] [--battle-bar-place <auto|bottom|sides>] [--camera-control[=inverted]] [--mouse-camera[=inverted]] [--mouse-sensitivity <percent>] [--click-to-interact] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-save-states] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--auto-save] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--battle-bar] [--battle-bar-theme <brass|chart|moonlit|plain>] [--battle-bar-place <auto|bottom|sides>] [--camera-control[=inverted]] [--mouse-camera[=inverted]] [--mouse-sensitivity <percent>] [--click-to-interact] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-save-states] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
+    "                  [--auto-dialogue <slow|normal|fast|fixed|off>]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
     "                  [--import-dreamcast-music <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
-    "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
+    "                  [--music-volume <percent>] [--effects-volume <percent>] [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
     "                  [--trace-pos <file>] [--trace-action <file>] [--trace-actors <first:last:file>] [--trace-events <file>] [--autopilot <file>]\n"
     "                  [--route <file> [--route-log <file>] [--explore-log <file>]] [--trace-frame-time <file>]\n"
@@ -48,7 +49,7 @@ static const char usage[] =
     "                  [--trace-coverage <file>] [--trace-fn <names> [--trace-fn-log <file>] [--trace-fn-frames <a-b>]\n"
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
     "                  [--trace-2d <file>] [--trace-2d-callers <file>] [--legacy-title-logo] [--title-logo-scale <f>] [--cel-shade[=lines|bands]] [--bloom[=subtle|dreamy]] [--psx[=steady|geometry|screen]] [--valkyria]\n"
-    "                  [--rocks|--no-rocks] [--real-clouds] [--weather[=drift|storm|rain|snow]] [--god-rays[=sun|storm|light]]\n"
+    "                  [--rocks|--no-rocks] [--real-clouds] [--weather[=drift|storm|rain|snow] [--storms <often|sometimes|rarely>]] [--god-rays[=sun|storm|light]]\n"
     "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals,full-size,faces,clouds>]\n"
     "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
@@ -128,6 +129,8 @@ static const char usage[] =
     "--skip-spells lets Start skip a party member's spell, as it skips an S-move: the screen\n"
     "fades to black while the spell plays out fast, so the battle goes on exactly as if it\n"
     "had been watched. Off by default; docs/fast-forward.md has the details.\n\n"
+    "--auto-dialogue <slow|normal|fast|fixed|off> turns completed pages for you. Choices\n"
+    "wait for your answer. F7 or a click of the left stick pauses and resumes. Off by default.\n\n"
     "--dialogue-log keeps the dialog box's lines: Back (Select, View) on a controller or\n"
     "Backspace on the keyboard opens them over the game, with who said each; Up and Down\n"
     "scroll, L and R turn a page, B closes it. Off by default; docs/dialogue-log.md.\n\n"
@@ -190,7 +193,9 @@ static const char usage[] =
     "sound manager once the title screen is up: a MusyX bank such as m0231 (with :variant\n"
     "for a bank's other songs) or a stream such as m02. --dump-audio <file.wav> records the\n"
     "game's audio output (from the song's start with --sound-test), and --dump-seconds <n>\n"
-    "stops the run after n seconds of it. --mute plays nothing; --background, and --fast\n"
+    "stops the run after n seconds of it. --music-volume and --effects-volume\n"
+    "<percent>, 0 to 100, turn down the music (the Dreamcast soundtrack too) and everything\n"
+    "else. --mute plays nothing; --background, and --fast\n"
     "without --pace, never play audio. docs/audio.md has the details.\n\n"
     "--dreamcast-music <dir> plays the Dreamcast soundtrack, recorded from your own Dreamcast\n"
     "discs by tools/dcaudio, in place of the GameCube's music wherever <dir> has the song.\n"
@@ -256,7 +261,8 @@ static const char usage[] =
     "docs/real-clouds.md).\n\n"
     "--weather sets storms adrift over the world map: dark towers of real cloud with\n"
     "lightning in them, and rain under them (=storm, =rain: everywhere, all the time). It\n"
-    "turns --real-clouds on. Looks only (a prototype; docs/weather.md).\n\n"
+    "turns --real-clouds on. Looks only (a prototype; docs/weather.md). --storms says how\n"
+    "often the storms adrift come: often (the default), sometimes or rarely.\n\n"
     "--rocks draws solid, craggy stones in the world map's rock fields, in place of the plain\n"
     "boulders and flat cards. --weather turns it on too; --no-rocks leaves the\n"
     "game's own (docs/rocks.md).\n\n"
@@ -483,9 +489,11 @@ int main(int argc, char *argv[]) {
         skies_show_error(skies_portable_problem());
         return 1;
     }
-    /* Windows, started with a double-click: the log goes to a file (docs/windows.md). */
+    /* Windows, started with a double-click, and Android: the log goes to a file (docs/windows.md,
+     * docs/android.md). */
     skies_log_to_file_without_console();
-    /* Windows: a hard crash or abort logs its stack (src/host/crash_report.c). */
+    /* Windows and Android: a hard crash or abort logs its stack (src/host/crash_report.c,
+     * crash_report_android.c). */
     skies_crash_reports_install();
     skies_divide_by_zero_install(); /* x86-64: a division by zero gives the GameCube's result */
     skies_restart_configure(argc, argv);
@@ -759,6 +767,9 @@ int main(int argc, char *argv[]) {
     } else if (argument(argc, argv, "--easy-until") != NULL) {
         skies_easy_until((unsigned int)strtoul(argument(argc, argv, "--easy-until"), NULL, 10));
     }
+    if (flag(argc, argv, "--companion")) {
+        skies_companion_configure();
+    }
     if (argument(argc, argv, "--scene") != NULL && !skies_scene_configure(argument(argc, argv, "--scene"), launcher)) {
         return 1;
     }
@@ -804,6 +815,7 @@ int main(int argc, char *argv[]) {
         skies_language_configure(argument(argc, argv, "--language"), NULL);
     }
     skies_language_primary_disc(disc);
+    skies_companion_disc(disc); /* the world map's regions, read beside the game's own reads */
     if (argument(argc, argv, "--voices") != NULL) {
         skies_voices_configure(argument(argc, argv, "--voices"));
     }

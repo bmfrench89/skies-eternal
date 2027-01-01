@@ -277,6 +277,48 @@ once per install, and once more for each graphics option that changes what the s
 into (cel shading adds a normal buffer). An entry stays until 30 launches have gone by without
 using it. Dawn or the GPU driver changing empties it.
 
+## The log and crash reports
+
+Until 2.3 the Android build wrote only to the system's log, which a player can't get at without a
+bug report of the whole device (the crash after Bleigock, 2027-01-01). Now the app's folder holds:
+
+| File | What it is |
+|---|---|
+| `skies-eternal.log` | this run (src/host/log.c) |
+| `skies-eternal.previous.log` | the run before it: after a crash and a new start, the one that crashed |
+| `skies-eternal-crash.txt` | the last crash in native code, until the next one (src/host/crash_report_android.c): the signal, the thread, the stack, the registers and the last 12 KB of the log before it |
+
+A crash's report goes at the end of its run's log too. The signal then goes on to Android's own
+handler, so the tombstone and the system's dialog are as before.
+
+**Sharing.** The launcher's What's new deck has **Share the log** (Android only). It makes one text
+file of the three, with the app's version, the device's model, Android's version and the memory, and
+Android's own record of how the last eight runs ended (`getHistoricalProcessExitReasons`, Android 11
+and later): that is the only word of a run Android killed, for memory say, which leaves no signal to
+catch. It then opens Android's share sheet (`LogShare`, also the provider the chosen app reads the
+file through). Nothing is sent before the player picks an app and sends it there; the app has no
+network permission.
+
+**What it leaves out.** Every line is cleaned as it is written (src/host/log_private.h): a path on
+the device's storage or a microSD card keeps only its file name, a picked file's address only its
+extension. The names of files the player gave the game (a disc image, a mod) stay. What a library
+prints to stderr by itself isn't cleaned.
+
+**Reading a stack.** `libmain.so+0x...` is an address in that build's library. The APK's library
+has the functions' names, and the build directory's `android/libmain.so` the lines too; the report's
+build id says which build it is (`llvm-readelf -n`):
+
+```sh
+unzip -o skies-eternal-<version>-android-arm64.apk lib/arm64-v8a/libmain.so
+llvm-symbolizer --obj=lib/arm64-v8a/libmain.so 0x1234567 0x89abcd
+```
+
+`#00` is where it crashed. `#01` is the link register: the caller when `#00` calls nothing itself,
+otherwise it may be an address in `#00`'s own function. From `#01` on they are the calls' own
+addresses, as in Android's tombstones, not the ones they return to: after `abort()`, which never
+returns, that one is in the next function (Odin 2, 2027-01-01). The walk ends where Android's own
+Java frames begin, and a stack overflow's shows the innermost 64 frames. Other libraries' offsets are into their files.
+
 ## Defaults
 
 The launcher starts with widescreen on (the screen is 16:9 and the game fills it).

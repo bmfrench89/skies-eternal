@@ -16,12 +16,13 @@ nothing of it.
 **Not in the intro.** From a new game's start until the way off Alfonso's ship there is no weather in any mode, so a new player first
 sees the game's own look (Endymion, 2026-12-30; [real-clouds.md](real-clouds.md) has the rule).
 
-**Not in battles.** A battle on foot is drawn as without `--weather`: the storm's clouds covered the flames of its attacks
-(2026-12-31, d08f1503; `skies_weather_here`). The storm is whole again on the first picture of the field after it (Mac, fb3240d6). Ship battles have clear skies anyway.
+**Not in battles.** A battle on foot is drawn as without `--weather` (2.3.0, and again from 2.4; `skies_weather_here`): on the Delphinus's deck the
+storm's sky came out pale, with a dark block of the painted sky before it (Windows, 2027-01-01, f4485688). The storm is whole again on the first
+picture of the field after.
 
 | Mode | What there is |
 | --- | --- |
-| `drift` (the default) | Three storms drift slowly over the world map. Seen from afar each is a dark tower with lightning in it and curtains of rain below; sail under one and it rains on the ship. On foot under an open sky, rain comes and goes over nine minutes. |
+| `drift` (the default) | Three storms drift slowly over the world map. Seen from afar each is a dark tower with lightning in it and curtains of rain below; sail under one and it rains on the ship. On foot under an open sky, showers come and go. How often is `--storms`. |
 | `storm` | A thunderstorm everywhere. |
 | `rain` | Steady rain under a grey sky, no lightning. |
 | `snow` | Steady snow under a pale grey sky. Seen by Glacia on the Mac (2026-12-29, 44a05319). |
@@ -32,21 +33,28 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
 
 ## How it works
 
-1. **Where the storms are** (`skies_weather_sky`, once a tick): each has a centre, a radius and a
+1. **How often, and how hard** (`storm_schedule.h`, from the port's clock alone, so a recording has the same weather each time).
+   On foot a shower takes nine minutes with its dry sky, and with `--storms sometimes` or `rarely` the same shower
+   comes every 18 or 36. On the world map the three storms are always there with `often`; otherwise each stays 15 minutes of every
+   30 or 60, by turns. Each shower and storm has a force of its own (Endymion, 2027-01-01: the rain could be less heavy
+   sometimes): 45% are light, 35% steady rain and 20% downpours. It goes into the storm's strength, which the sky, the cloud, the rain and the
+   wet ground all follow, so a light shower also has a lighter sky, and no lightning. Before, every one was a downpour and it rained 58% of the time on foot;
+   now it is 52%, 26% or 13%, 53% of it light (`storm_schedule_tests`). Asked for in issue 7.
+2. **Where the storms are** (`skies_weather_sky`, once a tick): each has a centre, a radius and a
    strength, by the port's own clock. The clouds' uniforms carry them, and `storm_at` in their shader
    says how much storm stands over a point. The world map's wrap is taken into account.
-2. **The cloud.** Under a storm the cumulus layer grows down to 480 and up to 3,600, thicker, with a
+3. **The cloud.** Under a storm the cumulus layer grows down to 480 and up to 3,600, thicker, with a
    ragged underside; the sun hardly reaches into it. For 2,200 units beyond a storm's edge the fair clouds build
    up to it, thicker, lower and greyer, and they darken sooner than they grow, so no white cloud borders on it. The cloud sea below darkens. It is so thick that
    one step of the march is all of it, which showed as rings, so the ray goes back to where it entered and
    on in short steps. Rain seen from afar
    is a second, short march between the two layers. The scene loses colour and light by how deep in
    the storm the camera is.
-3. **Lightning.** Two channels take turns of their own lengths, and each turn a strike may come: a
+4. **Lightning.** Two channels take turns of their own lengths, and each turn a strike may come: a
    flash, one more at most a moment later, and a short glow. It lights the cloud from the inside, the
    rain, and what in the scene faces it (aurora's normals). About half the strikes also send a bolt
    down to the cloud sea, drawn as ribbons behind the scenery and behind the clouds in front of it.
-4. **The sun breaking through** (by itself for some of every five minutes, but on a handheld; `SKIES_WEATHER="sun=1"` always, `sun=0` never). Not at night, in Valua's darkness, nor in the sky over it or anywhere past it as one looks toward it (`sun_may` and `sun_toward` in the shader, also with `sun=1`), by the Dark Rift, over the
+5. **The sun breaking through** (by itself for some of every five minutes, but on a handheld; `SKIES_WEATHER="sun=1"` always, `sun=0` never). Not at night, in Valua's darkness, nor in the sky over it or anywhere past it as one looks toward it (`sun_may` and `sun_toward` in the shader, also with `sun=1`), by the Dark Rift, over the
    tornadoes or in the snow. Holes in the storm's cloud lean along
    the sun's direction, so the light that comes in at the top falls out below as golden beams (`sunbeams`), lights the
    holes' rims, and lies in pools on the cloud sea. One ragged gap low toward the sun shows the sun itself (`sun_gap`),
@@ -55,10 +63,10 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
    f7ee9209): strong shafts through the rain, but the cloud round the sun ended in edges like cut paper, because the storm's
    cloud is so thick that a fiftieth of it still hides all. Its thickness now falls by powers toward a hole; seen in the test scene. Asked for by Endymion
    (2026-12-25).
-5. **Rain.** Streaks in three boxes round the camera. A drop has its place in the world, so rain has
+6. **Rain.** Streaks in three boxes round the camera. A drop has its place in the world, so rain has
    depth and slants as the ship sails into it. Where the ground faces up it shines with the sky and
    drops splash on it.
-6. **Snow** (asked for around Glacia by Endymion, 2026-12-25; a first look in the test scene). The rain's drops become
+7. **Snow** (asked for around Glacia by Endymion, 2026-12-25; a first look in the test scene). The rain's drops become
    soft white flakes that sway as they fall, slower, thicker in the air and blown about more; the nearest are large
    and faint. What faces up is dusted white (roofs, decks, the tops of the islands), and far scenery fades into the
    snowfall. The pictures are the port's own: the game's snow effects are untouched. `snow_x`, `snow_z` and `snow_r` put it round one place
@@ -78,7 +86,7 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
    1af96b30). The clouds alone (`SKIES_REAL_CLOUDS_DEBUG=3`) showed the shapes too, for that pass is drawn over the debug views as well.
    Gone by the rift (8, 7, 11 before 8, 7, 10; Mac, 1f083c50). From inside the pale wall that stops the ship at (2880, -2597) the ice still shows faintly through the cloud, as it did before: no snow falls there, so that is
    something else. Giving land the colour behind it where cloud hides nearly all of it (ebf29ec1) did not help and drew a hill out paler, so it is out again.
-7. **Valua's darkness** (on with the weather, `SKIES_WEATHER="valua=0"` for none; asked for by Endymion, 2026-12-26). A storm that never
+8. **Valua's darkness** (on with the weather, `SKIES_WEATHER="valua=0"` for none; asked for by Endymion, 2026-12-26). A storm that never
    lifts stands over Valua (`valua_x`, `valua_z`, `valua_r`), in the last storm's place. Its light is its own, the same
    by day and by night (`dark_at`, `storm_sky_in`), a furnace glow comes up under the cloud over the middle, and it lives
    by its lightning more than by rain. Its middle is that of Valua's land (objects 190 to 194: x -1,216 to 1,228, z 4,626 to 7,050), and it
@@ -108,7 +116,7 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
    the bit and it was slower: on the Odin 3 a storm took 17.9 to 18.2 and 18.9 to 19.2 ms there and 1.4 ms more over the whole route, and on the Mac Valua's land
    13.6 and 14.6 ms against 12.6. Why is unknown. It is back as it was.
    The island's lighthouse beams are soft light under it (docs/real-clouds.md, "Beams of light").
-8. **The Dark Rift from outside** (on with the weather but for a handheld, `SKIES_WEATHER="rift=0"` or `rift=1` to choose; asked for by Endymion, 2026-12-26): a wall of black, violet cloud
+9. **The Dark Rift from outside** (on with the weather but for a handheld, `SKIES_WEATHER="rift=0"` or `rift=1` to choose; asked for by Endymion, 2026-12-26): a wall of black, violet cloud
    that runs along the map, from the cloud sea up into a storm that stands over all of it. The first go was a round column over the
    ring where the ways in are, and Endymion said what was wrong with it: the rift is a wall, not a tornado. The disc's cell files agree. 32 of the 75
    cloud walls (900 to 931) have dark sheets and a barrier of their own type (3). One chain of them comes down from the north edge along the western lands
@@ -139,7 +147,7 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
    marched as thick as ever and its finished picture fades (`black_part`): made of thinner cloud it let each ray run to its end, 78 ms (17b7fac5). It goes over the first 700 units of the snow, some 4 s of flight
    (in 1.4 s it looked as if a light were turned up: fc8893d9). In the game 10 to 90 percent of the change of light takes 2.8 s on the way in from the north-east and 3.7 s from Glacia's ice toward the rift,
    with no step in either (Mac, 1af96b30 and 36bb65d0).
-9. **Heat round Nasr** (`heat`, `heat_x`, `heat_z`, `heat_r`; asked for by Endymion, 2026-12-26). Far land and the sea of cloud waver low over the
+10. **Heat round Nasr** (`heat`, `heat_x`, `heat_z`, `heat_r`; asked for by Endymion, 2026-12-26). Far land and the sea of cloud waver low over the
    horizon as if seen through hot air, and gold dust hangs in it (`shimmer`, `hot_air`, real_clouds.cpp). The composite looks its scene up a few pixels to
    the side; the waves hang on the direction one looks in, so they rise and don't slide as the camera turns. Nothing nearer than 160 units moves, and a near thing's edge is not
    dragged into the air round it. None under a closed sky. Seen in the game (e2714016) it was only a warm haze under a grey sky, so (not yet seen there): the shimmer is stronger, flat sand
@@ -149,10 +157,10 @@ It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade unde
    fills it to the west; the gold dust stands higher before it now, and the wall keeps behind the cliffs (not yet seen). The haze that swells and goes there is the game's own: it is there without
    weather and without real clouds (Mac, 2026-12-26). With no heat the pictures are the same to the byte (test scene). The place, (-2600, 2800), is
    between Nasrad (-3264, 3652) and Maramba (-1777, 1953).
-10. **Leaves on the wind round Ixa'taka** (`leaves=1`, off: Endymion set them aside, 2026-12-26; `leaves`, `leaves_x`, `leaves_z`, `leaves_r`; asked for by Endymion, 2026-12-26). The rain's boxes with few, large
+11. **Leaves on the wind round Ixa'taka** (`leaves=1`, off: Endymion set them aside, 2026-12-26; `leaves`, `leaves_x`, `leaves_z`, `leaves_r`; asked for by Endymion, 2026-12-26). The rain's boxes with few, large
    things in them: green, yellow and red-brown leaves that ride the wind in loops, tumble and catch the sky's light. Rain beats them down. World map only. Drawn in the test scene; not yet
    seen in the game. The game itself has none (five places round Ixa'taka looked at, Mac, 2026-12-26).
-11. **The tornadoes on the way to Ixa'taka** (`twisters`, 0 for the game's own; asked for by Endymion, 2026-12-26). The game has ten, blue funnels from -150 to 150 with a flat lid:
+12. **The tornadoes on the way to Ixa'taka** (`twisters`, 0 for the game's own; asked for by Endymion, 2026-12-26). The game has ten, blue funnels from -150 to 150 with a flat lid:
    `fldGeneral` objects 5100 to 5109 of the files of cells 2,2 and 2,3 in some versions of the map, with skirts (5110 to 5119) and wisps (5120 to 5128) round them. With the weather
    on those are left out (`skies_weather_twister`) and pipes of cloud stand in their places, read from the loaded cells (`skies_far_land_twisters`): from the sea of cloud up into a
    storm of their own (`ceiling`), bent and swaying, narrow at the waist, with bands that wind up round them and a white foot (`march_twisters`, real_clouds.cpp). They have a
@@ -313,11 +321,35 @@ A second of these settings is 60 of the game's pictures (`skies_vi_frames`), whi
   cabin (me216a). In nine maps all 663 pictures inside are dry and all 1,151 outside as before; in the other towns every house
   the explorer entered was (Mac, 2026-12-31, on 96b6cf99). What shows of the street past a missing wall is dry too, and so is the ledge outside
   Horteka's upper room, which the game counts as the house.
+- It rained in the sewers under Lower Valua (me106a; a player's report, itsendymion/skies-eternal#7). The tunnel is one model of radius
+  3,224.9, and it passed for the sky once the camera was within half of that of its middle: dry at its default entrance (2,922.6 away), rain
+  on the way in from the Catacombs' room (884.9 away at tick 1200; Mac, 2.3.0, 2027-01-01). Both scenes have a row in `indoor_scenes`; me106b, the
+  Coliseum, is open.
+- It rained in the roofed station of Lower Valua (me005b). Nothing of it is drawn there alone, and the camera hangs back outside its door at times, so it
+  goes by where the player stands (`places`), and for the way out also by the camera (`rooms`). There the storm goes and comes over 20 ticks
+  (`shelter`): at once, the picture jumped between bright and dark on a walk through the door (Mac, 2027-01-01).
+- The far bank behind Upper Valua's square (me107a, radius 3,114.8) went in a storm on the way into the square: within half its radius of its middle it passed for the
+  sky, whose see-through parts are left out. It and the rock face behind the houses (3,214.9) are in `halls` (Mac, 2027-01-01). Its lower edge, which the game hides in black,
+  was a hard line before the pale clouds. Its lowest vertices now have no alpha while the clouds are drawn, as its top row has in the game, so it fades
+  into them (`skies_real_clouds_fade_foot`).
 - A battle on a ship's deck stayed dry: its stage has a backdrop the clouds don't take for a sky (`sky draws 0`),
   and the rain waited for one. A battle now rains when the field or world map it began on showed its sky, and
   keeps the weather it began in; its own backdrop stays, darkened. Seen
-  raining on the Delphinus's deck; an indoor battle stayed dry (Mac, 2026-12-25, 383254af). Since 2026-12-31 no battle has
-  weather, until the flames of its attacks can be drawn after the clouds.
+  raining on the Delphinus's deck; an indoor battle stayed dry (Mac, 2026-12-25, 383254af).
+- A spell in such a battle can fade the stage away and put its own surroundings there, and it rained in those, with the storm's sky over their upper
+  edge (Sacri Crystal, tick 3454 of a test that jumped into the Rokwyrm fight from the world map, in 2.2.0 and c456e53e on the Mac and the Odin 3, 2026-12-31). The stage's models say
+  each tick whether they are wholly faded (`skies_battle_stage`, look_hooks.h); while all are, the weather and the clouds keep out as indoors. That alone stopped the rain on the right ticks
+  but left three faults, for a model of the surroundings (radius 1,210.7, round the camera) counted as a sky: the storm's sky over their edge, all over the picture for the black tick after
+  them, and the hall far darker than before the spell (mean 13.3 for 36.6 forty ticks on), most likely from a sky's colour measured in the dark surroundings. No model is a sky while the stage is away. Then the spell
+  looks as with Weather off, but for the edge of its name plate (0.18% of the picture, at most 20 of 255), and the hall as before it (Odin 3, 831f85ac and the same with that). At 60 fps the first
+  picture back in the hall, half way between ticks, has less gloom than those round it. A battle that begins in a room with a sky in its windows no longer counts as begun under it (read from the code, not seen in a run).
+- In such a battle the clouds painted over what stands before the open sky without writing depth: Alpha Storm's flames, a flame swing, a potion's light
+  (Windows and Mac, 2026-12-31, d08f1503; 2.3.0 has no weather in battles for that). The 2.0 scene now keeps those items back in a battle under an open sky and
+  draws them after the clouds (`skies_effects_wait`; `draws_over_clouds` and `skies_scene_draw_late` in scene.c), and so do the sorted lists that write
+  no depth (`skies_list_over_clouds`). Told by what the game asks for: no depth writes, by the draw's own flags or the depth mode it is drawn under. The other lists are played before
+  the clouds: with the clouds before them all, hair, blades and gratings stayed as bright as by day, and a sheet of the painted sky stood in the storm (Mac, 2026-12-31, e6e6efd8,
+  the Tenkou fight). What the game draws before its sky stays under it: a potion's rings in the tick its spell begins (tick 2520). Order of draws read at five ticks of that fight.
+  With `SKIES_SCENE=0` nothing is kept back, and the flames are lost as before.
 - The world map's mist strips (`fld_sfilter_task`) are drawn on the screen after the clouds' pass, so a storm
   left them white; a kind 0 one is the white of a bank the ship is in (average colour (150, 156, 165) with it,
   (92, 103, 119) without). `skies_mist_shade` (look_hooks.h) darkens every kind as it is drawn: (100, 105, 114) (Mac,

@@ -1318,7 +1318,7 @@ void skies_dc_music_advance(unsigned int ai_frames, int play, float ratio) {
             }
         }
         for (i = 0; i < count * 2; i++) {
-            int32_t s = mix[i];
+            int32_t s = (int32_t)((int64_t)mix[i] * skies_volume_music() >> 15); /* --music-volume */
             out[i] = (short)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
         }
         if (stream != NULL && play) {

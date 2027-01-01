@@ -40,6 +40,7 @@ extern float skies_weather_sight(void); /* weather.cpp: how many times as far as
 #include "../../host/platform.h"
 void skies_gx_end(void);        /* src/sdk/gx_draw.c */
 int skies_real_clouds_enabled(void);
+extern int main_mode;           /* 7: a battle */
 extern void *matrix_stack_top;  /* src/engine/render/matrix.c: the matrix in force, 3 rows of 4 */
 int skies_list_texture_colour(uint32_t index, float colour[3]); /* src/engine/render/material.c */
 extern float model_projection[16]; /* src/engine/render/view.c: 4x4, row-major */
@@ -768,13 +769,15 @@ bool looked_into(const Beam &beam) {
  * Game: none.
  * In: a chunk model about to be drawn under the matrix in force.
  * Out: 1 when it is a lamp's beam (and not one looked into from near by): it is drawn after the clouds, and the drawer
- *   leaves it out. Else 0.
+ *   leaves it out. Else 0, and always in a battle: a blast's tall column of light is such a cone, 139 long, and was left out of a deck
+ *   fight in a storm, the figures in it dark (Mac, 2026-12-31, ticks 3452 to 3480, 2ebe3593, and as far
+ *   back as d08f1503). The game's own cone shows over the clouds there (skies_list_over_clouds).
  * Side effects: keeps the beam until the clouds are drawn.
  * Confirmed: see docs/real-clouds.md, "Beams of light".
  */
 extern "C" int skies_light_beam(const void *drawn) {
     const NjChunkModel *model = static_cast<const NjChunkModel *>(drawn);
-    if (skies_light_beams_on == 0 || model->vlist == 0 || model->plist == 0 || aurora::gfx::is_offscreen()) {
+    if (skies_light_beams_on == 0 || main_mode == 7 || model->vlist == 0 || model->plist == 0 || aurora::gfx::is_offscreen()) {
         return 0;
     }
     Beam beam{.model = drawn, .colour = {1.0f, 1.0f, 1.0f}};

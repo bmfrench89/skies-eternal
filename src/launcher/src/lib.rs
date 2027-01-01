@@ -2,13 +2,17 @@
 //! list, the release notes, the screen, and the host that runs it in the game's window. Two features
 //! keep back what calls the C++, which whoever turns them on has to link: `screen` (aurora's Dear
 //! ImGui, through `c/imgui_layer.cpp`, and the cutscene list, src/features/scenes/scene_list.c) and `host` (SDL, aurora and the port, through
-//! `c/host_layer.cpp`). The rest needs nothing.
+//! `c/host_layer.cpp`). The rest needs nothing. `new-version` adds the notice of a newer version, which
+//! Android's build leaves out (docs/launcher.md, "New versions").
 //!
 //! The 1.x releases keep the C++ launcher this was moved from, so an option added there is added
 //! here by hand (docs/launcher.md, "The move to Rust").
 //!
 //! Setting values, arguments and folder names are bytes, not `str`: a path on Linux need not be
 //! UTF-8, and the launcher has to hand it on as it was.
+
+#[cfg(all(feature = "new-version", target_os = "android"))]
+compile_error!("the Android app never goes online: build it without new-version (cmake/SkiesRust.cmake)");
 
 pub mod controls;
 #[cfg(feature = "host")]

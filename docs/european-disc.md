@@ -87,3 +87,7 @@ and bisecting the objects that still differ finds the one that matters.
   That is the disc's own fault too, and Dolphin shows it (2026-12-29): one sprite layout (`HrsBin_Status.mll`) serves all four languages,
   cut 38 wide for the French words, and the English sheet has the next word within those 38. The port
   cuts the three to the US layout's 23, 30 and 31 (`src/features/language/european_labels.c`), in the disc's own English only.
+- In the disc's own English the results screen said ".Q LEVEL UP!!" for "2 LEVEL UP!!" and ",w 1" for "X 1" beside an
+  item (2.3.0, 2027-01-01): the code holds those full-width characters as Shift-JIS pairs, and the European text path reads
+  one byte at a time. `skies_language_wide_character` (`src/features/language/language.c`) gives the plain character
+  there. Seen on the Mac the same day; the US disc draws as before.
