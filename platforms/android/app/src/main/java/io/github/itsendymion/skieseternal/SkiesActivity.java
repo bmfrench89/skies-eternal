@@ -101,8 +101,8 @@ public class SkiesActivity extends SDLActivity {
 
     /**
      * The second screen's companion (src/features/companion/companion.c): called from the game
-     * thread once the game runs with {@code --companion}. Shows it on a presentation display, if
-     * the device has one.
+     * thread once the game runs with {@code --companion}. Shows it on the device's own second
+     * screen, if it has one.
      */
     public static void companionStart() {
         final SDLActivity activity = (SDLActivity) SDL.getContext();
@@ -124,6 +124,8 @@ public class SkiesActivity extends SDLActivity {
     static native boolean nativeReadCompanionBook(java.nio.ByteBuffer buffer);
     /** The launcher's display typeface, as the library holds it, for the companion's headings. */
     static native java.nio.ByteBuffer nativeCompanionFont();
+    /** Tells the game whether a second screen shows the companion; while none does, it does nothing for it. */
+    static native void nativeCompanionShown(boolean shown);
     /** Queues a touch button's command for the game thread (companion.c COMMAND_*). */
     static native boolean nativeCompanionCommand(int command);
 

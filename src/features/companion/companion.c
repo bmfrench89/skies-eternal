@@ -9,8 +9,9 @@
  * state, so nothing the game does or when it does it changes: a function of the game's that
  * writes as it works something out (party_work_out_vyse_title sets story flags) is never called
  * here. On Android the activity's CompanionPresentation (platforms/android) shows it on the
- * presentation display and reads it through nativeReadCompanion; a seqlock (seq odd while the
- * game thread writes) lets it take a whole copy without a lock. Elsewhere it does nothing.
+ * device's own second screen and reads it through nativeReadCompanion; a seqlock (seq odd while the
+ * game thread writes) lets it take a whole copy without a lock. While no second screen shows it
+ * (nativeCompanionShown), and so always elsewhere, it does nothing.
  *
  * The snapshot's layout is SkiesCompanionSnapshot below; the Java side reads the same
  * offsets (CompanionState.java), so a change to one is a change to both and to
@@ -228,7 +229,9 @@ extern CrewEntry ship_crew_entries[];       /* the HP each ship's screen shows, 
 extern int32_t ship_crew_entry_count;
 #define CREW_ENTRIES 8
 extern unsigned int skies_ship_scene_resets; /* the ship battles set up so far (party_members.c) */
+#include "../savestate/kept_begin.h"
 static unsigned int ship_resets_outside;     /* and how many when the party was last outside one */
+#include "../savestate/kept_end.h"
 extern SkiesTaskRoot task_scheduler_root;    /* src/engine/task/task.c */
 extern int32_t party_ship_id;
 extern int32_t enemy_ship_id;
@@ -282,6 +285,7 @@ typedef struct CompanionPictures {
     uint32_t count; /* the snapshot's `pictures` they belong to */
 } CompanionPictures;
 static CompanionPictures pictures;
+#define NO_KEY 1u                 /* no texels lie at an odd address: to be read again */
 static uint32_t picture_keys[8];  /* the texels' guest address each enemy's came from, 0 none */
 static uint32_t portrait_keys[4]; /* and each party member's */
 static uint32_t pictures_seq;     /* odd while the game thread writes pictures */
@@ -289,6 +293,8 @@ static int picture_warned;
 
 static int enabled;
 static int started;
+static int showing; /* whether a second screen shows the companion (written by the UI thread) */
+static int missed;  /* frames have gone by without one */
 static uint32_t frames;
 static SkiesCompanionSnapshot shown; /* what the reader copies */
 
@@ -854,16 +860,18 @@ static const TextureImage *tag_image(int slot) {
     return &cached->image_04;
 }
 
+/* The crew entries' tasks as they were first seen in this battle. */
+static struct {
+    const void *task;
+    unsigned int resets;
+    unsigned long long serial;
+} crew_seen[CREW_ENTRIES];
+
 /* Whether crew entry i's task is there to be read. The game clears the entries only as the next
  * ship battle is set up (ship_battle_scene_reset), and frees their tasks long before: until then
  * an entry names memory that is something else's. So the battle must have been set up since the
  * party was last outside one, and the task must be in the scheduler's list, as the one it was. */
 static int crew_entry_live(int i) {
-    static struct {
-        const void *task;
-        unsigned int resets;
-        unsigned long long serial;
-    } seen[CREW_ENTRIES];
     const SkiesTask *task = (const SkiesTask *)(const void *)ship_crew_entries[i].task_00;
     const SkiesTask *at;
     if (task == NULL || skies_task_list_freed || skies_ship_scene_resets == ship_resets_outside) {
@@ -874,12 +882,12 @@ static int crew_entry_live(int i) {
     if (at == NULL) {
         return 0;
     }
-    if (seen[i].task != task || seen[i].resets != skies_ship_scene_resets) {
-        seen[i].task = task;
-        seen[i].resets = skies_ship_scene_resets;
-        seen[i].serial = task->serial;
+    if (crew_seen[i].task != task || crew_seen[i].resets != skies_ship_scene_resets) {
+        crew_seen[i].task = task;
+        crew_seen[i].resets = skies_ship_scene_resets;
+        crew_seen[i].serial = task->serial;
     }
-    return task->serial == seen[i].serial;
+    return task->serial == crew_seen[i].serial;
 }
 
 /* The id of crew entry i's ship: its task's actor (slot 0) at +0x17A; -1 without one. */
@@ -1037,6 +1045,7 @@ static void fill_progress(SkiesCompanionSnapshot *s) {
 /* The sky as the page last had it. After a battle the game is back on its map while the results
  * show, and the ship comes only after them: until then nothing tells the region or the place on
  * the chart, so the page keeps what it had. Another game (the title) starts from nothing. */
+#include "../savestate/kept_begin.h" /* save states keep where the party flew */
 static struct {
     int there, route, letter, map;
     float map_x, map_y, altitude, dx, dy;
@@ -1046,6 +1055,7 @@ static struct {
 
 /* The save location the party flew away with, or -1 once a room has set another. */
 static int location_flown_from = -1;
+#include "../savestate/kept_end.h"
 
 static void keep_sky(SkiesCompanionSnapshot *s) {
     if (s->kind == COMPANION_NONE || s->kind == COMPANION_TITLE) {
@@ -1346,6 +1356,28 @@ static void start_on_android(void) {
 }
 #endif
 
+/* Forgets what was made from the game's memory as it was: the game's objects lie elsewhere now, or
+ * others lie where they did. The next frame reads everything again. */
+static void forget(void) {
+    int i;
+    skies_minimap_drawn = NULL; /* the map's actor may be long freed */
+    field_map_key = 0;
+    for (i = 0; i < 8; i++) {
+        picture_keys[i] = NO_KEY;
+    }
+    for (i = 0; i < 4; i++) {
+        portrait_keys[i] = NO_KEY;
+    }
+    memset(crew_seen, 0, sizeof(crew_seen));
+}
+
+/* A save state was loaded (save_state.c). The state has its own skies_minimap_drawn, and one saved
+ * without the second screen, when nothing took it, names the last map drawn, whatever became of it. */
+void skies_companion_restart(void) {
+    forget();
+    field_map_route = -1; /* the map on show was explored in another game */
+}
+
 void skies_companion_frame(void) {
     SkiesCompanionSnapshot next;
     if (!enabled) {
@@ -1358,6 +1390,15 @@ void skies_companion_frame(void) {
 #endif
     }
     frames++;
+    if (!__atomic_load_n(&showing, __ATOMIC_ACQUIRE)) {
+        missed = 1;
+        return;
+    }
+    if (missed) {
+        missed = 0;
+        forget();
+        skies_companion_drop_commands(); /* a button pressed as the screen went */
+    }
     run_commands();
     /* Built aside, then published: seq odd while the shown copy changes. */
     memcpy(&next, &shown, sizeof(next));
@@ -1432,6 +1473,15 @@ JNIEXPORT jobject JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_
                                                                                                    jclass type) {
     (void)type;
     return (*env)->NewDirectByteBuffer(env, (void *)skies_launcher_fell_ttf, (jlong)skies_launcher_fell_ttf_size);
+}
+
+/* Whether the window is up (CompanionPresentation.sync). */
+JNIEXPORT void JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeCompanionShown(JNIEnv *env,
+                                                                                                 jclass type,
+                                                                                                 jboolean shown_now) {
+    (void)env;
+    (void)type;
+    __atomic_store_n(&showing, shown_now != JNI_FALSE, __ATOMIC_RELEASE);
 }
 
 /* A touch button's command (COMMAND_*), queued for the game thread; false when the queue is full. */

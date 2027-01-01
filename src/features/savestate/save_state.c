@@ -359,6 +359,7 @@ static void everything(SkiesState *state) {
         skies_weather_restart();
         skies_cloud_walls_restart();
         skies_real_clouds_restart();
+        skies_companion_restart();
     }
 }
 
