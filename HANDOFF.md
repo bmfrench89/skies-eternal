@@ -1,6 +1,6 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2027-01-02, on the PC, without the Thor. For whoever takes over: the owner, or the next
+Written 2027-01-02, on the PC with the Thor plugged in. For whoever takes over: the owner, or the next
 Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** the second screen is out in upstream's v2.4.0 ([#8](https://github.com/itsendymion/skies-eternal/pull/8)), and the
@@ -30,7 +30,7 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The portraits' fix for upstream | branch **`pr/second-screen-portraits`**: one commit on upstream's v2.4.0, on the PC only |
+| The second screen's fixes for upstream | branch **`pr/second-screen-portraits`**: two fixes and a picture on upstream's v2.4.0, on the PC only |
 | Done with | `pr/second-screen` (in v2.4.0) and `pr/battle-start-race` (v2.4.0 has the same line of its own) |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
@@ -73,14 +73,16 @@ not open.
    on the second wake of two. Not looked into, and told only in a line of the pull request.
 9. **Mended the enemies' portraits** (2027-01-02, reported on Discord): a common enemy's fills 24x24 of its 32x32 corner of the
    name tag, and the whole corner was drawn. Measured on the US disc's 177 tags: 120 common enemies and one boss are 24x24, the
-   party and the other bosses 32x32. Seen in the preview tool with the disc's own tags, not on the Thor yet. The picture of a
-   battle in [docs/companion.md](docs/companion.md) still shows the old rings.
+   party and the other bosses 32x32. Seen on the Thor in two battles, and the docs' picture of a battle was taken again.
+   A state loaded into a battle had also lost the place's name in the heading: it is part of the state now, seen there too.
+   **The black top screen after a wake** (8) did not come in six sleeps and wakes of six on v2.4.0.
 10. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
    merge. All its commits are on GitHub. If it is still there, close what has it open, then run
    `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
 **Last checked** 2027-01-02, on both trees as they are now: `tools/checks.sh` passed, the arm64 build of the portraits' branch was
-made, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
+made, and the preview tool drew every page. One step fails on the PC for upstream's v2.4.0, "The Android log": its crash report
+test finds no stack on Ubuntu 22.04. Its `--game` part did not run: it needs Python 3.11, a newer
 C++ library and a virtual display, and the PC's WSL is Ubuntu 22.04. It works on 24.04, as `tools/bench/setup.sh` sets it up.
 
 **Not seen yet:** other discs and languages on the second screen, and the Chinese translation with it. What the Thor has played of the
@@ -99,8 +101,7 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests**, each on the owner's word: the portraits' fix, then the fixes for battles that stand still. See the portraits
-on the Thor and take the docs' battle picture again when it is plugged in. What is the fork's alone stays out of upstream's
+**The pull requests**, each on the owner's word: the portraits' fix, then the fixes for battles that stand still. What is the fork's alone stays out of upstream's
 second screen (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
 the two trees has to be mended in the other.
 
