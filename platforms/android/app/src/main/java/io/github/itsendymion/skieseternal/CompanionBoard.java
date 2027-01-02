@@ -1125,11 +1125,12 @@ final class CompanionBoard extends View {
 
     /** What holds a slot (the battle member's status word, +0x1C), as tags; returns the last one's right edge. */
     private float statuses(Canvas c, int status, float left, float cy, float right, float size) {
-        final int[] bits = {0x100, 0x4000, 0x80, 0x400, 0x800, 0x200, 0x1000, 0x40000, 0x100000, 0x200000};
+        final int[] bits = {0x100, 0x4000, 0x80, 0x400, 0x800, 0x200, 0x1000, 0x40000, 0x80000, 0x100000,
+                0x200000};
         final String[] words = {"Down", "Stone", "Poison", "Asleep", "Confused", "Silent", "Weary", "Mending",
-                "Strong", "Quick"};
+                "Weakened", "Strong", "Quick"};
         final int[] colors = {0xFF6B2A22, 0xFF7B756C, 0xFF7E4BA6, 0xFF4B62A8, 0xFFB8607A, 0xFF5A6A78, 0xFF8A6A3A,
-                0xFF3F9A62, 0xFFD0702A, 0xFF3A9DB8};
+                0xFF3F9A62, 0xFF8C4A54, 0xFFD0702A, 0xFF3A9DB8};
         float x = left;
         for (int i = 0; i < bits.length; i++) {
             if ((status & bits[i]) != 0) {
@@ -1170,7 +1171,9 @@ final class CompanionBoard extends View {
         left += a.write(c, "Spirit", left, cy, size, a.p.accent, a.title, CompanionArt.LEFT, 0) + 20 * u;
         Meter m = meter(16, 1, spirit, most);
         a.gauge(c, left, cy - 17 * u, right - 170 * u, cy + 17 * u, m.shown, m.shown, CompanionArt.SPIRIT);
-        numbers(c, spirit, most, right, cy, size, a.p.ink);
+        if (most > 0) { // a battle opens before the crew's Spirit is set
+            numbers(c, spirit, most, right, cy, size, a.p.ink);
+        }
     }
 
     private void fighterCard(Canvas c, int i, RectF r) {
@@ -1182,7 +1185,7 @@ final class CompanionBoard extends View {
         final float x0 = r.left + 18 * u, x1 = r.right - 18 * u, name = cx + 62 * u;
         a.write(c, s.text(at, NAME), name, r.top + 46 * u, 40, a.p.ink, a.title, CompanionArt.LEFT, x1 - name);
         final int status = s.getInt(at + STATUS);
-        final boolean tags = (status & 0x345F80) != 0;
+        final boolean tags = (status & 0x3C5F80) != 0;
         // What holds a member takes the row of the magic points, which then stand where the level was.
         a.write(c, tags ? "MP " + s.getShort(at + MP) : "Lv " + s.getShort(at + LEVEL), name, r.top + 88 * u, 30,
                 tags ? a.p.ink : a.p.inkSoft, tags ? a.bold : a.plain, CompanionArt.LEFT, x1 - 44 * u - name);
@@ -1233,7 +1236,7 @@ final class CompanionBoard extends View {
     private void foeCard(Canvas c, int i, RectF r) {
         final int at = s.enemy(i), hp = s.getInt(at + ENEMY_HP), most = s.getInt(at + ENEMY_HP_MAX);
         final int status = s.getInt(at + ENEMY_STATUS);
-        final boolean strip = r.height() < 150 * u, large = r.height() > 240 * u;
+        final boolean strip = r.height() < 182 * u, large = r.height() > 240 * u; // the stones need their own row
         a.card(c, r, false);
         final float radius = Math.min(r.height() / 2 - 12 * u, (large ? 84 : 62) * u);
         final float x0 = r.left + 2 * radius + 36 * u, x1 = r.right - 20 * u;
@@ -1327,7 +1330,9 @@ final class CompanionBoard extends View {
             if (i == 0 && !on[SET_FOE_HP]) {
                 continue;
             }
-            numbers(c, hp, most, x1, r.top + h * 0.34f + 2 * u, 50, i == 0 ? a.p.ink : healthInk(hp, most));
+            if (most > 0) {
+                numbers(c, hp, most, x1, r.top + h * 0.34f + 2 * u, 50, i == 0 ? a.p.ink : healthInk(hp, most));
+            }
             Meter m = meter(17 + i, 1 + most, hp, most);
             a.gauge(c, x0, r.top + h * 0.55f, x1, r.top + h * 0.55f + 46 * u, m.shown, m.trail,
                     i == 0 ? CompanionArt.FOE : CompanionArt.healthColor(most > 0 ? hp / (float) most : 0));
@@ -1377,10 +1382,9 @@ final class CompanionBoard extends View {
         numbers(c, s.getShort(at + MP), s.getShort(at + MP_MAX), x1, y + 5 * u, 31, a.p.ink);
         magic(c, i, x0, y + 26 * u, x1, y + 40 * u);
         y += 68 * u * k;
-        a.write(c, "Next level", x0, y + 6 * u, 28, a.p.inkSoft, a.plain, CompanionArt.LEFT, 0);
+        final float label = a.write(c, "Next level", x0, y + 6 * u, 28, a.p.inkSoft, a.plain, CompanionArt.LEFT, 0);
         a.write(c, String.format(Locale.US, "%,d", Math.max(0, s.getInt(detail + EXP_NEXT))), x1, y + 6 * u, 32,
-                a.p.ink, a.bold,
-                CompanionArt.RIGHT, (x1 - x0) * 0.45f);
+                a.p.ink, a.bold, CompanionArt.RIGHT, x1 - x0 - label - 12 * u);
         y += 32 * u * k;
         a.rule(c, x0, x1, y);
         y += 30 * u * k;

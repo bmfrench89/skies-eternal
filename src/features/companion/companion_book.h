@@ -50,7 +50,7 @@ void skies_companion_text(char *out, size_t size, const char *text, size_t lengt
 
 /* Game thread, once a frame while a game is under way: writes the book again when the inventory or
  * the equipment has changed. Returns its count. */
-uint32_t skies_companion_book_update(void);
+uint32_t skies_companion_book_update(int battle);
 
 /* A whole copy of the book, from any thread; 0 when there is none yet or none could be taken. */
 int skies_companion_book_read(CompanionBook *out);
