@@ -42,6 +42,7 @@
 #include "../../game/include/task.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
+#include "../savestate/save_state.h"
 #include "../scripting/mod_places.h"
 
 #include <SDL3/SDL_thread.h>
@@ -260,7 +261,7 @@ typedef struct CompanionRouteName {
     GuestPtr name;
 } CompanionRouteName;
 extern CompanionRouteName route_names[]; /* the warp list's routes (field_runtime.c RouteLookup) */
-extern int8_t script_byte_variables[];   /* +0x2C: the scene's save location; +6: the ship, by the story */
+extern int8_t script_byte_variables[];   /* +6: the ship, by the story */
 extern unsigned char party_derived_stats[]; /* 0x78 bytes for each character; +0x2DA: Vyse's title */
 extern char vyse_titles[];                  /* 24 records of 0x22 bytes, the name first */
 extern RouteCurveKey worldmap_screen_hotspot_points[3][COMPANION_PLACES]; /* world_map_screen.c */
@@ -321,13 +322,10 @@ static uint32_t commands_tail; /* written by the game thread */
  * game loads only while the save menu is open. The companion reads its own copy straight from
  * the disc image on a thread of its own (skies_disc_read), never through the game's DVD reads,
  * whose timing follows the console's (decision 0015). */
-/* On the world map (route 99) a save's location is 0x3C, the region by the ship's place,
- * whatever the scene's byte holds (the save request's save_at_world_map, shot_effects.c). */
 #define WORLD_MAP_ROUTE 99
 #define TITLE_ROUTE 299       /* ME299A and ME297A, which the title runs by turns (title_front.c) */
 #define TITLE_OTHER_ROUTE 297
 #define GAME_OVER_ROUTE 90    /* ME090A, after a lost battle (battle_teardown) */
-#define WORLD_MAP_LOCATION 0x3C
 #define REGION_FILE "field/wmaparea.BIN"
 #define REGION_BYTES (3 * 28 * 24)
 static char disc_path[1024];
@@ -339,6 +337,8 @@ static int portraits_state;                                 /* as regions_state;
 
 extern FieldActor *player_actor; /* the player actor: on the world map, the ship */
 int worldmap_region_code_at_player(unsigned char *table); /* world_map_screen.c (s32, u8 *) */
+const char *skies_worldmap_place_name(int index);         /* there too, and the next */
+const char *skies_worldmap_place_english(int index);
 
 void skies_companion_disc(const char *path) { snprintf(disc_path, sizeof(disc_path), "%s", path ? path : ""); }
 
@@ -418,13 +418,9 @@ static void start_reading_disc(void) {
     }
 }
 
-/* The save list's place for save location `location`, or -1: 60 and above stand for the world
- * map, where the save menu looks the region up by where the ship is
- * (card_menu_state_load_resources); -1 until the regions are read. */
-static int place_location(int location) {
-    if (location < 60) {
-        return location;
-    }
+/* The region under the ship, as the save menu looks it up (card_menu_state_load_resources), by its
+ * number in save_place_names; -1 until the regions are read, and without the ship. */
+static int region_under_ship(void) {
     return __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) == 2 && player_actor != NULL
                ? worldmap_region_code_at_player(regions)
                : -1;
@@ -798,6 +794,7 @@ int skies_companion_configure(void) {
 
 int skies_companion_enabled(void) { return enabled; }
 
+/* The warp list's name for the room, the makers' own: Japanese on every disc. */
 static void find_place(char *out, size_t size, int route, int letter) {
     int count = warp_menu_entry_count();
     int i;
@@ -809,6 +806,39 @@ static void find_place(char *out, size_t size, int route, int letter) {
                 skies_companion_text(out, size, name, size);
             }
             return;
+        }
+    }
+}
+
+/* Names where the party is. On the world map that is the region under the ship; elsewhere it is the
+ * scene, as a save state names it (save_state_area.c), in the disc's language where the world map has
+ * the place too. The scene's save location (script_byte_variables[0x2C]) won't do: a save point sets
+ * it only as it is used, and it stays as the party goes on to other places. */
+static void name_place(SkiesCompanionSnapshot *s) {
+    s->place[0] = 0;
+    if (s->route == WORLD_MAP_ROUTE) {
+        const int region = region_under_ship();
+        if (region >= 0 && region < COMPANION_SAVE_PLACES && save_place_names[region] != NULL) {
+            skies_companion_text(s->place, sizeof(s->place), save_place_names[region], sizeof(s->place));
+        }
+        return;
+    }
+    if (skies_language_japanese()) {
+        find_place(s->place, sizeof(s->place), s->route, s->letter);
+    }
+    if (s->place[0] == 0) {
+        char area[sizeof(s->place)];
+        const char *name = area;
+        int i;
+        skies_state_area(area, sizeof(area));
+        for (i = 0; i < COMPANION_PLACES; i++) {
+            if (strcmp(area, skies_worldmap_place_english(i)) == 0) {
+                name = skies_worldmap_place_name(i);
+                break;
+            }
+        }
+        if (strcmp(area, "Cutscene") != 0) { /* which says nothing of where it is */
+            skies_companion_text(s->place, sizeof(s->place), name, sizeof(s->place));
         }
     }
 }
@@ -1086,10 +1116,6 @@ static struct {
     char place[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 } sky_kept;
 
-/* The save location the party flew away with, or -1 once a room has set another or the party is back
- * on the route it flew from; that route; and the last one whose save location was its own. */
-static int location_flown_from = -1, route_flown_from = -1, route_named = -1;
-
 /* The last place walked or flown in, for the battles there: a state's battle has its own. */
 static char place_fought_in[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 #include "../savestate/kept_end.h"
@@ -1097,7 +1123,6 @@ static char place_fought_in[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 static void keep_sky(SkiesCompanionSnapshot *s) {
     if (s->kind == COMPANION_NONE || s->kind == COMPANION_TITLE) {
         sky_kept.there = 0;
-        location_flown_from = route_flown_from = route_named = -1;
     }
     if (s->kind != COMPANION_SKY) {
         return;
@@ -1190,38 +1215,7 @@ static void fill(SkiesCompanionSnapshot *s) {
     playing = s->kind != COMPANION_NONE && s->kind != COMPANION_TITLE;
     if (s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) {
         start_reading_disc();
-        /* The name the save list would give a save made here (the scene's save location,
-         * as save_anywhere.c passes it to card_menu_open_to_save; on the open sky the region
-         * the ship is over, place_location). Only rooms with a save point set that byte, so after a
-         * flight it still names the place the party flew from: until a room sets another, the
-         * heading names the region the ship landed in. */
-        const char *added = skies_mod_place(route);
-        const int saved_location = script_byte_variables[0x2C];
-        const int saved_as = route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : saved_location;
-        const int location = added != NULL ? -1 : place_location(saved_as);
-        if (route == WORLD_MAP_ROUTE) {
-            if (location_flown_from < 0) {
-                route_flown_from = route_named;
-            }
-            location_flown_from = saved_location;
-        } else if (saved_location != location_flown_from || route == route_flown_from) {
-            location_flown_from = -1;
-            route_named = route;
-        }
-        s->place[0] = 0;
-        if (added != NULL) {
-            /* A route a mod adds keeps the name the mod gives it: the scene's save
-             * location is still the room's the player came from. */
-            skies_companion_text(s->place, sizeof(s->place), added, sizeof(s->place));
-        } else if (route != WORLD_MAP_ROUTE && location_flown_from >= 0 && sky_kept.there) {
-            memcpy(s->place, sky_kept.place, sizeof(s->place));
-        } else if (location >= 0 && location < COMPANION_SAVE_PLACES && save_place_names[location] != NULL) {
-            skies_companion_text(s->place, sizeof(s->place), save_place_names[location], sizeof(s->place));
-        }
-        if (s->place[0] == 0 && skies_language_japanese()) {
-            /* The warp list's names, the makers' own, are Japanese on every disc. */
-            find_place(s->place, sizeof(s->place), route, s->letter);
-        }
+        name_place(s);
     }
     memset(s->notes, 0, sizeof(s->notes));
     if (s->kind == COMPANION_FIELD) {

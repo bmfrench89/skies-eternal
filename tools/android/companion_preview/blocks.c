@@ -231,7 +231,7 @@ static void made_game(void) {
     set_flag(0x19B);              /* the story hides place 5, */
     script_byte_variables[6] = 15; /* and places 3 and 4 */
     script_byte_variables[0x30] = 1;
-    script_byte_variables[0x2C] = 7;
+    script_byte_variables[0x2C] = 7; /* the last save point used, which was elsewhere */
 }
 
 static void write_file(const char *folder, const char *scene, const char *name, const void *data, size_t size) {
@@ -276,7 +276,7 @@ int main(int argc, char **argv) {
     static SkiesBattleMember members[12];
     static BattleParty spirit;
     static uint32_t flags_before[128];
-    static char town[sizeof(shown.place)], region[sizeof(shown.place)];
+    static char region[sizeof(shown.place)];
     AuroraConfig config = {0};
     uint8_t chart[COMPANION_CHART_BYTES];
     int i;
@@ -312,7 +312,6 @@ int main(int argc, char **argv) {
     }
     skies_companion_frame();
     write_blocks(argv[1], "town");
-    memcpy(town, shown.place, sizeof(town));
 
     ship.position.x = 0.0f; /* over plane 1's (292 + 16 - 8 - 36) / 16 = 16.5 across */
     ship.position.y = 30.1f;
@@ -323,15 +322,16 @@ int main(int argc, char **argv) {
     write_blocks(argv[1], "sky");
     memcpy(region, shown.place, sizeof(region));
     ship.position.x = 9000.0f; /* the Dark Rift's own space: on the chart the ship stays where it was */
-    expect("the Dark Rift", 122, 'a', COMPANION_SKY, region);
+    expect("the Dark Rift", 122, 'a', COMPANION_SKY, "The Dark Rift");
     if (shown.map != 1 || shown.map_x != 16.5f) {
         fprintf(stderr, "the Dark Rift: the ship is at %f on plane %d\n", (double)shown.map_x, shown.map);
         return 1;
     }
     ship.position.x = 0.0f;
-    expect("over the town", WORLD_MAP_ROUTE, 'o', COMPANION_SKY, region);
-    expect("landed in a room that sets no place", 140, 'a', COMPANION_FIELD, region);
-    expect("landed where it flew from", 101, 'b', COMPANION_FIELD, town);
+    expect("back over the world", WORLD_MAP_ROUTE, 'o', COMPANION_SKY, region);
+    expect("a place of the world map's", 2, 'a', COMPANION_FIELD, "Pirate Isle");
+    expect("a place inside one", 5, 'a', COMPANION_FIELD, "Valua, Lower City");
+    expect("a scene of no one place", 126, 'f', COMPANION_FIELD, "");
     expect("off again", WORLD_MAP_ROUTE, 'o', COMPANION_SKY, region);
 
     main_mode = MAIN_MODE_BATTLE;

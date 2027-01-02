@@ -85,7 +85,7 @@ public class Blocks {
     @Test public void town() throws Exception {
         CompanionState s = state("town");
         assertEquals(KIND_FIELD, s.kind());
-        assertEquals("Lantern Isle", s.text(PLACE, PLACE_LENGTH));
+        assertEquals("Valuan Battle Ship", s.text(PLACE, PLACE_LENGTH));
         assertEquals(48250, s.getInt(GOLD));
         assertEquals(3 * 3600 + 25 * 60 + 7, s.getInt(PLAY_TIME));
         String[] names = {"Vyse", "Aika", "Fina", "Gilder"};
