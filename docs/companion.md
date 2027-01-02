@@ -119,10 +119,11 @@ in 26 seconds stood for one refresh more.
 - **Nothing of the game is changed by looking.** Vyse's title is read from where the game last kept
   it: the function that works it out sets story flags.
 - **The faces and names:** a battle's name tag is a picture with a portrait and, in the US game, the
-  name. The companion decodes it when a slot's texture changes. The party's portraits are in the
-  same tags of their battle models (`bchara/ma000.mld` on). The companion reads them from the disc
-  image once, on a thread of its own, never through the game's disc reads, whose timing follows the
-  console's.
+  name. The companion decodes it when a slot's texture changes. The portrait has a 32x32 corner of the
+  tag, but every common enemy's (and one boss's) fills only 24x24 of it, so the empty edge is cut off
+  before it goes in its ring. The party's portraits are in the same tags of their battle models
+  (`bchara/ma000.mld` on). The companion reads them from the disc image once, on a thread of its own,
+  never through the game's disc reads, whose timing follows the console's.
 - **The chart:** the save menu looks the region up in `/field/wmaparea.BIN`, which the game loads
   only while that menu is open. The companion reads its own copy of that 2 KB file on the same
   thread, and asks the game's own lookup (`worldmap_region_code_at_player`) with it. What is

@@ -219,6 +219,34 @@ final class CompanionState {
         return b;
     }
 
+    /**
+     * A portrait without the empty texels at its right and bottom: an enemy's fills only 24 x 24 of its corner of
+     * the tag, and the party's and most bosses' all 32 x 32.
+     */
+    private static Bitmap portrait(IntBuffer words, int at, Bitmap into) {
+        int[] pixels = new int[PORTRAIT_WORDS];
+        words.position(at);
+        words.get(pixels);
+        int size = PORTRAIT;
+        while (size > 1 && emptyEdge(pixels, size - 1)) {
+            size--;
+        }
+        Bitmap b = into != null && into.getWidth() == size ? into
+                : Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        b.setPixels(pixels, 0, PORTRAIT, 0, 0, size, size);
+        return b;
+    }
+
+    /** Whether column and row `edge` of a portrait are clear, as far as where they meet. */
+    private static boolean emptyEdge(int[] pixels, int edge) {
+        for (int i = 0; i <= edge; i++) {
+            if (pixels[i * PORTRAIT + edge] >>> 24 != 0 || pixels[edge * PORTRAIT + i] >>> 24 != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Takes the pictures of snapshot count `count`; false to try again with the next snapshot. */
     private boolean readPictures(int count) {
         if (!source.pictures(pictureBuffer)) {
@@ -235,7 +263,7 @@ final class CompanionState {
         for (int i = 0; i < 8 + CHARACTERS; i++, at += PORTRAIT_WORDS) {
             Bitmap[] set = i < 8 ? foes : faces;
             int slot = i < 8 ? i : i - 8;
-            set[slot] = (there >> i & 1) != 0 ? picture(words, at, PORTRAIT, PORTRAIT, set[slot]) : null;
+            set[slot] = (there >> i & 1) != 0 ? portrait(words, at, set[slot]) : null;
         }
         picturesCount = count;
         return true;
