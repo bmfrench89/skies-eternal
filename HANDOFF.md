@@ -5,7 +5,7 @@ Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** the second screen is out in upstream's v2.4.0 ([#8](https://github.com/itsendymion/skies-eternal/pull/8)), and the
 first fault a player reported, enemies' portraits too small for their rings, is mended in both trees with what a test of the whole
-second screen showed after it. None of that is sent upstream yet;
+second screen showed after it, and waits for Endymion as [#13](https://github.com/itsendymion/skies-eternal/pull/13);
 the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Start here
@@ -31,7 +31,7 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The second screen's fixes for upstream | branch **`pr/second-screen-portraits`**: five commits on upstream's v2.4.0, on the PC only. Its pull request waits for the owner's word |
+| The second screen's fixes for upstream | branch **`pr/second-screen-portraits`**: five commits on upstream's v2.4.0, open as [#13](https://github.com/itsendymion/skies-eternal/pull/13) since 2027-01-02 |
 | Done with | `pr/second-screen` (in v2.4.0) and `pr/battle-start-race` (v2.4.0 has the same line of its own) |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
@@ -117,7 +117,8 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests**, each on the owner's word: the second screen's fixes, then those for battles that stand still. What is the fork's alone stays out of upstream's
+**The pull requests**, each on the owner's word: the second screen's fixes are open (#13), and the fixes for
+battles that stand still come next. What is the fork's alone stays out of upstream's
 second screen (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
 the two trees has to be mended in the other.
 
