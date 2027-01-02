@@ -8,6 +8,7 @@
 
 #include "platform.h"
 
+#include "../../game/include/battle_party.h"
 #include "../../game/include/crew_record.h"
 #include "../../game/include/game_progress.h"
 #include "../../game/include/guest.h"
@@ -109,12 +110,19 @@ static const struct {
     {game_progress.cells_AAC, 40}, {game_progress.cells_994, 30},
 };
 
-static void write_items(void) {
+/* The battle's party record: on foot a battle spends from its own copy of the usable items, which the
+ * game takes back as it ends (battle_phase_victory_results). */
+extern BattleParty *party_spirit;
+_Static_assert(sizeof(BattleItem) == sizeof(InventoryCell), "the two copies' cells are alike");
+
+static void write_items(int battle) {
     int kind, i, count = 0;
     for (kind = 0; kind < SKIES_EDIT_KINDS; kind++) {
         const int first = skies_edit_kind_first(kind), end = first + skies_edit_kind_count(kind);
         for (i = 0; i < lists[kind].count; i++) {
-            const InventoryCell *cell = &lists[kind].cells[i];
+            const InventoryCell *cell = battle && lists[kind].cells == game_progress.cells_714
+                                            ? (const InventoryCell *)&party_spirit->items[i]
+                                            : &lists[kind].cells[i];
             CompanionItem *item = &book.items[count];
             const char *name;
             uint32_t text;
@@ -136,11 +144,17 @@ static void write_items(void) {
     book.item_count = count;
 }
 
-uint32_t skies_companion_book_update(void) {
+uint32_t skies_companion_book_update(int battle) {
     uint64_t key = 0xCBF29CE484222325ull;
     int i;
     /* The eight lists follow one another in the game's progress. */
     key = hash(key, game_progress.cells_354, sizeof(InventoryCell) * (5 * 80 + 30 + 2 * 40));
+    if (party_spirit == NULL) {
+        battle = 0;
+    }
+    if (battle) {
+        key = hash(key, party_spirit->items, sizeof(party_spirit->items));
+    }
     key = hash(key, game_progress.ship_parts, sizeof(game_progress.ship_parts));
     key = hash(key, game_progress.ship_items_158A, sizeof(game_progress.ship_items_158A));
     key = hash(key, game_progress.party, sizeof(game_progress.party));
@@ -163,7 +177,7 @@ uint32_t skies_companion_book_update(void) {
         skies_companion_text(book.crew[i], sizeof(book.crew[i]), skies_language_string(crew_records[i].name),
                              sizeof(book.crew[i]));
     }
-    write_items();
+    write_items(battle);
     book_key = key;
     book.count++;
     skies_companion_write_end(&book_seq);

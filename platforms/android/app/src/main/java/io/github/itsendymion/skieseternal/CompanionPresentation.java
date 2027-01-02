@@ -76,10 +76,12 @@ final class CompanionPresentation {
         }
     }
 
-    /** The device's own second screen (the Thor's "Screen-2") while it is on, or null. */
+    /** The device's own second screen (the Thor's "Screen-2") while it is on and the game isn't there, or null. */
     private Display pick() {
+        final int game = activity.getWindowManager().getDefaultDisplay().getDisplayId(); // the activity's own
         for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (d.getDisplayId() == Display.DEFAULT_DISPLAY || d.getState() != Display.STATE_ON) {
+            if (d.getDisplayId() == Display.DEFAULT_DISPLAY || d.getDisplayId() == game
+                    || d.getState() != Display.STATE_ON) {
                 continue;
             }
             if (builtIn(d)) {

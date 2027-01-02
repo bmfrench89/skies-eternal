@@ -20,7 +20,7 @@ screen it does nothing.
 
 ![The launcher's Graphics page with Second screen switched on](images/companion-launcher.jpg)
 
-Until a game is loaded the bottom screen shows the logbook's cover.
+Until a game is loaded, and after a game over, the bottom screen shows the logbook's cover.
 
 ## The pages
 
@@ -50,6 +50,7 @@ Tabs along the bottom turn them. The first tab follows the game.
   Moon Stones. A bright stone with a factor ("x1.5") is a weakness, a struck one ("x.5", "0") a
   resistance, a pale one is normal damage. The factor is what the game's damage code multiplies by.
   Below stand the party's HP and MP, what holds each member, and the stone each weapon is set to.
+  The page stays up while the game asks whether to try a lost battle again.
 
   ![A battle: each foe's HP and how it takes the Moon Stones, with the party below](images/companion-battle.jpg)
 
@@ -108,8 +109,13 @@ in 26 seconds stood for one refresh more.
   its task is still the one in the scheduler's list.
 - **The place in the heading** is what the save list would call a save made there. Only rooms with a
   save point set that name, so after a flight it is still the place the party flew from. Until a room
-  sets another, the heading names the region the ship landed in. While a battle's results show, the
-  game is back in the skies without the ship, and the page keeps the place and the chart it had.
+  sets another, or the ship lands where it flew from, the heading names the region it landed in.
+  While a battle's results show, the game is back in the skies without the ship, and the page keeps
+  the place and the chart it had. The other skies (the Dark Rift, for one) have a space of their own,
+  so there the ship stays on the chart where it left the world map.
+- **The party in a battle** is read from the battle's own members (`battle_members`), and the items
+  from its own copy (`party_spirit`): the game writes what a battle cost back to its records only as
+  it is won or left.
 - **Save states:** a load puts other things in the game's memory where the companion had read some.
   `skies_companion_restart` then drops the map the minimap task last drew, the map on show and the
   keys of the decoded pictures, and the next frame reads them again. A state saved without the second

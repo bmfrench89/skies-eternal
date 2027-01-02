@@ -236,6 +236,7 @@ extern SkiesTaskRoot task_scheduler_root;    /* src/engine/task/task.c */
 extern int32_t party_ship_id;
 extern int32_t enemy_ship_id;
 extern int32_t main_mode;
+extern int32_t battle_mode_state; /* battle_mode_state_machine: 5 in play, then 6, 7 or 9 until it is torn down */
 extern unsigned char party_route[]; /* +4: the route id, +8: its letter */
 extern void *ship_battle_table;     /* made for a ship battle */
 int stage_is_open_sky(void);        /* src/game/field/map_cells.c (s32) */
@@ -311,6 +312,9 @@ static uint32_t commands_tail; /* written by the game thread */
 /* On the world map (route 99) a save's location is 0x3C, the region by the ship's place,
  * whatever the scene's byte holds (the save request's save_at_world_map, shot_effects.c). */
 #define WORLD_MAP_ROUTE 99
+#define TITLE_ROUTE 299       /* ME299A and ME297A, which the title runs by turns (title_front.c) */
+#define TITLE_OTHER_ROUTE 297
+#define GAME_OVER_ROUTE 90    /* ME090A, after a lost battle (battle_teardown) */
 #define WORLD_MAP_LOCATION 0x3C
 #define REGION_FILE "field/wmaparea.BIN"
 #define REGION_BYTES (3 * 28 * 24)
@@ -1012,6 +1016,23 @@ static void fill_detail(CompanionDetail *d, int character) {
     d->weapon_element = record->weapon_element;
 }
 
+/* A member in a battle on foot, in its slot: until the battle is won or left, only the battle's own
+ * record has what it costs them and what they change in it (battle_member_init_party copies it). */
+static void fill_fighter(CompanionMember *m, CompanionDetail *d, int slot) {
+    const SkiesBattleMember *member = battle_members[slot];
+    m->hp = (int16_t)member->hp;
+    m->hp_max = (int16_t)member->hp_max;
+    m->mp = member->mp;
+    m->mp_max = member->max_mp;
+    m->status = member->status;
+    memcpy(d->stats, member->stats, sizeof(member->stats));
+    memcpy(d->stats + 5, member->extras, 5 * sizeof(d->stats[0]));
+    item_name(d->weapon, sizeof(d->weapon), member->weapon);
+    item_name(d->armor, sizeof(d->armor), member->armor);
+    item_name(d->accessory, sizeof(d->accessory), member->accessory);
+    d->weapon_element = member->weapon_element;
+}
+
 /* How far the game has been played: the journal's page, and how much of the world map shows. */
 static void fill_progress(SkiesCompanionSnapshot *s) {
     const int stage = script_byte_variables[6];
@@ -1053,8 +1074,9 @@ static struct {
     char place[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 } sky_kept;
 
-/* The save location the party flew away with, or -1 once a room has set another. */
-static int location_flown_from = -1;
+/* The save location the party flew away with, or -1 once a room has set another or the party is back
+ * on the route it flew from; that route; and the last one whose save location was its own. */
+static int location_flown_from = -1, route_flown_from = -1, route_named = -1;
 
 /* The last place walked or flown in, for the battles there: a state's battle has its own. */
 static char place_fought_in[sizeof(((SkiesCompanionSnapshot *)0)->place)];
@@ -1063,7 +1085,7 @@ static char place_fought_in[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 static void keep_sky(SkiesCompanionSnapshot *s) {
     if (s->kind == COMPANION_NONE || s->kind == COMPANION_TITLE) {
         sky_kept.there = 0;
-        location_flown_from = -1;
+        location_flown_from = route_flown_from = route_named = -1;
     }
     if (s->kind != COMPANION_SKY) {
         return;
@@ -1094,6 +1116,9 @@ static void keep_sky(SkiesCompanionSnapshot *s) {
     }
 }
 
+/* 1 once the page has shown the battle that is on, whose end it then keeps. */
+static int battle_shown;
+
 static int party_there(void) {
     int i;
     for (i = 0; i < 4; i++) {
@@ -1108,6 +1133,11 @@ static void fill(SkiesCompanionSnapshot *s) {
     int route = 0;
     int i, playing;
     const int battle = main_mode == MAIN_MODE_BATTLE && battle_running();
+    /* The battle is over and fades out, or asks whether to try again: its page stays as it was. The
+     * records have a won battle's end by now but never a lost one's, and the members are freed under
+     * the question (battle_game_over_prompt) before its state is left. */
+    const int fought = main_mode == MAIN_MODE_BATTLE && battle_shown && battle_mode_state > 5 && battle_mode_state < 10;
+    battle_shown = battle || fought;
 
     memcpy(&route, party_route + 4, sizeof(route));
     s->magic = SKIES_COMPANION_MAGIC;
@@ -1139,8 +1169,10 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->kind = COMPANION_NONE;
         break;
     }
-    /* The title's own intro scenes run like any room, with nobody in the party: no game is under way. */
-    if ((s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) && !party_there()) {
+    /* The title's own intro scenes run like any room, with nobody in the party, or with a finished
+     * game's, and so does the game over, with the party as it was before the battle. */
+    if ((s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) &&
+        (!party_there() || route == TITLE_ROUTE || route == TITLE_OTHER_ROUTE || route == GAME_OVER_ROUTE)) {
         s->kind = COMPANION_TITLE;
     }
     playing = s->kind != COMPANION_NONE && s->kind != COMPANION_TITLE;
@@ -1155,9 +1187,13 @@ static void fill(SkiesCompanionSnapshot *s) {
         const int saved_as = route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : saved_location;
         const int location = place_location(saved_as);
         if (route == WORLD_MAP_ROUTE) {
+            if (location_flown_from < 0) {
+                route_flown_from = route_named;
+            }
             location_flown_from = saved_location;
-        } else if (saved_location != location_flown_from) {
+        } else if (saved_location != location_flown_from || route == route_flown_from) {
             location_flown_from = -1;
+            route_named = route;
         }
         s->place[0] = 0;
         if (route != WORLD_MAP_ROUTE && location_flown_from >= 0 && sky_kept.there) {
@@ -1177,7 +1213,7 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->place[0] = 0;
     }
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 4 && !fought; i++) {
         CompanionMember *m = &s->party[i];
         const int character = playing ? game_progress.party[i] : -1;
         memset(m, 0, sizeof(*m));
@@ -1197,25 +1233,25 @@ static void fill(SkiesCompanionSnapshot *s) {
         if (character < CHARACTERS) {
             fill_detail(&s->details[i], character);
         }
-        if (battle && battle_slot_character(i) == character) {
-            int maximum = 0;
-            m->hp = (int16_t)battle_slot_hp(i, &maximum);
-            m->hp_max = (int16_t)maximum;
-            m->status = battle_slot_flags(i);
+        /* (a slot's character is -2 once it has fallen, -3 once it has run) */
+        if (battle && battle_members[i] != NULL &&
+            (battle_slot_character(i) == character || battle_slot_character(i) < -1)) {
+            fill_fighter(m, &s->details[i], i);
         }
     }
 
-    s->spirit = 0;
-    s->spirit_max = 0;
-    s->enemy_count = 0;
-    memset(s->enemies, 0, sizeof(s->enemies));
-    if (!battle) {
+    if (!fought) {
+        s->spirit = s->spirit_max = s->enemy_count = s->round = 0;
+        memset(s->enemies, 0, sizeof(s->enemies));
+    }
+    if (!battle && !fought) {
         for (i = 0; i < 8; i++) {
             update_picture(i, 0);
         }
     }
     if (battle) {
         int limit = 0;
+        s->round = battle_round_number();
         s->spirit = battle_spirit(&limit);
         s->spirit_max = limit;
         for (i = 0; i < 8; i++) {
@@ -1243,7 +1279,6 @@ static void fill(SkiesCompanionSnapshot *s) {
     }
     update_portraits(battle);
     s->pictures = pictures.count;
-    s->round = battle ? battle_round_number() : 0;
 
     s->play_time = s->enemies_defeated = 0;
     s->chams = s->abirik_chams = s->discoveries = s->discoveries_all = 0;
@@ -1252,7 +1287,7 @@ static void fill(SkiesCompanionSnapshot *s) {
     memset(s->explored, 0, sizeof(s->explored));
     if (playing) {
         fill_progress(s);
-        s->book = skies_companion_book_update();
+        s->book = skies_companion_book_update(battle);
     }
 
     s->ship_hp = s->ship_hp_max = s->enemy_ship_hp = s->enemy_ship_hp_max = 0;
@@ -1264,7 +1299,15 @@ static void fill(SkiesCompanionSnapshot *s) {
     s->map_x = s->map_y = s->altitude = 0.0f;
     s->map_story = script_byte_variables[6] >= 0x0E;
     if (s->kind == COMPANION_SKY) {
-        s->map = map_position(&s->map_x, &s->map_y);
+        if (route == WORLD_MAP_ROUTE) {
+            s->map = map_position(&s->map_x, &s->map_y);
+        } else if (sky_kept.there) {
+            /* The other skies, such as the Dark Rift, have a space of their own: on the chart the
+             * ship stays where it left the world map. */
+            s->map = sky_kept.map;
+            s->map_x = sky_kept.map_x;
+            s->map_y = sky_kept.map_y;
+        }
         if (player_actor != NULL) {
             const float height = 1.0f + (150.0f + player_actor->position.y - 0.1f) / 30.0f;
             s->altitude = height < 1.0f ? 1.0f : height > 10.0f ? 10.0f : height;
@@ -1384,6 +1427,7 @@ static void forget(void) {
 void skies_companion_restart(void) {
     forget();
     field_map_route = -1; /* the map on show was explored in another game */
+    battle_shown = 0;
 }
 
 void skies_companion_frame(void) {
