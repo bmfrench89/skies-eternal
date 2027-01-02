@@ -107,20 +107,22 @@ in 26 seconds stood for one refresh more.
   clears those only as the next ship battle is set up, long after it has freed the tasks they name,
   so an entry is read only once this battle's setup has run (`skies_ship_scene_resets`) and while
   its task is still the one in the scheduler's list.
-- **The place in the heading** is what the save list would call a save made there. Only rooms with a
-  save point set that name, so after a flight it is still the place the party flew from. Until a room
-  sets another, or the ship lands where it flew from, the heading names the region it landed in.
-  While a battle's results show, the game is back in the skies without the ship, and the page keeps
-  the place and the chart it had. The other skies (the Dark Rift, for one) have a space of their own,
-  so there the ship stays on the chart where it left the world map.
+- **The place in the heading** is, on the world map, the region under the ship, as the save menu looks
+  it up. Elsewhere it is the scene's own name, the one a save state gets (`skies_state_area`). That is
+  in English, but for the places that the world map names too, which are in the disc's language; a
+  Japanese disc uses the names in the game's own warp list. What the save list would call a save made
+  there won't do: a save point sets that name only as it is used, and it stays as the party goes on to
+  other places. While a battle's results show, the game is back in the skies without the ship, and the
+  page keeps the place and the chart it had. The other skies (the Dark Rift, for one) have a space of
+  their own, so there the ship stays on the chart where it left the world map.
 - **The party in a battle** is read from the battle's own members (`battle_members`), and the items
   from its own copy (`party_spirit`): the game writes what a battle cost back to its records only as
   it is won or left.
 - **Save states:** a load puts other things in the game's memory where the companion had read some.
   `skies_companion_restart` then drops the map the minimap task last drew, the map on show and the
   keys of the decoded pictures, and the next frame reads them again. A state saved without the second
-  screen could name a map that was freed since, and the game crashed on it. Where the party flew from
-  and the name of the place a battle is fought in are part of the state.
+  screen could name a map that was freed since, and the game crashed on it. Where the ship was
+  on the chart and the name of the place a battle is fought in are part of the state.
 - **Nothing of the game is changed by looking.** Vyse's title is read from where the game last kept
   it: the function that works it out sets story flags.
 - **The faces and names:** a battle's name tag is a picture with a portrait and, in the US game, the

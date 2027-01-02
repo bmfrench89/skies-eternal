@@ -1580,6 +1580,13 @@ const char *skies_worldmap_place_name(int index)
     return skies_language_text_at(location_text_addresses[index], location_labels[index].text);
 }
 
+/* skies: what the US disc's map calls the place, whatever the disc's language. */
+const char *skies_worldmap_place_english(int index);
+const char *skies_worldmap_place_english(int index)
+{
+    return location_labels[index].text;
+}
+
 void map_screen_location_label(s32 index)
 {
     const MapScreenLocationLabelLabel *labels = location_labels; /* skies: the table above */
