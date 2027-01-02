@@ -114,7 +114,7 @@ in 26 seconds stood for one refresh more.
   `skies_companion_restart` then drops the map the minimap task last drew, the map on show and the
   keys of the decoded pictures, and the next frame reads them again. A state saved without the second
   screen could name a map that was freed since, and the game crashed on it. Where the party flew from
-  is part of the state.
+  and the name of the place a battle is fought in are part of the state.
 - **Nothing of the game is changed by looking.** Vyse's title is read from where the game last kept
   it: the function that works it out sets story flags.
 - **The faces and names:** a battle's name tag is a picture with a portrait and, in the US game, the

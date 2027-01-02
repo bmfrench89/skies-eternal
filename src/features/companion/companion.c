@@ -1055,6 +1055,9 @@ static struct {
 
 /* The save location the party flew away with, or -1 once a room has set another. */
 static int location_flown_from = -1;
+
+/* The last place walked or flown in, for the battles there: a state's battle has its own. */
+static char place_fought_in[sizeof(((SkiesCompanionSnapshot *)0)->place)];
 #include "../savestate/kept_end.h"
 
 static void keep_sky(SkiesCompanionSnapshot *s) {
@@ -1168,7 +1171,9 @@ static void fill(SkiesCompanionSnapshot *s) {
         }
     }
     /* A battle keeps the place it was fought in. */
-    if (s->kind != COMPANION_FIELD && s->kind != COMPANION_SKY && s->kind != COMPANION_BATTLE) {
+    if (s->kind == COMPANION_BATTLE) {
+        memcpy(s->place, place_fought_in, sizeof(s->place));
+    } else if (s->kind != COMPANION_FIELD && s->kind != COMPANION_SKY) {
         s->place[0] = 0;
     }
 
@@ -1278,6 +1283,9 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->field_flags |= FIELD_FACING;
     }
     keep_sky(s);
+    if (s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) {
+        memcpy(place_fought_in, s->place, sizeof(place_fought_in));
+    }
 
     s->deck = 0;
     if (skies_fast_forward_touch_on()) {
