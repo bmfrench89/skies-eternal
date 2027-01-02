@@ -182,6 +182,20 @@ public class Blocks {
         assertEquals(16, s.now.get(s.enemy(2) + ENEMY_ELEMENTS + 2));
         assertEquals(0x80, s.getInt(s.member(1) + STATUS));
         assertEquals(503, s.getShort(s.member(3) + HP));
+        assertEquals("who has fallen has no HP left", 0, s.getShort(s.member(2) + HP));
+        assertEquals(800, s.getShort(s.member(2) + HP_MAX));
+        assertEquals(0x100, s.getInt(s.member(2) + STATUS));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(1 + i, s.getShort(s.member(i) + MP));
+            assertEquals(20, s.getShort(s.member(i) + MP_MAX));
+            assertEquals(5 - i, s.getShort(s.detail(i) + WEAPON_ELEMENT));
+            assertEquals(600 + i, s.stat(i, QUICK));
+            assertEquals(700 + i, s.stat(i, ATTACK));
+            assertEquals(i == 0 ? "Blade 1" : "", s.text(s.detail(i) + WEAPON, GEAR_LENGTH));
+        }
+        item(s, 12, "Rope", 3, 98, 0, "");
+        item(s, 13, "Long Gun", 5, 2, 1, "");
+        assertEquals(14, s.items.length);
         portrait(s.foes[0], 4);
         assertNull(s.foes[1]);
         portrait(s.foes[2], 6);
@@ -191,5 +205,17 @@ public class Blocks {
         portrait(s.faces[5], 3); // the battle's own for Gilder, in slot 3, over the disc's
         portrait(s.faces[4], 4); // the disc's stays for one who does not fight
         Preview.save(Preview.board(new Taken("battle"), false), "game-battle");
+    }
+
+    @Test public void lostBattle() throws Exception {
+        CompanionState s = state("lost");
+        assertEquals(KIND_BATTLE, s.kind());
+        assertEquals(4, s.getInt(ROUND));
+        assertEquals(7, s.getInt(SPIRIT));
+        assertEquals(2, s.getInt(ENEMY_COUNT));
+        assertEquals(504, s.getInt(s.enemy(0) + ENEMY_HP));
+        assertEquals(0, s.getShort(s.member(2) + HP));
+        assertEquals(0x100, s.getInt(s.member(2) + STATUS));
+        portrait(s.foes[2], 6);
     }
 }

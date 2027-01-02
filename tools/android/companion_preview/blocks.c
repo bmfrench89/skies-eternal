@@ -106,6 +106,7 @@ static unsigned char *made_disc_read(SkiesDisc *disc, const char *path, size_t *
 /* A battle's name tags: each slot its own texture list in the console's memory. */
 static unsigned char *memory;
 static int fighting[12];
+enum { QUICK_STAT = 4 };
 
 int made_character_exists(int slot) { return fighting[slot]; }
 
@@ -259,11 +260,23 @@ static void write_blocks(const char *folder, const char *scene) {
     write_file(folder, scene, "pictures", &seen, sizeof(seen));
 }
 
+/* One more frame on route `route`, and what the page must say then. */
+static void expect(const char *what, int route, int letter, int kind, const char *place) {
+    *(int32_t *)(party_route + 4) = route;
+    party_route[8] = (unsigned char)letter;
+    skies_companion_frame();
+    if (shown.kind != kind || strcmp(shown.place, place) != 0) {
+        fprintf(stderr, "%s: kind %d, \"%s\" instead of %d, \"%s\"\n", what, shown.kind, shown.place, kind, place);
+        exit(1);
+    }
+}
+
 int main(int argc, char **argv) {
     static FieldActor ship;
     static SkiesBattleMember members[12];
     static BattleParty spirit;
     static uint32_t flags_before[128];
+    static char town[sizeof(shown.place)], region[sizeof(shown.place)];
     AuroraConfig config = {0};
     uint8_t chart[COMPANION_CHART_BYTES];
     int i;
@@ -281,6 +294,7 @@ int main(int argc, char **argv) {
     main_mode = MAIN_MODE_TITLE;
     skies_companion_disc("made up");
     skies_companion_configure();
+    showing = 1; /* as CompanionPresentation tells it: without a second screen it does nothing */
     skies_companion_frame();
     if (shown.kind != COMPANION_TITLE || shown.crew != 0 || shown.party[0].character != -1 || regions_state != 0) {
         fprintf(stderr, "the title shows something of a game\n");
@@ -298,6 +312,7 @@ int main(int argc, char **argv) {
     }
     skies_companion_frame();
     write_blocks(argv[1], "town");
+    memcpy(town, shown.place, sizeof(town));
 
     ship.position.x = 0.0f; /* over plane 1's (292 + 16 - 8 - 36) / 16 = 16.5 across */
     ship.position.y = 30.1f;
@@ -306,6 +321,18 @@ int main(int argc, char **argv) {
     *(int32_t *)(party_route + 4) = WORLD_MAP_ROUTE;
     skies_companion_frame();
     write_blocks(argv[1], "sky");
+    memcpy(region, shown.place, sizeof(region));
+    ship.position.x = 9000.0f; /* the Dark Rift's own space: on the chart the ship stays where it was */
+    expect("the Dark Rift", 122, 'a', COMPANION_SKY, region);
+    if (shown.map != 1 || shown.map_x != 16.5f) {
+        fprintf(stderr, "the Dark Rift: the ship is at %f on plane %d\n", (double)shown.map_x, shown.map);
+        return 1;
+    }
+    ship.position.x = 0.0f;
+    expect("over the town", WORLD_MAP_ROUTE, 'o', COMPANION_SKY, region);
+    expect("landed in a room that sets no place", 140, 'a', COMPANION_FIELD, region);
+    expect("landed where it flew from", 101, 'b', COMPANION_FIELD, town);
+    expect("off again", WORLD_MAP_ROUTE, 'o', COMPANION_SKY, region);
 
     main_mode = MAIN_MODE_BATTLE;
     battle_mode_state = 5;
@@ -322,9 +349,36 @@ int main(int argc, char **argv) {
         members[slot].hp_max = 800;
         members[slot].status = slot == 1 ? 0x80 : 0;
         members[slot].values[2] = (short)(10 + slot);
+        /* What the battle has cost a member, and what they changed in it: the records know nothing of it. */
+        members[slot].mp = (signed char)(1 + slot);
+        members[slot].max_mp = 20;
+        members[slot].stats[QUICK_STAT] = (short)(600 + slot);
+        members[slot].extras[0] = (short)(700 + slot);
+        members[slot].weapon = members[slot].armor = members[slot].accessory = -1;
+        members[slot].weapon_element = (signed char)(5 - slot);
     }
+    members[0].weapon = 2;
+    battle_slot_characters[2] = -2; /* Fina has fallen */
+    members[2].hp = 0;
+    members[2].status = 0x100;
+    for (i = 0; i < 80; i++) {
+        spirit.items[i].id = -1;
+    }
+    spirit.items[0] = (BattleItem){0xF3, 98, 0}; /* one rope used, and the last of the coffee */
     skies_companion_frame();
     write_blocks(argv[1], "battle");
+    /* It is lost: the page keeps its end, though the members are freed under the question. */
+    battle_mode_state = 9;
+    for (i = 0; i < 12; i++) {
+        battle_members[i] = NULL;
+    }
+    skies_companion_frame();
+    write_blocks(argv[1], "lost");
+    battle_mode_state = 0;
+    main_mode = MAIN_MODE_FIELD;
+    player_actor = NULL;
+    expect("the game over", 90, 'a', COMPANION_TITLE, "");
+    expect("the title's scene", 299, 'a', COMPANION_TITLE, "");
 
     companion_chart(chart);
     write_file(argv[1], "all", "chart", chart, sizeof(chart));
