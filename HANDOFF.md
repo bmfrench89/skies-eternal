@@ -4,7 +4,8 @@ Written 2027-01-02, on the PC with the Thor plugged in. For whoever takes over: 
 Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** the second screen is out in upstream's v2.4.0 ([#8](https://github.com/itsendymion/skies-eternal/pull/8)), and the
-first fault a player reported, enemies' portraits too small for their rings, is mended in both trees and not yet sent upstream;
+first fault a player reported, enemies' portraits too small for their rings, is mended in both trees with what a test of the whole
+second screen showed after it. None of that is sent upstream yet;
 the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Start here
@@ -30,7 +31,7 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The second screen's fixes for upstream | branch **`pr/second-screen-portraits`**: two fixes and a picture on upstream's v2.4.0, on the PC only |
+| The second screen's fixes for upstream | branch **`pr/second-screen-portraits`**: five commits on upstream's v2.4.0, on the PC only. Its pull request waits for the owner's word |
 | Done with | `pr/second-screen` (in v2.4.0) and `pr/battle-start-race` (v2.4.0 has the same line of its own) |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
@@ -76,14 +77,29 @@ not open.
    party and the other bosses 32x32. Seen on the Thor in two battles, and the docs' picture of a battle was taken again.
    A state loaded into a battle had also lost the place's name in the heading: it is part of the state now, seen there too.
    **The black top screen after a wake** (8) did not come in six sleeps and wakes of six on v2.4.0.
-10. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
+10. **Tested the whole second screen on the Thor** (2027-01-02), with a build that logs what the page is told: every different
+   line-up of the disc's story battles against the disc's own table, the 62 ship battles that can be played, 64 rooms, 14 saves, a
+   new game's opening, the ending, a game over, save states, the buttons. What it showed, mended in both trees:
+   - in a battle the page read the saved records, which change only as a battle is won or left, so MP, falls and statuses stood still;
+   - a lost battle's page, the game over and the title's scenes showed the party as it was before;
+   - **the heading on foot named the last save point used**, not the room. It now uses a save state's name for it
+     (`skies_state_area`). The save location, `script_byte_variables[0x2C]`, is no good for that: only a used save point sets it;
+   - in the Dark Rift and the other skies the ship jumped on the chart;
+   - small things on the page: "0 / 0", a "Weakened" tag, the "Next level" number, and the page over a game on the bottom screen.
+   The made-up game's test had not run since ce548ff, for want of a second screen. It runs again and holds these cases.
+   Crashes met that are not the second screen's: the disc's event battles 250 to 255 are empty rows; ship battles 504, 510, 570 and
+   571 lack a file ([docs/bot.md](docs/bot.md)); and the pilot's jump to another ship battle right after 540 or 541 meets a
+   sonar map that is being freed (after 540 with the second screen off too). After a game over the app closes, as upstream has it.
+   In the Sky Sanctum one line of text runs past the picture's right edge ("humming with old Moon Stone power"). Not mended.
+11. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
    merge. All its commits are on GitHub. If it is still there, close what has it open, then run
    `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
 **Last checked** 2027-01-02, on both trees as they are now: `tools/checks.sh` passed, the arm64 build of the portraits' branch was
 made, and the preview tool drew every page. One step fails on the PC for upstream's v2.4.0, "The Android log": its crash report
-test finds no stack on Ubuntu 22.04. Its `--game` part did not run: it needs Python 3.11, a newer
-C++ library and a virtual display, and the PC's WSL is Ubuntu 22.04. It works on 24.04, as `tools/bench/setup.sh` sets it up.
+test finds no stack on Ubuntu 22.04. Its `--game` part needs Python 3.11, a newer C++ library and a
+virtual display, which the PC's Ubuntu 22.04 lacks. It passed there with stand-ins for them, kept outside the repository. On 24.04
+it runs as `tools/bench/setup.sh` sets it up.
 
 **Not seen yet:** other discs and languages on the second screen, and the Chinese translation with it. What the Thor has played of the
 mods is at the end of [the Crewless Ship's page](docs/crewless-ship.md) and in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md).
@@ -101,7 +117,7 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests**, each on the owner's word: the portraits' fix, then the fixes for battles that stand still. What is the fork's alone stays out of upstream's
+**The pull requests**, each on the owner's word: the second screen's fixes, then those for battles that stand still. What is the fork's alone stays out of upstream's
 second screen (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
 the two trees has to be mended in the other.
 
