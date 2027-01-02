@@ -1,10 +1,10 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2027-01-01, at the end of a session on the PC with the Thor plugged in. For whoever takes over: the owner, or the next
+Written 2027-01-02, on the PC, without the Thor. For whoever takes over: the owner, or the next
 Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the second screen's pull request is open ([#8](https://github.com/itsendymion/skies-eternal/pull/8)) and waits for
-Endymion, whose three review points are mended in both trees;
+**In one line:** the second screen is out in upstream's v2.4.0 ([#8](https://github.com/itsendymion/skies-eternal/pull/8)), and the
+first fault a player reported, enemies' portraits too small for their rings, is mended in both trees and not yet sent upstream;
 the two big mods still wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the Crewless Ship (version 3).
 
 ## Start here
@@ -30,15 +30,15 @@ so. The second screen is off by default: Graphics, "Second screen", or `--compan
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/youthful-thompson-44cfej`** |
-| The second screen for upstream | branch **`pr/second-screen`**: three commits on upstream's v2.3.0, [pull request #8](https://github.com/itsendymion/skies-eternal/pull/8). A push to it changes the pull request |
-| A rare stop as a battle begins, for upstream | branch **`pr/battle-start-race`**: one commit on upstream's v2.3.0 |
+| The portraits' fix for upstream | branch **`pr/second-screen-portraits`**: one commit on upstream's v2.4.0, on the PC only |
+| Done with | `pr/second-screen` (in v2.4.0) and `pr/battle-start-race` (v2.4.0 has the same line of its own) |
 | The renderer, a submodule | `bmfrench89/aurora`, branch `claude/sharp-lamport-ga46rb`, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
 
 **The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of the fork's own is on the first
-branch above. Its base is upstream's v2.0.1, and upstream is at v2.3.0 now. A trial merge with v2.0.3 conflicted in
+branch above. Its base is upstream's v2.0.1, and upstream is at v2.4.0 now. A trial merge with v2.0.3 conflicted in
 `docs/routes.md`, the renderer's commit, and five files of the battle and the pilot (`battle_driver.c`, `battle_watch.c`, `pilot.c`,
-`battle_access.c` and its header). It was not kept, and v2.3.0 has not been tried.
+`battle_access.c` and its header). It was not kept, and nothing later has been tried.
 
 ## What upstream's owner asked for (2026-12-28)
 
@@ -50,7 +50,8 @@ Endymion would take the fork's work in several pull requests against upstream's 
 4. then the mods. Whether they ship with the game or are downloads of their own is not decided.
 
 Endymion works in a private repository, brings a change in with its author named, and it goes out with the next release. The first,
-the second screen, was opened on 2027-01-01 with the owner's word. The others are not open.
+the second screen, went out with v2.4.0 on 2027-01-02: #8 reads "closed" there, since it was brought in by hand. The others are
+not open.
 
 ## What the last session did
 
@@ -70,12 +71,16 @@ the second screen, was opened on 2027-01-01 with the owner's word. The others ar
    changed, then loaded with it.
 8. **Found a fault of upstream's on the Thor:** after a sleep and a wake the top screen sometimes stays black. Plain v2.3.0 did it
    on the second wake of two. Not looked into, and told only in a line of the pull request.
-9. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
+9. **Mended the enemies' portraits** (2027-01-02, reported on Discord): a common enemy's fills 24x24 of its 32x32 corner of the
+   name tag, and the whole corner was drawn. Measured on the US disc's 177 tags: 120 common enemies and one boss are 24x24, the
+   party and the other bosses 32x32. Seen in the preview tool with the disc's own tags, not on the Thor yet. The picture of a
+   battle in [docs/companion.md](docs/companion.md) still shows the old rings.
+10. **One folder on the PC.** `skies-eternal-v2` was a second working copy (a git worktree) of the same repository, made for the v2.0.0
    merge. All its commits are on GitHub. If it is still there, close what has it open, then run
    `git worktree remove --force ../skies-eternal-v2` in `skies-eternal`.
 
-**Last checked** 2027-01-01, on both trees as they are now: `tools/checks.sh` passed (54 steps here, 47 on the pull request's branch),
-the arm64 builds had no warnings but two about `strtok` in upstream's `scene.c`, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
+**Last checked** 2027-01-02, on both trees as they are now: `tools/checks.sh` passed, the arm64 build of the portraits' branch was
+made, and the preview tool drew every page. Its `--game` part did not run: it needs Python 3.11, a newer
 C++ library and a virtual display, and the PC's WSL is Ubuntu 22.04. It works on 24.04, as `tools/bench/setup.sh` sets it up.
 
 **Not seen yet:** other discs and languages on the second screen, and the Chinese translation with it. What the Thor has played of the
@@ -94,9 +99,9 @@ The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-**The pull requests:** see what Endymion says on #8 (`gh pr view 8 -R itsendymion/skies-eternal --comments`). Then, each on the
-owner's word, the small one for the battle start and the fixes for battles that stand still. What is the fork's alone stays out of
-#8 (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
+**The pull requests**, each on the owner's word: the portraits' fix, then the fixes for battles that stand still. See the portraits
+on the Thor and take the docs' battle picture again when it is plugged in. What is the fork's alone stays out of upstream's
+second screen (`skies_mod_place`, `skies_mod_notes` and the notes on the page, and the `--game` part of the preview). A fault mended in one of
 the two trees has to be mended in the other.
 
 Then the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything new
