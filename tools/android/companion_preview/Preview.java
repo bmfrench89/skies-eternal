@@ -216,7 +216,10 @@ public class Preview {
             }
         }
 
-        /** Stand-ins: white lettering for the names, and a head and shoulders for each portrait. */
+        /**
+         * Stand-ins: white lettering for the names, and a head and shoulders for each portrait, the foes' in
+         * 24 x 24 of its 32 x 32 as most of the game's are.
+         */
         @Override public boolean pictures(ByteBuffer out) {
             String[] names = {"Reef Lurker", "Cinder Imp", "Gale Moth", "Tin Sentry", "Reef Lurker", "Cinder Imp",
                     "Gale Moth",
@@ -237,6 +240,9 @@ public class Preview {
             for (int i = 0; i < 14; i++, at += PORTRAIT_WORDS) {
                 Bitmap b = Bitmap.createBitmap(PORTRAIT, PORTRAIT, Bitmap.Config.ARGB_8888);
                 Canvas c = new Canvas(b);
+                if (i < 8) {
+                    c.scale(0.75f, 0.75f);
+                }
                 p.setShader(new RadialGradient(16, 14, 22, i < 8 ? 0xFF59423A : 0xFF9CC6DA,
                         i < 8 ? 0xFF1E1414 : 0xFF3B6E8C,
                         Shader.TileMode.CLAMP));
